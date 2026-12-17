@@ -204,7 +204,7 @@ object MediaRepository {
         for (m in items) {
             val pathLow = m.path.lowercase()
             val nameLow = m.displayName.lowercase()
-            val folderLow = m.folderName.lowercase()
+            val folderLow = m.bucketName.lowercase()
 
             if (m.path in favorites) favList.add(m)
 
