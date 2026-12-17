@@ -64,6 +64,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -367,6 +368,7 @@ fun LibraryGrid(
                 .fillMaxSize()
                 .hazeSource(gridHazeState)
         ) { loadingSkeleton ->
+            val gridGap = if (cols >= 6) 1.dp else 2.dp
             if (loadingSkeleton) {
                 val pulseAlpha = rememberSkeletonPulseAlpha()
                 LazyVerticalGrid(
@@ -405,7 +407,6 @@ fun LibraryGrid(
                     }
                 }
             } else {
-                val gridGap = if (cols >= 6) 1.dp else 2.dp
                 LazyVerticalGrid(
                     state = gridState,
                     columns = GridCells.Fixed(cols),
