@@ -37,9 +37,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
 
     buildFeatures {
         compose = true
@@ -87,4 +84,8 @@ dependencies {
 
     // Settings persistence (DataStore)
     implementation("androidx.datastore:datastore-preferences:1.1.1")
+}
+
+kotlin {
+    jvmToolchain(17)
 }
