@@ -49,3 +49,13 @@ data class VaultItem(
     val isVideo: Boolean,
     val hiddenAtMillis: Long
 )
+
+@Immutable
+data class SmartCategory(
+    val id: String,
+    val name: String,
+    val items: List<MediaItem>
+) {
+    val cover: MediaItem? get() = items.firstOrNull()
+    val count: Int get() = items.size
+}

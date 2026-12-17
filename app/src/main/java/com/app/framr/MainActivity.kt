@@ -95,6 +95,8 @@ import com.app.framr.ui.screens.TrashScreen
 import com.app.framr.ui.screens.VaultScreen
 import com.app.framr.ui.screens.ViewerScreen
 import com.app.framr.ui.theme.FramrTheme
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.delay
@@ -180,6 +182,11 @@ private fun FramrRoot(
 ) {
     val scope = rememberCoroutineScope()
     val hazeState = remember { HazeState() }
+    val rootBgColor = MaterialTheme.colorScheme.background
+    val rootBackdrop = rememberLayerBackdrop {
+        drawRect(rootBgColor)
+        drawContent()
+    }
 
     var permissionGranted by remember { mutableStateOf(hasFullStoragePermission(activity)) }
     var selectedTab by remember { mutableStateOf(MainTab.LIBRARY) }
@@ -189,6 +196,7 @@ private fun FramrRoot(
     var vaultItems by remember { mutableStateOf<List<VaultItem>>(emptyList()) }
 
     var activeAlbumName by remember { mutableStateOf<String?>(null) }
+    var activeSmartCategoryId by remember { mutableStateOf<String?>(null) }
     var viewerItems by remember { mutableStateOf<List<MediaItem>?>(null) }
     var viewerInitialIndex by remember { mutableIntStateOf(0) }
     var selectedPaths by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -239,11 +247,17 @@ private fun FramrRoot(
     }
 
     val albums = remember(mediaItems) { MediaRepository.groupByFolder(mediaItems) }
+    val smartCategories = remember(mediaItems, settings.favorites) {
+        MediaRepository.buildSmartCategories(mediaItems, settings.favorites)
+    }
+    val activeSmartCategory = remember(smartCategories, activeSmartCategoryId) {
+        activeSmartCategoryId?.let { id -> smartCategories.find { it.id == id } }
+    }
     val activeAlbum = remember(albums, activeAlbumName) {
         activeAlbumName?.let { name -> albums.find { it.name == name } }
     }
     val targetFolders = remember(mediaItems) { MediaRepository.listTargetFolders(mediaItems) }
-    val currentVisibleItems = activeAlbum?.items ?: mediaItems
+    val currentVisibleItems = activeSmartCategory?.items ?: activeAlbum?.items ?: mediaItems
     val selectedMediaItems = remember(currentVisibleItems, selectedPaths) {
         currentVisibleItems.filter { it.path in selectedPaths }
     }
@@ -252,12 +266,14 @@ private fun FramrRoot(
     BackHandler(
         enabled = showBatchMoveDialog ||
             selectedPaths.isNotEmpty() ||
+            activeSmartCategory != null ||
             activeAlbum != null ||
             selectedTab != MainTab.LIBRARY
     ) {
         when {
             showBatchMoveDialog -> showBatchMoveDialog = false
             selectedPaths.isNotEmpty() -> selectedPaths = emptySet()
+            activeSmartCategory != null -> activeSmartCategoryId = null
             activeAlbum != null -> activeAlbumName = null
             selectedTab != MainTab.LIBRARY -> {
                 showAppearance = false
@@ -295,7 +311,14 @@ private fun FramrRoot(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .hazeSource(hazeState)
+                .layerBackdrop(rootBackdrop)
+                .then(
+                    if (showBatchMoveDialog || !permissionGranted || selectedPaths.isNotEmpty() || showAppearance || activeAlbum != null || activeSmartCategory != null) {
+                        Modifier.hazeSource(hazeState)
+                    } else {
+                        Modifier
+                    }
+                )
         ) {
             when {
                 showTrash -> TrashScreen(
@@ -340,6 +363,37 @@ private fun FramrRoot(
                     }
                 )
 
+                activeSmartCategory != null -> {
+                    LibraryGrid(
+                        title = activeSmartCategory.name,
+                        subtitle = "${activeSmartCategory.count} item",
+                        items = activeSmartCategory.items,
+                        columns = settings.gridColumns,
+                        isMainLibrary = false,
+                        selectedPaths = selectedPaths,
+                        onItemClick = { item ->
+                            if (selectedPaths.isNotEmpty()) {
+                                selectedPaths = if (item.path in selectedPaths) selectedPaths - item.path else selectedPaths + item.path
+                            } else {
+                                viewerItems = activeSmartCategory.items
+                                viewerInitialIndex = activeSmartCategory.items.indexOfFirst { it.path == item.path }.coerceAtLeast(0)
+                            }
+                        },
+                        onItemLongClick = { item -> selectedPaths = selectedPaths + item.path },
+                        onToggleSelectAll = {
+                            selectedPaths = if (selectedPaths.size >= activeSmartCategory.items.size) emptySet() else activeSmartCategory.items.map { it.path }.toSet()
+                        },
+                        onClearSelection = { selectedPaths = emptySet() },
+                        onBack = {
+                            selectedPaths = emptySet()
+                            activeSmartCategoryId = null
+                        },
+                        hazeState = hazeState,
+                        liquidGlassEnabled = settings.liquidGlassEnabled,
+                        reduceDynamicBlur = settings.reduceDynamicBlur
+                    )
+                }
+
                 activeAlbum != null -> {
                     LibraryGrid(
                         title = activeAlbum.name,
@@ -375,6 +429,7 @@ private fun FramrRoot(
                         onBack = {
                             selectedPaths = emptySet()
                             activeAlbumName = null
+                        activeSmartCategoryId = null
                         },
                         hazeState = hazeState,
                         liquidGlassEnabled = settings.liquidGlassEnabled,
@@ -418,6 +473,11 @@ private fun FramrRoot(
                             columns = settings.gridColumns,
                             isMainLibrary = true,
                             isLoading = isLoading || !permissionGranted,
+                            smartCategories = smartCategories,
+                            onSmartCategoryClick = { cat ->
+                                selectedPaths = emptySet()
+                                activeSmartCategoryId = cat.id
+                            },
                             selectedPaths = selectedPaths,
                             onItemClick = { item ->
                                 if (selectedPaths.isNotEmpty()) {
@@ -510,12 +570,14 @@ private fun FramrRoot(
             } else {
                 FloatingGlassDock(
                     selectedTab = selectedTab,
+                    backdrop = rootBackdrop,
                     hazeState = hazeState,
                     liquidGlassEnabled = settings.liquidGlassEnabled,
                     reduceDynamicBlur = settings.reduceDynamicBlur,
                     reduceAnimation = settings.reduceAnimation,
                     onSelect = { tab ->
                         activeAlbumName = null
+                        activeSmartCategoryId = null
                         showAppearance = false
                         selectedPaths = emptySet()
                         selectedTab = tab

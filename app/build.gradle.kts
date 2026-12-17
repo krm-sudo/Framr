@@ -6,14 +6,14 @@ plugins {
 
 android {
     namespace = "com.app.framr"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.app.framr"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "1.5.0"
+        versionCode = 7
+        versionName = "1.6.0"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -22,7 +22,9 @@ android {
 
     buildTypes {
         release {
+            isDebuggable = false
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -45,7 +47,7 @@ android {
 }
 
 dependencies {
-    val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
+    val composeBom = platform("androidx.compose:compose-bom:2026.02.00")
     implementation(composeBom)
 
     implementation("androidx.core:core-ktx:1.15.0")
@@ -63,8 +65,11 @@ dependencies {
     implementation("androidx.compose.animation:animation")
     implementation("androidx.compose.foundation:foundation")
 
-    // Real-time Liquid Glass blur (Haze)
-    implementation("dev.chrisbanes.haze:haze:1.3.1")
+    // Authentic iOS 26 / BitChord Liquid Glass refraction engine (Kyant0 Backdrop)
+    implementation("io.github.kyant0:backdrop:1.0.6")
+
+    // Real-time glass blur for modals, viewer & sub-screens (Haze)
+    implementation("dev.chrisbanes.haze:haze:1.7.2")
 
     // Fast cached image & video thumbnails (Coil)
     implementation("io.coil-kt:coil-compose:2.7.0")

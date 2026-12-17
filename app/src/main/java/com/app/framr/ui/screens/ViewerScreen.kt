@@ -77,7 +77,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -671,12 +673,14 @@ private fun CustomGlassVideoPlayer(
     onToggleChrome: () -> Unit
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     var isPlaying by remember(item.uri) { mutableStateOf(isActivePage) }
     var isMuted by remember(item.uri) { mutableStateOf(false) }
     var positionMs by remember(item.uri) { mutableLongStateOf(0L) }
     var durationMs by remember(item.uri) { mutableLongStateOf(item.durationMs.coerceAtLeast(1L)) }
     var isScrubbing by remember(item.uri) { mutableStateOf(false) }
     var scrubMs by remember(item.uri) { mutableLongStateOf(0L) }
+    var seekFeedbackLabel by remember(item.uri) { mutableStateOf<String?>(null) }
 
     val player = remember(item.uri) {
         ExoPlayer.Builder(context).build().apply {
@@ -705,6 +709,13 @@ private fun CustomGlassVideoPlayer(
         player.volume = if (isMuted) 0f else 1f
     }
 
+    LaunchedEffect(seekFeedbackLabel) {
+        if (seekFeedbackLabel != null) {
+            delay(650L)
+            seekFeedbackLabel = null
+        }
+    }
+
     LaunchedEffect(player, isActivePage) {
         while (true) {
             if (isActivePage) {
@@ -715,7 +726,7 @@ private fun CustomGlassVideoPlayer(
                     positionMs = player.currentPosition.coerceAtLeast(0L)
                 }
             }
-            delay(180L)
+            delay(160L)
         }
     }
 
@@ -726,8 +737,30 @@ private fun CustomGlassVideoPlayer(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .pointerInput(item.uri) {
-                detectTapGestures(onTap = { onToggleChrome() })
+            .pointerInput(item.uri, durationMs) {
+                detectTapGestures(
+                    onTap = { onToggleChrome() },
+                    onDoubleTap = { tapOffset ->
+                        val isLeft = tapOffset.x < size.width * 0.45f
+                        val isRight = tapOffset.x > size.width * 0.55f
+                        if (isLeft || isRight) {
+                            val delta = if (isLeft) -10_000L else 10_000L
+                            val target = (player.currentPosition + delta).coerceIn(0L, durationMs)
+                            player.seekTo(target)
+                            positionMs = target
+                            seekFeedbackLabel = if (isLeft) "−10 dtk" else "+10 dtk"
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        } else {
+                            if (player.isPlaying) {
+                                player.pause()
+                                isPlaying = false
+                            } else {
+                                player.play()
+                                isPlaying = true
+                            }
+                        }
+                    }
+                )
             }
     ) {
         AndroidView(
@@ -740,52 +773,40 @@ private fun CustomGlassVideoPlayer(
             modifier = Modifier.fillMaxSize()
         )
 
-        // Center Liquid Glass Play/Pause Button
+        // Subtle center Liquid Glass Play button ONLY when paused (never blocks video while playing!)
         AnimatedVisibility(
-            visible = chromeVisible || !isPlaying,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            visible = !isPlaying && !isScrubbing,
+            enter = fadeIn(tween(140)),
+            exit = fadeOut(tween(120)),
             modifier = Modifier.align(Alignment.Center)
         ) {
             GlassCircleButton(
-                icon = if (isPlaying) IosIcons.PauseFill else IosIcons.PlayFill,
-                contentDescription = if (isPlaying) "Jeda" else "Putar",
+                icon = IosIcons.PlayFill,
+                contentDescription = "Putar",
                 hazeState = hazeState,
                 liquidGlassEnabled = liquidGlassEnabled,
                 reduceDynamicBlur = reduceDynamicBlur,
                 darkOverride = true,
-                size = 56.dp,
-                iconSize = 24.dp,
+                size = 62.dp,
+                iconSize = 26.dp,
                 onClick = {
-                    if (player.isPlaying) {
-                        player.pause()
-                        isPlaying = false
-                    } else {
-                        player.play()
-                        isPlaying = true
-                    }
+                    player.play()
+                    isPlaying = true
                 }
             )
         }
 
-        // Floating iOS 26 Liquid Glass Scrubber Pill (sits cleanly above the bottom action dock!)
+        // Double-tap ±10s seek feedback pill
         AnimatedVisibility(
-            visible = chromeVisible,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            visible = seekFeedbackLabel != null,
+            enter = fadeIn(tween(100)),
+            exit = fadeOut(tween(180)),
             modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(start = 20.dp, end = 20.dp, bottom = 84.dp)
+                .align(Alignment.Center)
+                .padding(bottom = 110.dp)
         ) {
-            val shownPos = if (isScrubbing) scrubMs else positionMs
-            val progress = (shownPos.toFloat() / durationMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
-
-            Row(
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(46.dp)
-                    .shadow(16.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.55f))
                     .liquidGlass(
                         hazeState = hazeState,
                         liquidGlassEnabled = liquidGlassEnabled,
@@ -793,44 +814,144 @@ private fun CustomGlassVideoPlayer(
                         shape = CircleShape,
                         darkOverride = true
                     )
-                    .padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
             ) {
                 Text(
-                    text = formatTime(shownPos),
+                    text = seekFeedbackLabel ?: "",
                     color = Color.White,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Medium
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold
                 )
-                IosScrubberBar(
-                    progress = progress,
-                    isScrubbing = isScrubbing,
-                    onScrub = { frac ->
-                        isScrubbing = true
-                        scrubMs = (frac * durationMs).toLong()
-                    },
-                    onScrubFinished = {
-                        player.seekTo(scrubMs)
-                        positionMs = scrubMs
-                        isScrubbing = false
-                    },
-                    modifier = Modifier.weight(1f)
-                )
-                Text(
-                    text = formatTime(durationMs),
-                    color = Color.White.copy(alpha = 0.72f),
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Medium
-                )
-                Icon(
-                    imageVector = if (isMuted) IosIcons.VolumeOff else IosIcons.VolumeOn,
-                    contentDescription = "Suara",
-                    tint = Color.White,
+            }
+        }
+
+        // Ergonomic iOS 26 Floating Liquid Glass Video Control Bar (inline Play/Pause + Scrubber + Mute)
+        AnimatedVisibility(
+            visible = chromeVisible || isScrubbing,
+            enter = fadeIn(tween(150)),
+            exit = fadeOut(tween(140)),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(start = 18.dp, end = 18.dp, bottom = 84.dp)
+        ) {
+            val shownPos = if (isScrubbing) scrubMs else positionMs
+            val progress = (shownPos.toFloat() / durationMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // Live floating seek timestamp preview pill while scrubbing
+                AnimatedVisibility(
+                    visible = isScrubbing,
+                    enter = fadeIn(tween(90)),
+                    exit = fadeOut(tween(120))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .liquidGlass(
+                                hazeState = hazeState,
+                                liquidGlassEnabled = liquidGlassEnabled,
+                                reduceDynamicBlur = reduceDynamicBlur,
+                                shape = CircleShape,
+                                darkOverride = true
+                            )
+                            .padding(horizontal = 12.dp, vertical = 5.dp)
+                    ) {
+                        Text(
+                            text = "${formatTime(shownPos)} / ${formatTime(durationMs)}",
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+
+                Row(
                     modifier = Modifier
-                        .size(20.dp)
-                        .bouncyClickable(pressedScale = 0.85f) { isMuted = !isMuted }
-                )
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .shadow(16.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.55f))
+                        .liquidGlass(
+                            hazeState = hazeState,
+                            liquidGlassEnabled = liquidGlassEnabled,
+                            reduceDynamicBlur = reduceDynamicBlur,
+                            shape = CircleShape,
+                            darkOverride = true
+                        )
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    // Inline one-handed Play/Pause toggle
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .bouncyClickable(pressedScale = 0.84f) {
+                                if (player.isPlaying) {
+                                    player.pause()
+                                    isPlaying = false
+                                } else {
+                                    player.play()
+                                    isPlaying = true
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (isPlaying) IosIcons.PauseFill else IosIcons.PlayFill,
+                            contentDescription = if (isPlaying) "Jeda" else "Putar",
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+
+                    Text(
+                        text = formatTime(shownPos),
+                        color = Color.White,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+
+                    IosScrubberBar(
+                        progress = progress,
+                        isScrubbing = isScrubbing,
+                        onScrub = { frac ->
+                            isScrubbing = true
+                            scrubMs = (frac * durationMs).toLong()
+                        },
+                        onScrubFinished = {
+                            player.seekTo(scrubMs)
+                            positionMs = scrubMs
+                            isScrubbing = false
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    Text(
+                        text = formatTime(durationMs),
+                        color = Color.White.copy(alpha = 0.70f),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .bouncyClickable(pressedScale = 0.84f) { isMuted = !isMuted },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (isMuted) IosIcons.VolumeOff else IosIcons.VolumeOn,
+                            contentDescription = "Suara",
+                            tint = Color.White,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                }
             }
         }
     }

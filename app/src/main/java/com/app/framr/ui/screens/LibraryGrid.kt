@@ -33,6 +33,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items as lazyRowItems
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -85,9 +87,11 @@ import coil.request.ImageRequest
 import coil.size.Precision
 import com.app.framr.R
 import com.app.framr.data.MediaItem
+import com.app.framr.data.SmartCategory
 import com.app.framr.ui.components.GlassCircleButton
 import com.app.framr.ui.components.IosIcons
 import com.app.framr.ui.components.GlassPillButton
+import com.app.framr.ui.components.bouncyClickable
 import com.app.framr.ui.components.liquidGlass
 import dev.chrisbanes.haze.HazeState
 import java.util.Locale
@@ -102,6 +106,8 @@ fun LibraryGrid(
     isMainLibrary: Boolean = false,
     isLoading: Boolean = false,
     selectedPaths: Set<String> = emptySet(),
+    smartCategories: List<SmartCategory> = emptyList(),
+    onSmartCategoryClick: (SmartCategory) -> Unit = {},
     onItemClick: (MediaItem) -> Unit,
     onItemLongClick: (MediaItem) -> Unit = {},
     onToggleSelectAll: () -> Unit = {},
@@ -259,6 +265,15 @@ fun LibraryGrid(
                             title = title,
                             subtitle = subtitle
                         )
+                    }
+
+                    if (isMainLibrary && !inSelectionMode && smartCategories.isNotEmpty()) {
+                        item(span = { GridItemSpan(cols) }, contentType = "smart_categories") {
+                            SmartCategoryStrip(
+                                categories = smartCategories,
+                                onSelect = onSmartCategoryClick
+                            )
+                        }
                     }
 
                     if (items.isEmpty()) {
@@ -434,16 +449,19 @@ fun MediaThumbTile(
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
-    val tileScale by animateFloatAsState(
-        targetValue = if (isSelected) 0.90f else 1f,
-        animationSpec = spring(dampingRatio = 0.6f, stiffness = 420f),
-        label = "selectScale"
-    )
+    val tileScale = if (inSelectionMode) {
+        animateFloatAsState(
+            targetValue = if (isSelected) 0.90f else 1f,
+            animationSpec = spring(dampingRatio = 0.6f, stiffness = 420f),
+            label = "selectScale"
+        ).value
+    } else 1f
     val request = remember(item.uri) {
         ImageRequest.Builder(context)
             .data(item.uri)
             .size(280)
             .precision(Precision.INEXACT)
+            .allowRgb565(true)
             .crossfade(160)
             .memoryCachePolicy(CachePolicy.ENABLED)
             .diskCachePolicy(CachePolicy.ENABLED)
@@ -657,4 +675,65 @@ private fun formatDuration(ms: Long): String {
     val min = totalSec / 60
     val sec = totalSec % 60
     return String.format(Locale.US, "%d:%02d", min, sec)
+}
+
+@Composable
+private fun SmartCategoryStrip(
+    categories: List<SmartCategory>,
+    onSelect: (SmartCategory) -> Unit
+) {
+    val context = LocalContext.current
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 8.dp)
+    ) {
+        lazyRowItems(
+            items = categories,
+            key = { it.id }
+        ) { cat ->
+            val coverUri = cat.cover?.uri
+            val request = remember(coverUri) {
+                ImageRequest.Builder(context)
+                    .data(coverUri)
+                    .size(180)
+                    .precision(Precision.INEXACT)
+                    .allowRgb565(true)
+                    .crossfade(140)
+                    .memoryCachePolicy(CachePolicy.ENABLED)
+                    .diskCachePolicy(CachePolicy.ENABLED)
+                    .build()
+            }
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+                modifier = Modifier
+                    .width(72.dp)
+                    .bouncyClickable(pressedScale = 0.92f) { onSelect(cat) }
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(66.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                ) {
+                    AsyncImage(
+                        model = request,
+                        contentDescription = cat.name,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                Text(
+                    text = cat.name,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
+            }
+        }
+    }
 }
