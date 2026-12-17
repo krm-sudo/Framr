@@ -573,6 +573,10 @@ private fun FramrRoot(
                             },
                             onToggleFavorite = { item -> scope.launch { prefs.toggleFavorite(item.path) } },
                             onMoveToTrash = { item -> pendingPeekTrashItem = item },
+                            onMoveToFolder = { item ->
+                                selectedPaths = setOf(item.path)
+                                showBatchMoveDialog = true
+                            },
                             onDragSelectPath = { path -> selectedPaths = selectedPaths + path },
                             onItemClick = { item ->
                                 if (selectedPaths.isNotEmpty() || forceSelectionMode) {

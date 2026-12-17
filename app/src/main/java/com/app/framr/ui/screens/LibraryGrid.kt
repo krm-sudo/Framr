@@ -98,6 +98,10 @@ import coil.request.videoFrameMillis
 import coil.size.Precision
 import com.app.framr.R
 import com.app.framr.data.MediaItem
+import com.app.framr.ui.components.RadialHoldAction
+import com.app.framr.ui.components.RadialHoldOverlay
+import com.app.framr.ui.components.computeRadialButtonOffsets
+import com.app.framr.ui.components.findHoveredRadialAction
 import com.app.framr.ui.components.MediaPeekOverlay
 import com.app.framr.data.AlbumFolder
 import androidx.compose.material.icons.rounded.PushPin
@@ -123,6 +127,8 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.input.pointer.pointerInput
 import com.app.framr.data.ScrollDateMode
 import kotlinx.coroutines.delay
@@ -158,6 +164,7 @@ fun LibraryGrid(
     onOpenFavorites: (() -> Unit)? = null,
     onToggleFavorite: (MediaItem) -> Unit = {},
     onMoveToTrash: (MediaItem) -> Unit = {},
+    onMoveToFolder: (MediaItem) -> Unit = {},
     onDragSelectPath: (String) -> Unit = {},
     onItemClick: (MediaItem) -> Unit,
     onItemLongClick: (MediaItem) -> Unit = {},
@@ -202,6 +209,15 @@ fun LibraryGrid(
     val inSelectionMode = selectedPaths.isNotEmpty() || forceSelectionMode
     var showMainMenu by remember { mutableStateOf(false) }
     var peekItem by remember { mutableStateOf<MediaItem?>(null) }
+    var radialItem by remember { mutableStateOf<MediaItem?>(null) }
+    var radialAnchorPx by remember { mutableStateOf(Offset.Zero) }
+    var radialFingerPx by remember { mutableStateOf(Offset.Zero) }
+    var radialHovered by remember { mutableStateOf<RadialHoldAction?>(null) }
+    var radialButtons by remember { mutableStateOf<List<Pair<RadialHoldAction, Offset>>>(emptyList()) }
+    var rootSizePx by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    var gridOriginInRoot by remember { mutableStateOf(Offset.Zero) }
+    val radialRadiusPx = with(density) { 86.dp.toPx() }
+    val radialHitPx = with(density) { 44.dp.toPx() }
     val gridState = rememberLazyGridState()
     val gridHazeState = remember { HazeState() }
     val haptic = LocalHapticFeedback.current
@@ -353,6 +369,7 @@ fun LibraryGrid(
     Box(
         modifier = modifier
             .fillMaxSize()
+            .onGloballyPositioned { rootSizePx = it.size }
             .background(bg)
             .nestedScroll(vaultNestedScroll)
     ) {
@@ -497,7 +514,72 @@ fun LibraryGrid(
                                         }
                                     )
                                 }
-                            } else base
+                            } else {
+                                base
+                                    .onGloballyPositioned { gridOriginInRoot = it.positionInRoot() }
+                                    .pointerInput(gridIndexToMedia, rootSizePx) {
+                                        var activeButtons: List<Pair<RadialHoldAction, Offset>> = emptyList()
+                                        var lastHovered: RadialHoldAction? = null
+                                        detectDragGesturesAfterLongPress(
+                                            onDragStart = { startOffset ->
+                                                val hit = gridState.layoutInfo.visibleItemsInfo.firstOrNull { info ->
+                                                    startOffset.x.toInt() in info.offset.x..(info.offset.x + info.size.width) &&
+                                                        startOffset.y.toInt() in info.offset.y..(info.offset.y + info.size.height)
+                                                }
+                                                val m = hit?.let { gridIndexToMedia.getOrNull(it.index) }
+                                                if (m != null) {
+                                                    val anchor = startOffset + gridOriginInRoot
+                                                    val w = rootSizePx.width.toFloat().coerceAtLeast(300f)
+                                                    val h = rootSizePx.height.toFloat().coerceAtLeast(500f)
+                                                    activeButtons = computeRadialButtonOffsets(anchor, w, h, radialRadiusPx)
+                                                    lastHovered = null
+                                                    radialAnchorPx = anchor
+                                                    radialFingerPx = anchor
+                                                    radialButtons = activeButtons
+                                                    radialHovered = null
+                                                    radialItem = m
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                }
+                                            },
+                                            onDrag = { change, _ ->
+                                                if (radialItem != null) {
+                                                    change.consume()
+                                                    val finger = change.position + gridOriginInRoot
+                                                    radialFingerPx = finger
+                                                    val hov = findHoveredRadialAction(finger, activeButtons, radialHitPx)
+                                                    if (hov != lastHovered) {
+                                                        lastHovered = hov
+                                                        radialHovered = hov
+                                                        if (hov != null) {
+                                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                            onDragEnd = {
+                                                val chosen = lastHovered
+                                                val target = radialItem
+                                                radialItem = null
+                                                radialHovered = null
+                                                lastHovered = null
+                                                if (target != null && chosen != null) {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    when (chosen) {
+                                                        RadialHoldAction.FAVORITE -> onToggleFavorite(target)
+                                                        RadialHoldAction.MOVE -> onMoveToFolder(target)
+                                                        RadialHoldAction.SELECT -> onItemLongClick(target)
+                                                        RadialHoldAction.TRASH -> onMoveToTrash(target)
+                                                    }
+                                                }
+                                            },
+                                            onDragCancel = {
+                                                radialItem = null
+                                                radialHovered = null
+                                                lastHovered = null
+                                            }
+                                        )
+                                    }
+                            }
                         },
                     contentPadding = PaddingValues(
                         start = 2.dp,
@@ -652,7 +734,7 @@ fun LibraryGrid(
                                     isScrubbing = isDraggingScrollbar,
                                     compactMode = cols >= 6,
                                     onClick = { onItemClick(item) },
-                                    onLongClick = { if (inSelectionMode) onItemLongClick(item) else peekItem = item }
+                                    onLongClick = { if (inSelectionMode) onItemLongClick(item) }
                                 )
                             }
                         }
@@ -670,7 +752,7 @@ fun LibraryGrid(
                                 isScrubbing = isDraggingScrollbar,
                                 compactMode = cols >= 6,
                                 onClick = { onItemClick(item) },
-                                onLongClick = { if (inSelectionMode) onItemLongClick(item) else peekItem = item }
+                                onLongClick = { if (inSelectionMode) onItemLongClick(item) }
                             )
                         }
                     }
@@ -1096,6 +1178,18 @@ fun LibraryGrid(
                 )
             }
         }
+
+        // Pinterest-style Hold -> Drag to Action -> Release Radial Menu
+        RadialHoldOverlay(
+            item = radialItem,
+            isFavorite = radialItem?.let { it.path in favorites } == true,
+            anchorPx = radialAnchorPx,
+            fingerPx = radialFingerPx,
+            hoveredAction = radialHovered,
+            buttonPositions = radialButtons,
+            containerW = rootSizePx.width.toFloat().coerceAtLeast(300f),
+            containerH = rootSizePx.height.toFloat().coerceAtLeast(500f)
+        )
 
         // iOS 26 Liquid Glass Long-Press Peek & Video Scrub Overlay
         MediaPeekOverlay(

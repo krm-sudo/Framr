@@ -1235,7 +1235,7 @@ fun FloatingGlassDock(
     val indicatorColor = if (isDark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.50f)
     val surfaceTintColor = (if (isDark) Color(0xFF121212) else Color(0xFFFAFAFA)).copy(alpha = 0.40f)
 
-    val useRealGlass = liquidGlassEnabled && !reduceDynamicBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val useRealGlass = liquidGlassEnabled && !reduceDynamicBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     val pill = remember { GlassPillMotion(scope, selectedIndex) }
     pill.reduceMotion = reduceAnimation
 

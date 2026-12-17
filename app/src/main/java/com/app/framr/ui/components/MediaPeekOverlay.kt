@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -30,6 +31,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -46,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -421,4 +424,235 @@ private fun formatPeekTime(ms: Long): String {
     val m = (totalSec % 3600L) / 60L
     val s = totalSec % 60L
     return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
+}
+
+
+/**
+ * Actions available in the Pinterest-style hold-drag-release radial menu.
+ */
+enum class RadialHoldAction(val title: String, val accent: Color) {
+    FAVORITE("Favorit", Color(0xFFFF375F)),
+    MOVE("Pindah Folder", Color(0xFF0A84FF)),
+    SELECT("Pilih Item", Color(0xFFFFFFFF)),
+    TRASH("Hapus ke Trash", Color(0xFFFF453A)),
+}
+
+/**
+ * Computes screen-space centers for the 4 radial buttons fanning cleanly away from edges.
+ */
+fun computeRadialButtonOffsets(
+    anchorPx: Offset,
+    containerW: Float,
+    containerH: Float,
+    radiusPx: Float
+): List<Pair<RadialHoldAction, Offset>> {
+    val actions = RadialHoldAction.entries
+    // Pick base fan angle pointing toward screen center so buttons never clip off-screen
+    val baseDeg = when {
+        anchorPx.y < containerH * 0.28f -> if (anchorPx.x > containerW * 0.5f) 135.0 else 45.0
+        anchorPx.x < containerW * 0.30f -> -40.0
+        anchorPx.x > containerW * 0.70f -> -140.0
+        else -> -90.0
+    }
+    val spreadDeg = 135.0
+    val startDeg = baseDeg - spreadDeg / 2.0
+    val stepDeg = spreadDeg / (actions.size - 1)
+    return actions.mapIndexed { idx, action ->
+        val rad = Math.toRadians(startDeg + idx * stepDeg)
+        val dx = (kotlin.math.cos(rad) * radiusPx).toFloat()
+        val dy = (kotlin.math.sin(rad) * radiusPx).toFloat()
+        action to Offset(anchorPx.x + dx, anchorPx.y + dy)
+    }
+}
+
+fun findHoveredRadialAction(
+    fingerPx: Offset,
+    buttons: List<Pair<RadialHoldAction, Offset>>,
+    hitRadiusPx: Float
+): RadialHoldAction? {
+    var best: RadialHoldAction? = null
+    var bestDist = hitRadiusPx
+    for ((action, center) in buttons) {
+        val dist = kotlin.math.hypot((fingerPx.x - center.x).toDouble(), (fingerPx.y - center.y).toDouble()).toFloat()
+        if (dist <= bestDist) {
+            bestDist = dist
+            best = action
+        }
+    }
+    return best
+}
+
+/**
+ * Pinterest-style Hold -> Radial Arc Drag -> Release Overlay:
+ * - Shows a floating thumbnail preview near the finger with crisp spring pop.
+ * - Blooms 4 circular Liquid Glass buttons around the touch point.
+ * - Sliding onto a button pops it up (1.32x), lights it in accent color, ticks haptics,
+ *   and displays the bold action title at the top.
+ * - Releasing over a button executes it; releasing elsewhere smoothly closes back to the grid.
+ */
+@Composable
+fun RadialHoldOverlay(
+    item: MediaItem?,
+    isFavorite: Boolean,
+    anchorPx: Offset,
+    fingerPx: Offset,
+    hoveredAction: RadialHoldAction?,
+    buttonPositions: List<Pair<RadialHoldAction, Offset>>,
+    containerW: Float,
+    containerH: Float,
+) {
+    AnimatedVisibility(
+        visible = item != null,
+        enter = fadeIn(tween(120)),
+        exit = fadeOut(tween(110))
+    ) {
+        val current = item ?: return@AnimatedVisibility
+        val context = LocalContext.current
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val btnSizeDp = 50.dp
+        val btnHalfPx = with(density) { (btnSizeDp / 2).toPx() }
+        val previewSizeDp = 128.dp
+        val previewPx = with(density) { previewSizeDp.toPx() }
+
+        // Keep preview thumbnail safely inside bounds, slightly opposite the radial fan
+        val previewX = (anchorPx.x - previewPx / 2f).coerceIn(16f, (containerW - previewPx - 16f).coerceAtLeast(16f))
+        val previewY = (anchorPx.y - previewPx / 2f).coerceIn(120f, (containerH - previewPx - 120f).coerceAtLeast(120f))
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.62f))
+        ) {
+            // Bold top label just like Pinterest ("Bagikan" / "Kirim dengan Telegram")
+            AnimatedVisibility(
+                visible = hoveredAction != null,
+                enter = fadeIn(tween(100)) + scaleIn(initialScale = 0.90f, animationSpec = spring(dampingRatio = 0.72f, stiffness = 500f)),
+                exit = fadeOut(tween(90)),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = 24.dp, top = 56.dp)
+            ) {
+                val active = hoveredAction ?: return@AnimatedVisibility
+                Text(
+                    text = if (active == RadialHoldAction.FAVORITE && isFavorite) "Hapus Favorit" else active.title,
+                    color = Color.White,
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            // Floating thumbnail card with spring pop
+            val cardShape = RoundedCornerShape(22.dp)
+            val cardScale by androidx.compose.animation.core.animateFloatAsState(
+                targetValue = 1.0f,
+                animationSpec = spring(dampingRatio = 0.68f, stiffness = 460f),
+                label = "radialCardScale"
+            )
+            Box(
+                modifier = Modifier
+                    .offset {
+                        androidx.compose.ui.unit.IntOffset(
+                            previewX.toInt(),
+                            previewY.toInt()
+                        )
+                    }
+                    .size(previewSizeDp)
+                    .graphicsLayer {
+                        scaleX = cardScale
+                        scaleY = cardScale
+                    }
+                    .shadow(22.dp, cardShape, ambientColor = Color.Black.copy(alpha = 0.65f))
+                    .clip(cardShape)
+                    .background(Color(0xFF141416))
+                    .border(1.dp, Color.White.copy(alpha = 0.28f), cardShape)
+            ) {
+                AsyncImage(
+                    model = remember(current.uri) {
+                        ImageRequest.Builder(context)
+                            .data(current.uri)
+                            .size(360)
+                            .crossfade(false)
+                            .build()
+                    },
+                    contentDescription = current.displayName,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+
+            // Subtle finger cursor dot when dragging between buttons
+            val cursorSizePx = with(density) { 18.dp.toPx() }
+            Box(
+                modifier = Modifier
+                    .offset {
+                        androidx.compose.ui.unit.IntOffset(
+                            (fingerPx.x - cursorSizePx / 2f).toInt(),
+                            (fingerPx.y - cursorSizePx / 2f).toInt()
+                        )
+                    }
+                    .size(18.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.22f))
+                    .border(1.dp, Color.White.copy(alpha = 0.65f), CircleShape)
+            )
+
+            // 4 circular radial buttons
+            buttonPositions.forEach { (action, center) ->
+                val isHovered = hoveredAction == action
+                val scale by androidx.compose.animation.core.animateFloatAsState(
+                    targetValue = if (isHovered) 1.32f else 1.0f,
+                    animationSpec = spring(dampingRatio = 0.58f, stiffness = 520f),
+                    label = "radialBtnScale"
+                )
+                val bgColor = when {
+                    isHovered -> action.accent
+                    else -> Color(0xFF1C1C1E).copy(alpha = 0.88f)
+                }
+                val iconTint = when {
+                    isHovered && action == RadialHoldAction.SELECT -> Color.Black
+                    isHovered -> Color.White
+                    action == RadialHoldAction.TRASH -> Color(0xFFFF453A)
+                    action == RadialHoldAction.FAVORITE && isFavorite -> Color(0xFFFF375F)
+                    else -> Color.White
+                }
+                val icon = when (action) {
+                    RadialHoldAction.FAVORITE -> if (isFavorite) IosIcons.HeartFilled else IosIcons.Heart
+                    RadialHoldAction.MOVE -> androidx.compose.material.icons.Icons.Rounded.Folder
+                    RadialHoldAction.SELECT -> Icons.Rounded.CheckCircle
+                    RadialHoldAction.TRASH -> IosIcons.Trash
+                }
+
+                Box(
+                    modifier = Modifier
+                        .offset {
+                            androidx.compose.ui.unit.IntOffset(
+                                (center.x - btnHalfPx).toInt(),
+                                (center.y - btnHalfPx).toInt()
+                            )
+                        }
+                        .size(btnSizeDp)
+                        .graphicsLayer {
+                            scaleX = scale
+                            scaleY = scale
+                        }
+                        .shadow(if (isHovered) 18.dp else 10.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.55f))
+                        .clip(CircleShape)
+                        .background(bgColor)
+                        .border(
+                            width = if (isHovered) 1.2.dp else 0.7.dp,
+                            color = Color.White.copy(alpha = if (isHovered) 0.55f else 0.22f),
+                            shape = CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = action.title,
+                        tint = iconTint,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+        }
+    }
 }
