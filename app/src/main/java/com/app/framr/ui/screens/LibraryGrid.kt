@@ -216,12 +216,12 @@ fun LibraryGrid(
     var radialButtons by remember { mutableStateOf<List<Pair<RadialHoldAction, Offset>>>(emptyList()) }
     var rootSizePx by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
     var gridOriginInRoot by remember { mutableStateOf(Offset.Zero) }
-    val radialRadiusPx = with(density) { 86.dp.toPx() }
-    val radialHitPx = with(density) { 44.dp.toPx() }
     val gridState = rememberLazyGridState()
     val gridHazeState = remember { HazeState() }
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
+    val radialRadiusPx = with(density) { 86.dp.toPx() }
+    val radialHitPx = with(density) { 44.dp.toPx() }
     val scope = rememberCoroutineScope()
 
     val monthSections = remember(items) { groupMediaByMonth(items) }
