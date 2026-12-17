@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.ArrowBackIosNew
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Animation
@@ -49,6 +50,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -89,8 +91,16 @@ fun SettingsScreen(
     onGridColumnsChange: (Int) -> Unit,
     onScrollDateModeChange: (ScrollDateMode) -> Unit,
     onOpenAppearance: () -> Unit,
-    onOpenTrash: () -> Unit
+    onOpenTrash: () -> Unit,
+    onResetDefaults: () -> Unit
 ) {
+    val context = LocalContext.current
+    val appVersion = remember(context) {
+        runCatching {
+            val v = context.packageManager.getPackageInfo(context.packageName, 0).versionName
+            if (!v.isNullOrBlank()) "v$v" else "v1.8.2"
+        }.getOrDefault("v1.8.2")
+    }
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val onBg = MaterialTheme.colorScheme.onBackground
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -265,7 +275,7 @@ fun SettingsScreen(
                                 color = onBg
                             )
                             Text(
-                                text = "Galeri foto & video pribadi dengan efek Liquid Glass",
+                                text = "Aplikasi galeri untuk mengatur dan melihat foto serta video di perangkatmu.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = muted
                             )
@@ -278,7 +288,7 @@ fun SettingsScreen(
                                 .padding(horizontal = 10.dp, vertical = 4.dp)
                         ) {
                             Text(
-                                text = "v1.7.6",
+                                text = appVersion,
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = onBg
@@ -288,7 +298,37 @@ fun SettingsScreen(
                     SettingsHairline()
                     SettingsMetaRow(label = "Pembuat", value = "mfkm_")
                     SettingsHairline()
-                    SettingsMetaRow(label = "Paket", value = "com.app.framr")
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .bouncyClickable { onResetDefaults() }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.RestartAlt,
+                                contentDescription = null,
+                                tint = Color(0xFFFF453A),
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = "Reset ke Setelan Default",
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                                color = Color(0xFFFF453A)
+                            )
+                        }
+                        Icon(
+                            imageVector = IosIcons.ChevronRight,
+                            contentDescription = null,
+                            tint = muted.copy(alpha = 0.6f),
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
             }
         }

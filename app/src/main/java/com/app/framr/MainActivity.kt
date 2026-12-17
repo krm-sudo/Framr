@@ -213,6 +213,7 @@ private fun FramrRoot(
     var forceSelectionMode by remember { mutableStateOf(false) }
     var showBatchMoveDialog by remember { mutableStateOf(false) }
     var showBatchTrashConfirm by remember { mutableStateOf(false) }
+    var showResetSettingsConfirm by remember { mutableStateOf(false) }
 
     var showAppearance by remember { mutableStateOf(false) }
     var showTrash by remember { mutableStateOf(false) }
@@ -324,6 +325,7 @@ private fun FramrRoot(
             selectedTab != MainTab.LIBRARY
     ) {
         when {
+            showResetSettingsConfirm -> showResetSettingsConfirm = false
             showBatchTrashConfirm -> showBatchTrashConfirm = false
             showBatchMoveDialog -> showBatchMoveDialog = false
             selectedPaths.isNotEmpty() || forceSelectionMode -> { selectedPaths = emptySet(); forceSelectionMode = false }
@@ -595,7 +597,8 @@ private fun FramrRoot(
                                 scope.launch { prefs.setScrollDateMode(mode) }
                             },
                             onOpenAppearance = { showAppearance = true },
-                            onOpenTrash = { showTrash = true }
+                            onOpenTrash = { showTrash = true },
+                            onResetDefaults = { showResetSettingsConfirm = true }
                         )
                     }
                 }
@@ -699,6 +702,27 @@ private fun FramrRoot(
                 }
             )
         }
+
+        // Reset Settings Confirmation Liquid Glass Overlay
+        LiquidGlassConfirmOverlay(
+            visible = showResetSettingsConfirm,
+            title = "Reset ke Setelan Default?",
+            message = "Semua tampilan dan pengaturan grid akan kembali ke bawaan. Foto, album, dan favoritmu tetap aman.",
+            confirmLabel = "Reset",
+            cancelLabel = "Batal",
+            isDestructive = true,
+            hazeState = hazeState,
+            liquidGlassEnabled = settings.liquidGlassEnabled,
+            reduceDynamicBlur = settings.reduceDynamicBlur,
+            onDismiss = { showResetSettingsConfirm = false },
+            onConfirm = {
+                scope.launch {
+                    prefs.resetToDefaults()
+                    AppIconSwitcher.apply(activity, AppIconVariant.LIGHT)
+                    Toast.makeText(activity, "Pengaturan dikembalikan ke default", Toast.LENGTH_SHORT).show()
+                }
+            }
+        )
 
         // Batch Trash Confirmation Liquid Glass Overlay
         LiquidGlassConfirmOverlay(

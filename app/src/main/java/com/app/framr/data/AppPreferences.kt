@@ -119,4 +119,17 @@ class AppPreferences(private val context: Context) {
         }
         return added
     }
+
+    /** Resets visual & behavior settings back to defaults while preserving Favorites. */
+    suspend fun resetToDefaults() {
+        context.dataStore.edit { prefs ->
+            prefs.remove(Keys.THEME)
+            prefs.remove(Keys.LIQUID_GLASS)
+            prefs.remove(Keys.REDUCE_BLUR)
+            prefs.remove(Keys.REDUCE_ANIM)
+            prefs.remove(Keys.GRID_COLUMNS)
+            prefs.remove(Keys.ICON)
+            prefs.remove(Keys.SCROLL_DATE_MODE)
+        }
+    }
 }

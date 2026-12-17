@@ -112,9 +112,11 @@ import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.input.pointer.pointerInput
 import com.app.framr.data.ScrollDateMode
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -190,6 +192,7 @@ fun LibraryGrid(
     }
 
     var isDraggingScrollbar by remember { mutableStateOf(false) }
+    var dragFraction by remember { mutableFloatStateOf(0f) }
     var showScrollbar by remember { mutableStateOf(false) }
     val canFastScroll = scrollDateMode != ScrollDateMode.OFF && items.size >= cols * 6 && !inSelectionMode
 
@@ -200,10 +203,31 @@ fun LibraryGrid(
             (idx.toFloat() / total.toFloat()).coerceIn(0f, 1f)
         }
     }
-    val currentDateLabel by remember(gridIndexToMedia, scrollDateMode) {
+    val activeFraction = if (isDraggingScrollbar) dragFraction else scrollFraction
+
+    // Single conflated coroutine drives grid jumping while scrubbing (zero coroutine spam, 1:1 finger tracking!)
+    LaunchedEffect(isDraggingScrollbar, totalGridItemCount) {
+        if (!isDraggingScrollbar) return@LaunchedEffect
+        val maxIdx = (totalGridItemCount - 1).coerceAtLeast(1)
+        var lastIdx = -1
+        snapshotFlow { (dragFraction * maxIdx).roundToInt().coerceIn(0, maxIdx) }
+            .distinctUntilChanged()
+            .collect { targetIdx ->
+                if (targetIdx != lastIdx) {
+                    lastIdx = targetIdx
+                    gridState.scrollToItem(targetIdx)
+                }
+            }
+    }
+
+    val currentDateLabel by remember(gridIndexToMedia, scrollDateMode, totalGridItemCount) {
         derivedStateOf {
             if (gridIndexToMedia.isEmpty()) return@derivedStateOf ""
-            val idx = gridState.firstVisibleItemIndex.coerceIn(0, gridIndexToMedia.lastIndex)
+            val idx = if (isDraggingScrollbar) {
+                (dragFraction * gridIndexToMedia.lastIndex).roundToInt().coerceIn(0, gridIndexToMedia.lastIndex)
+            } else {
+                gridState.firstVisibleItemIndex.coerceIn(0, gridIndexToMedia.lastIndex)
+            }
             val m = gridIndexToMedia[idx] ?: items.firstOrNull() ?: return@derivedStateOf ""
             formatScrollDateLabel(m.dateModifiedSec * 1000L, scrollDateMode)
         }
@@ -448,6 +472,7 @@ fun LibraryGrid(
                                     inSelectionMode = inSelectionMode,
                                     isSelected = item.path in selectedPaths,
                                     isFavorite = item.path in favorites,
+                                    isScrubbing = isDraggingScrollbar,
                                     onClick = { onItemClick(item) },
                                     onLongClick = { onItemLongClick(item) }
                                 )
@@ -464,6 +489,7 @@ fun LibraryGrid(
                                 inSelectionMode = inSelectionMode,
                                 isSelected = item.path in selectedPaths,
                                 isFavorite = item.path in favorites,
+                                isScrubbing = isDraggingScrollbar,
                                 onClick = { onItemClick(item) },
                                 onLongClick = { onItemLongClick(item) }
                             )
@@ -491,14 +517,15 @@ fun LibraryGrid(
                 ) {
                     val thumbHeightDp = 44.dp
                     val trackPx = with(density) { (maxHeight - thumbHeightDp).coerceAtLeast(1.dp).toPx() }
-                    val thumbOffsetY = (scrollFraction * trackPx).roundToInt()
+                    val thumbOffsetY = (activeFraction * trackPx).roundToInt()
 
                     Row(
                         modifier = Modifier
                             .offset { IntOffset(0, thumbOffsetY) }
-                            .pointerInput(totalGridItemCount, trackPx) {
+                            .pointerInput(trackPx) {
                                 detectVerticalDragGestures(
                                     onDragStart = {
+                                        dragFraction = scrollFraction
                                         isDraggingScrollbar = true
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     },
@@ -506,12 +533,7 @@ fun LibraryGrid(
                                     onDragCancel = { isDraggingScrollbar = false },
                                     onVerticalDrag = { change, dragAmount ->
                                         change.consume()
-                                        val curY = scrollFraction * trackPx
-                                        val nextFrac = ((curY + dragAmount) / trackPx).coerceIn(0f, 1f)
-                                        val targetIdx = (nextFrac * (totalGridItemCount - 1).coerceAtLeast(1)).roundToInt()
-                                        scope.launch {
-                                            gridState.scrollToItem(targetIdx)
-                                        }
+                                        dragFraction = ((dragFraction * trackPx + dragAmount) / trackPx).coerceIn(0f, 1f)
                                     }
                                 )
                             },
@@ -880,6 +902,7 @@ fun MediaThumbTile(
     inSelectionMode: Boolean = false,
     isSelected: Boolean = false,
     isFavorite: Boolean = false,
+    isScrubbing: Boolean = false,
     onClick: () -> Unit,
     onLongClick: () -> Unit = {}
 ) {
@@ -919,18 +942,20 @@ fun MediaThumbTile(
                 }
             )
     ) {
-        AsyncImage(
-            model = request,
-            contentDescription = item.displayName,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    scaleX = tileScale
-                    scaleY = tileScale
-                }
-                .clip(RoundedCornerShape(if (isSelected) 10.dp else 0.dp))
-        )
+        if (!isScrubbing || !item.isVideo) {
+            AsyncImage(
+                model = request,
+                contentDescription = item.displayName,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = tileScale
+                        scaleY = tileScale
+                    }
+                    .clip(RoundedCornerShape(if (isSelected) 10.dp else 0.dp))
+            )
+        }
 
         if (isSelected) {
             Box(
