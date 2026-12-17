@@ -102,6 +102,8 @@ import com.app.framr.ui.screens.AlbumsScreen
 import com.app.framr.ui.screens.AppearanceScreen
 import com.app.framr.ui.screens.LibraryGrid
 import com.app.framr.ui.screens.SettingsScreen
+import com.app.framr.ui.screens.SwipeFilter
+import com.app.framr.ui.screens.SwipeCleanerScreen
 import com.app.framr.ui.screens.TrashScreen
 import com.app.framr.ui.screens.VaultScreen
 import com.app.framr.ui.screens.ViewerScreen
@@ -215,6 +217,9 @@ private fun FramrRoot(
     var showBatchMoveDialog by remember { mutableStateOf(false) }
     var showBatchTrashConfirm by remember { mutableStateOf(false) }
     var showResetSettingsConfirm by remember { mutableStateOf(false) }
+    var showSwipeCleaner by remember { mutableStateOf(false) }
+    var swipeInitialFilter by remember { mutableStateOf(SwipeFilter.ALL) }
+    var pendingPeekTrashItem by remember { mutableStateOf<MediaItem?>(null) }
 
     var showAppearance by remember { mutableStateOf(false) }
     var showTrash by remember { mutableStateOf(false) }
@@ -326,6 +331,8 @@ private fun FramrRoot(
             selectedTab != MainTab.LIBRARY
     ) {
         when {
+            pendingPeekTrashItem != null -> pendingPeekTrashItem = null
+            showSwipeCleaner -> showSwipeCleaner = false
             showResetSettingsConfirm -> showResetSettingsConfirm = false
             showBatchTrashConfirm -> showBatchTrashConfirm = false
             showBatchMoveDialog -> showBatchMoveDialog = false
@@ -547,7 +554,23 @@ private fun FramrRoot(
                             onStartSelectMode = { forceSelectionMode = true },
                             onOpenSettings = { showAppearance = false; selectedTab = MainTab.SETTINGS },
                             onOpenTrash = { showTrash = true },
+                            pinnedAlbums = albums.filter { it.name in settings.pinnedAlbums },
+                            onPinnedAlbumClick = { album ->
+                                selectedPaths = emptySet()
+                                activeAlbumName = album.name
+                            },
                             onOpenFavorites = { selectedPaths = emptySet(); forceSelectionMode = false; activeSmartCategoryId = "favorites" },
+                            onOpenSwipeCleaner = {
+                                swipeInitialFilter = SwipeFilter.ALL
+                                showSwipeCleaner = true
+                            },
+                            onOpenScreenshotCleaner = {
+                                swipeInitialFilter = SwipeFilter.SCREENSHOTS
+                                showSwipeCleaner = true
+                            },
+                            onToggleFavorite = { item -> scope.launch { prefs.toggleFavorite(item.path) } },
+                            onMoveToTrash = { item -> pendingPeekTrashItem = item },
+                            onDragSelectPath = { path -> selectedPaths = selectedPaths + path },
                             onItemClick = { item ->
                                 if (selectedPaths.isNotEmpty() || forceSelectionMode) {
                                     selectedPaths = if (item.path in selectedPaths) {
@@ -582,9 +605,20 @@ private fun FramrRoot(
 
                         tab == MainTab.ALBUMS -> AlbumsScreen(
                             albums = albums,
+                            pinnedAlbums = settings.pinnedAlbums,
                             onAlbumClick = { album ->
                                 selectedPaths = emptySet()
                                 activeAlbumName = album.name
+                            },
+                            onTogglePinAlbum = { album ->
+                                scope.launch {
+                                    val pinned = prefs.togglePinnedAlbum(album.name)
+                                    Toast.makeText(
+                                        activity,
+                                        if (pinned) "${album.name} disematkan ke Galeri" else "${album.name} dilepas dari pin",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
                             }
                         )
 
@@ -607,8 +641,8 @@ private fun FramrRoot(
         }
 
         // Bottom Floating Bar: Smooth iOS 26 spring swap between Dock & Selection Action Bar!
-        val showBottomDock = !showTrash && !showVault && viewerItems == null && selectedPaths.isEmpty()
-        val showSelectionActions = !showTrash && !showVault && viewerItems == null && selectedPaths.isNotEmpty()
+        val showBottomDock = !showTrash && !showVault && !showSwipeCleaner && viewerItems == null && selectedPaths.isEmpty()
+        val showSelectionActions = !showTrash && !showVault && !showSwipeCleaner && viewerItems == null && selectedPaths.isNotEmpty()
 
         AnimatedVisibility(
             visible = showBottomDock,
@@ -703,6 +737,69 @@ private fun FramrRoot(
                 }
             )
         }
+
+        // Fullscreen iOS 26 Liquid Glass Swipe Cleaner (with Smart Screenshot & Large Video filters)
+        AnimatedVisibility(
+            visible = showSwipeCleaner,
+            enter = fadeIn(tween(180)) + scaleIn(
+                initialScale = 0.94f,
+                animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f)
+            ),
+            exit = fadeOut(tween(140)) + scaleOut(
+                targetScale = 0.96f,
+                animationSpec = tween(140)
+            )
+        ) {
+            SwipeCleanerScreen(
+                allItems = mediaItems,
+                initialFilter = swipeInitialFilter,
+                hazeState = hazeState,
+                liquidGlassEnabled = settings.liquidGlassEnabled,
+                reduceDynamicBlur = settings.reduceDynamicBlur,
+                onClose = { showSwipeCleaner = false },
+                onMoveToTrash = { item ->
+                    scope.launch {
+                        TrashManager.moveToTrash(activity, item)
+                        reloadAll()
+                    }
+                },
+                onAddFavorite = { item ->
+                    scope.launch {
+                        if (item.path !in settings.favorites) {
+                            prefs.toggleFavorite(item.path)
+                        }
+                    }
+                }
+            )
+        }
+
+        // Peek Overlay Trash Confirmation (Liquid Glass)
+        val peekTrash = pendingPeekTrashItem
+        LiquidGlassConfirmOverlay(
+            visible = peekTrash != null,
+            title = "Pindahkan ke Trash?",
+            message = "Item ini akan disembunyikan dari semua galeri dan dihapus permanen otomatis setelah 15 hari.",
+            confirmLabel = "Pindah ke Trash",
+            cancelLabel = "Batal",
+            isDestructive = true,
+            hazeState = hazeState,
+            liquidGlassEnabled = settings.liquidGlassEnabled,
+            reduceDynamicBlur = settings.reduceDynamicBlur,
+            onDismiss = { pendingPeekTrashItem = null },
+            onConfirm = {
+                if (peekTrash != null) {
+                    scope.launch {
+                        val ok = TrashManager.moveToTrash(activity, peekTrash)
+                        Toast.makeText(
+                            activity,
+                            if (ok) "Dipindah ke Trash (15 hari)" else "Gagal memindah ke trash",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        reloadAll()
+                    }
+                }
+            }
+        )
 
         // Reset Settings Confirmation Liquid Glass Overlay
         LiquidGlassConfirmOverlay(

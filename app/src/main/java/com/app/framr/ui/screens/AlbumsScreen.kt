@@ -2,6 +2,18 @@ package com.app.framr.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,13 +46,17 @@ import coil.request.ImageRequest
 import coil.size.Precision
 import com.app.framr.data.AlbumFolder
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AlbumsScreen(
     albums: List<AlbumFolder>,
+    pinnedAlbums: Set<String> = emptySet(),
     onAlbumClick: (AlbumFolder) -> Unit,
+    onTogglePinAlbum: (AlbumFolder) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
         modifier = modifier
@@ -64,7 +80,7 @@ fun AlbumsScreen(
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "${albums.size} folder terdeteksi otomatis",
+                    text = "${albums.size} folder • tahan album untuk pin",
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -84,7 +100,13 @@ fun AlbumsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { onAlbumClick(album) }
+                    .combinedClickable(
+                        onClick = { onAlbumClick(album) },
+                        onLongClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onTogglePinAlbum(album)
+                        }
+                    )
             ) {
                 Box(
                     modifier = Modifier
@@ -99,6 +121,25 @@ fun AlbumsScreen(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
+                    if (album.name in pinnedAlbums) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(8.dp)
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.56f))
+                                .border(0.7.dp, Color.White.copy(alpha = 0.28f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PushPin,
+                                contentDescription = "Album disematkan",
+                                tint = Color.White,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
                 }
                 Text(
                     text = album.name,

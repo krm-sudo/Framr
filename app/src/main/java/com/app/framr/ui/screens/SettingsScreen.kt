@@ -135,12 +135,6 @@ fun SettingsScreen(
                         onClick = onOpenTrash
                     )
                 }
-                Text(
-                    text = "Tips: tarik layar utama Galeri ke bawah untuk membuka Brankas Privat.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = muted,
-                    modifier = Modifier.padding(horizontal = 12.dp)
-                )
             }
         }
 

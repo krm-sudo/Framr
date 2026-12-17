@@ -42,6 +42,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.ArrowBackIosNew
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DriveFileMove
@@ -96,6 +97,7 @@ import coil.compose.AsyncImage
 import com.app.framr.R
 import com.app.framr.data.AlbumFolder
 import com.app.framr.data.MediaItem
+import com.app.framr.data.PrivacyShareHelper
 import com.app.framr.ui.components.GlassCircleButton
 import com.app.framr.ui.components.IosIcons
 import com.app.framr.ui.components.LiquidGlassConfirmOverlay
@@ -433,6 +435,20 @@ fun ViewerScreen(
                         onClick = {
                             showMoreMenu = false
                             shareItem(currentItem)
+                        }
+                    )
+                    GlassMenuDivider()
+                    GlassMenuRow(
+                        icon = Icons.Rounded.VerifiedUser,
+                        label = "Bagikan Bersih",
+                        onClick = {
+                            showMoreMenu = false
+                            scope.launch {
+                                val ok = PrivacyShareHelper.shareWithoutMetadata(context, currentItem)
+                                if (!ok) {
+                                    Toast.makeText(context, "Gagal memproses foto bersih", Toast.LENGTH_SHORT).show()
+                                }
+                            }
                         }
                     )
                     GlassMenuDivider()

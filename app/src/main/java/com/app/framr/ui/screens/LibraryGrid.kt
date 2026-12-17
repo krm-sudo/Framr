@@ -97,6 +97,12 @@ import coil.request.videoFrameMillis
 import coil.size.Precision
 import com.app.framr.R
 import com.app.framr.data.MediaItem
+import com.app.framr.ui.components.MediaPeekOverlay
+import com.app.framr.data.AlbumFolder
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import com.app.framr.data.SmartCategory
 import com.app.framr.ui.components.GlassCircleButton
 import com.app.framr.ui.components.IosIcons
@@ -137,10 +143,17 @@ fun LibraryGrid(
     forceSelectionMode: Boolean = false,
     smartCategories: List<SmartCategory> = emptyList(),
     onSmartCategoryClick: (SmartCategory) -> Unit = {},
+    pinnedAlbums: List<AlbumFolder> = emptyList(),
+    onPinnedAlbumClick: (AlbumFolder) -> Unit = {},
     onStartSelectMode: (() -> Unit)? = null,
+    onOpenSwipeCleaner: (() -> Unit)? = null,
+    onOpenScreenshotCleaner: (() -> Unit)? = null,
     onOpenSettings: (() -> Unit)? = null,
     onOpenTrash: (() -> Unit)? = null,
     onOpenFavorites: (() -> Unit)? = null,
+    onToggleFavorite: (MediaItem) -> Unit = {},
+    onMoveToTrash: (MediaItem) -> Unit = {},
+    onDragSelectPath: (String) -> Unit = {},
     onItemClick: (MediaItem) -> Unit,
     onItemLongClick: (MediaItem) -> Unit = {},
     onToggleSelectAll: () -> Unit = {},
@@ -158,6 +171,7 @@ fun LibraryGrid(
     val cols = columns.coerceIn(3, 4)
     val inSelectionMode = selectedPaths.isNotEmpty() || forceSelectionMode
     var showMainMenu by remember { mutableStateOf(false) }
+    var peekItem by remember { mutableStateOf<MediaItem?>(null) }
     val gridState = rememberLazyGridState()
     val gridHazeState = remember { HazeState() }
     val haptic = LocalHapticFeedback.current
@@ -367,7 +381,45 @@ fun LibraryGrid(
                     columns = GridCells.Fixed(cols),
                     modifier = Modifier
                         .fillMaxSize()
-                        .offset { IntOffset(0, (animatedPullPx * 0.48f).roundToInt()) },
+                        .offset { IntOffset(0, (animatedPullPx * 0.48f).roundToInt()) }
+                        .let { base ->
+                            if (inSelectionMode) {
+                                base.pointerInput(gridIndexToMedia) {
+                                    var lastDraggedPath: String? = null
+                                    detectDragGesturesAfterLongPress(
+                                        onDragStart = { startOffset ->
+                                            lastDraggedPath = null
+                                            val hit = gridState.layoutInfo.visibleItemsInfo.firstOrNull { info ->
+                                                startOffset.x.toInt() in info.offset.x..(info.offset.x + info.size.width) &&
+                                                    startOffset.y.toInt() in info.offset.y..(info.offset.y + info.size.height)
+                                            }
+                                            val m = hit?.let { gridIndexToMedia.getOrNull(it.index) }
+                                            if (m != null) {
+                                                lastDraggedPath = m.path
+                                                onDragSelectPath(m.path)
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            }
+                                        },
+                                        onDragEnd = { lastDraggedPath = null },
+                                        onDragCancel = { lastDraggedPath = null },
+                                        onDrag = { change, _ ->
+                                            change.consume()
+                                            val pos = change.position
+                                            val hit = gridState.layoutInfo.visibleItemsInfo.firstOrNull { info ->
+                                                pos.x.toInt() in info.offset.x..(info.offset.x + info.size.width) &&
+                                                    pos.y.toInt() in info.offset.y..(info.offset.y + info.size.height)
+                                            }
+                                            val m = hit?.let { gridIndexToMedia.getOrNull(it.index) }
+                                            if (m != null && m.path != lastDraggedPath) {
+                                                lastDraggedPath = m.path
+                                                onDragSelectPath(m.path)
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            }
+                                        }
+                                    )
+                                }
+                            } else base
+                        },
                     contentPadding = PaddingValues(
                         start = 2.dp,
                         end = 2.dp,
@@ -432,6 +484,52 @@ fun LibraryGrid(
                         }
                     }
 
+                    if (isMainLibrary && !inSelectionMode && pinnedAlbums.isNotEmpty()) {
+                        item(span = { GridItemSpan(cols) }, contentType = "pinned_albums") {
+                            LazyRow(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                items(pinnedAlbums, key = { "pin_${it.name}" }) { album ->
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (isDark) Color.White.copy(alpha = 0.09f)
+                                                else Color.Black.copy(alpha = 0.06f)
+                                            )
+                                            .border(
+                                                0.7.dp,
+                                                if (isDark) Color.White.copy(alpha = 0.16f)
+                                                else Color.Black.copy(alpha = 0.09f),
+                                                CircleShape
+                                            )
+                                            .bouncyClickable(pressedScale = 0.90f) { onPinnedAlbumClick(album) }
+                                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.PushPin,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onBackground,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                        Text(
+                                            text = album.name,
+                                            color = MaterialTheme.colorScheme.onBackground,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     if (items.isEmpty()) {
                         item(span = { GridItemSpan(cols) }, contentType = "empty") {
                             Box(
@@ -474,7 +572,7 @@ fun LibraryGrid(
                                     isFavorite = item.path in favorites,
                                     isScrubbing = isDraggingScrollbar,
                                     onClick = { onItemClick(item) },
-                                    onLongClick = { onItemLongClick(item) }
+                                    onLongClick = { if (inSelectionMode) onItemLongClick(item) else peekItem = item }
                                 )
                             }
                         }
@@ -491,7 +589,7 @@ fun LibraryGrid(
                                 isFavorite = item.path in favorites,
                                 isScrubbing = isDraggingScrollbar,
                                 onClick = { onItemClick(item) },
-                                onLongClick = { onItemLongClick(item) }
+                                onLongClick = { if (inSelectionMode) onItemLongClick(item) else peekItem = item }
                             )
                         }
                     }
@@ -768,6 +866,32 @@ fun LibraryGrid(
                     )
                     HorizontalDivider(thickness = 0.6.dp, color = dividerColor, modifier = Modifier.padding(horizontal = 14.dp))
                 }
+                if (onOpenSwipeCleaner != null) {
+                    IosMenuRow(
+                        label = "Swipe Sortir",
+                        icon = Icons.Rounded.AutoAwesome,
+                        tint = Color(0xFF0A84FF),
+                        labelColor = menuFg,
+                        onClick = {
+                            showMainMenu = false
+                            onOpenSwipeCleaner()
+                        }
+                    )
+                    HorizontalDivider(thickness = 0.6.dp, color = dividerColor, modifier = Modifier.padding(horizontal = 14.dp))
+                }
+                if (onOpenScreenshotCleaner != null) {
+                    IosMenuRow(
+                        label = "Bersihkan SS",
+                        icon = Icons.Rounded.CleaningServices,
+                        tint = Color(0xFFFF9F0A),
+                        labelColor = menuFg,
+                        onClick = {
+                            showMainMenu = false
+                            onOpenScreenshotCleaner()
+                        }
+                    )
+                    HorizontalDivider(thickness = 0.6.dp, color = dividerColor, modifier = Modifier.padding(horizontal = 14.dp))
+                }
                 if (onOpenFavorites != null) {
                     IosMenuRow(
                         label = "Favorit",
@@ -866,6 +990,20 @@ fun LibraryGrid(
                 )
             }
         }
+
+        // iOS 26 Liquid Glass Long-Press Peek & Video Scrub Overlay
+        MediaPeekOverlay(
+            item = peekItem,
+            isFavorite = peekItem?.let { it.path in favorites } == true,
+            hazeState = gridHazeState,
+            liquidGlassEnabled = liquidGlassEnabled,
+            reduceDynamicBlur = reduceDynamicBlur,
+            onDismiss = { peekItem = null },
+            onOpenFull = { item -> onItemClick(item) },
+            onToggleFavorite = { item -> onToggleFavorite(item) },
+            onStartSelect = { item -> onItemLongClick(item) },
+            onRequestTrash = { item -> onMoveToTrash(item) }
+        )
 
         // Floating circular Liquid Glass back button inside Albums (when not selecting)
         AnimatedVisibility(

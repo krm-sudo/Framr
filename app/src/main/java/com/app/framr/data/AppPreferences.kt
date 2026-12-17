@@ -40,7 +40,8 @@ data class FramrSettings(
     val gridColumns: Int = 3,
     val iconVariant: AppIconVariant = AppIconVariant.LIGHT,
     val scrollDateMode: ScrollDateMode = ScrollDateMode.MONTH_YEAR,
-    val favorites: Set<String> = emptySet()
+    val favorites: Set<String> = emptySet(),
+    val pinnedAlbums: Set<String> = emptySet()
 )
 
 class AppPreferences(private val context: Context) {
@@ -53,6 +54,7 @@ class AppPreferences(private val context: Context) {
         val ICON = stringPreferencesKey("icon_variant")
         val SCROLL_DATE_MODE = stringPreferencesKey("scroll_date_mode")
         val FAVORITES = stringSetPreferencesKey("favorites")
+        val PINNED_ALBUMS = stringSetPreferencesKey("pinned_albums")
     }
 
     val settingsFlow: Flow<FramrSettings> = context.dataStore.data.map { prefs ->
@@ -64,7 +66,8 @@ class AppPreferences(private val context: Context) {
             gridColumns = (prefs[Keys.GRID_COLUMNS] ?: 3).coerceIn(3, 4),
             iconVariant = prefs[Keys.ICON]?.let { runCatching { AppIconVariant.valueOf(it) }.getOrNull() } ?: AppIconVariant.LIGHT,
             scrollDateMode = prefs[Keys.SCROLL_DATE_MODE]?.let { runCatching { ScrollDateMode.valueOf(it) }.getOrNull() } ?: ScrollDateMode.MONTH_YEAR,
-            favorites = prefs[Keys.FAVORITES] ?: emptySet()
+            favorites = prefs[Keys.FAVORITES] ?: emptySet(),
+            pinnedAlbums = prefs[Keys.PINNED_ALBUMS] ?: emptySet()
         )
     }
 
@@ -118,6 +121,21 @@ class AppPreferences(private val context: Context) {
             }
         }
         return added
+    }
+
+    suspend fun togglePinnedAlbum(name: String): Boolean {
+        var pinned = false
+        context.dataStore.edit { prefs ->
+            val current = prefs[Keys.PINNED_ALBUMS] ?: emptySet()
+            if (name in current) {
+                prefs[Keys.PINNED_ALBUMS] = current - name
+                pinned = false
+            } else {
+                prefs[Keys.PINNED_ALBUMS] = current + name
+                pinned = true
+            }
+        }
+        return pinned
     }
 
     /** Resets visual & behavior settings back to defaults while preserving Favorites. */
