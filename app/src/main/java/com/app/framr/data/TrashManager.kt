@@ -13,8 +13,11 @@ object TrashManager {
     private const val TRASH_DIR_NAME = "framr_trash"
     private const val META_FILE = "framr_trash_meta.json"
 
-    fun getTrashDir(): File {
-        val dir = File(Environment.getExternalStorageDirectory(), TRASH_DIR_NAME)
+    fun getTrashDir(context: Context): File {
+        // Store trash inside app-private external storage so Android MediaStore, Google Gallery,
+        // WhatsApp, and every other gallery app cannot scan or detect trashed photos/videos.
+        val base = context.getExternalFilesDir(null) ?: context.filesDir
+        val dir = File(base, TRASH_DIR_NAME)
         if (!dir.exists()) dir.mkdirs()
         val nomedia = File(dir, ".nomedia")
         if (!nomedia.exists()) runCatching { nomedia.createNewFile() }
@@ -67,7 +70,7 @@ object TrashManager {
     suspend fun moveToTrash(context: Context, item: MediaItem): Boolean = withContext(Dispatchers.IO) {
         val src = File(item.path)
         if (!src.exists()) return@withContext false
-        val trashDir = getTrashDir()
+        val trashDir = getTrashDir(context)
         val dest = File(trashDir, "${System.currentTimeMillis()}_${src.name}")
         if (!moveFileSafely(src, dest)) return@withContext false
 
@@ -82,6 +85,8 @@ object TrashManager {
             )
         )
         saveMeta(context, current)
+        // Immediately purge the old entry from Android's MediaStore so other galleries drop it right away.
+        runCatching { context.contentResolver.delete(item.uri, null, null) }
         MediaRepository.rescanPaths(context, arrayOf(src.absolutePath))
         true
     }

@@ -88,6 +88,7 @@ import com.app.framr.data.VaultManager
 import com.app.framr.ui.components.FloatingGlassDock
 import com.app.framr.ui.components.FloatingSelectionActionBar
 import com.app.framr.ui.components.IosIcons
+import com.app.framr.ui.components.LiquidGlassConfirmOverlay
 import com.app.framr.ui.components.LiquidGlassModalOverlay
 import com.app.framr.ui.components.LiquidGlassMoveFolderOverlay
 import com.app.framr.ui.components.bouncyClickable
@@ -207,6 +208,7 @@ private fun FramrRoot(
     var selectedPaths by remember { mutableStateOf<Set<String>>(emptySet()) }
     var forceSelectionMode by remember { mutableStateOf(false) }
     var showBatchMoveDialog by remember { mutableStateOf(false) }
+    var showBatchTrashConfirm by remember { mutableStateOf(false) }
 
     var showAppearance by remember { mutableStateOf(false) }
     var showTrash by remember { mutableStateOf(false) }
@@ -318,6 +320,7 @@ private fun FramrRoot(
             selectedTab != MainTab.LIBRARY
     ) {
         when {
+            showBatchTrashConfirm -> showBatchTrashConfirm = false
             showBatchMoveDialog -> showBatchMoveDialog = false
             selectedPaths.isNotEmpty() || forceSelectionMode -> { selectedPaths = emptySet(); forceSelectionMode = false }
             activeSmartCategory != null -> activeSmartCategoryId = null
@@ -633,14 +636,7 @@ private fun FramrRoot(
                         }
                     },
                     onMoveToTrash = {
-                        val batch = selectedMediaItems.toList()
-                        scope.launch {
-                            var okCount = 0
-                            batch.forEach { if (TrashManager.moveToTrash(activity, it)) okCount++ }
-                            selectedPaths = emptySet()
-                            Toast.makeText(activity, "$okCount item dipindah ke Trash (15 hari)", Toast.LENGTH_SHORT).show()
-                            reloadAll()
-                        }
+                        showBatchTrashConfirm = true
                     },
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )
@@ -664,6 +660,30 @@ private fun FramrRoot(
                 )
             }
         }
+
+        // Batch Trash Confirmation Liquid Glass Overlay
+        LiquidGlassConfirmOverlay(
+            visible = showBatchTrashConfirm,
+            title = "Pindahkan ${selectedMediaItems.size} Item ke Trash?",
+            message = "Item yang dipilih akan disembunyikan dari semua galeri dan dihapus permanen otomatis setelah 15 hari.",
+            confirmLabel = "Pindah ke Trash",
+            cancelLabel = "Batal",
+            isDestructive = true,
+            hazeState = hazeState,
+            liquidGlassEnabled = settings.liquidGlassEnabled,
+            reduceDynamicBlur = settings.reduceDynamicBlur,
+            onDismiss = { showBatchTrashConfirm = false },
+            onConfirm = {
+                val batch = selectedMediaItems.toList()
+                scope.launch {
+                    var okCount = 0
+                    batch.forEach { if (TrashManager.moveToTrash(activity, it)) okCount++ }
+                    selectedPaths = emptySet()
+                    Toast.makeText(activity, "$okCount item dipindah ke Trash (15 hari)", Toast.LENGTH_SHORT).show()
+                    reloadAll()
+                }
+            }
+        )
 
         // Batch Move-to-Folder Liquid Glass Overlay
         LiquidGlassMoveFolderOverlay(

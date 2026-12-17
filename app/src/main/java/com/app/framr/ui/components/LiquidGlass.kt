@@ -552,6 +552,104 @@ fun LiquidGlassModalOverlay(
     }
 }
 
+
+/**
+ * Reusable iOS 26 Liquid Glass confirmation dialog to guard against accidental
+ * Trash, Permanent Delete, and Move-to-Folder actions.
+ */
+@Composable
+fun LiquidGlassConfirmOverlay(
+    visible: Boolean,
+    title: String,
+    message: String,
+    confirmLabel: String = "Lanjutkan",
+    cancelLabel: String = "Batal",
+    isDestructive: Boolean = false,
+    hazeState: HazeState,
+    liquidGlassEnabled: Boolean,
+    reduceDynamicBlur: Boolean,
+    darkOverride: Boolean? = null,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    val isDark = darkOverride ?: (MaterialTheme.colorScheme.background.luminance() < 0.5f)
+    val fg = if (isDark) Color.White else Color(0xFF111113)
+    val muted = if (isDark) Color.White.copy(alpha = 0.68f) else Color(0xFF636366)
+    val pillBg = if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.07f)
+    val pillBorder = if (isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.09f)
+    val confirmBg = if (isDestructive) Color(0xFFFF453A) else fg
+    val confirmFg = if (isDestructive) Color.White else (if (isDark) Color.Black else Color.White)
+
+    LiquidGlassModalOverlay(
+        visible = visible,
+        hazeState = hazeState,
+        liquidGlassEnabled = liquidGlassEnabled,
+        reduceDynamicBlur = reduceDynamicBlur,
+        darkOverride = darkOverride,
+        cardPadding = 20.dp,
+        onDismiss = onDismiss
+    ) {
+        Text(
+            text = title,
+            color = fg,
+            fontSize = 18.5.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = message,
+            color = muted,
+            fontSize = 14.sp,
+            lineHeight = 20.sp
+        )
+        Spacer(Modifier.height(18.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(CircleShape)
+                    .background(pillBg)
+                    .border(0.7.dp, pillBorder, CircleShape)
+                    .bouncyClickable(onClick = onDismiss)
+                    .padding(vertical = 11.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = cancelLabel,
+                    color = fg,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp,
+                    maxLines = 1
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(CircleShape)
+                    .background(confirmBg)
+                    .bouncyClickable {
+                        onDismiss()
+                        onConfirm()
+                    }
+                    .padding(vertical = 11.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = confirmLabel,
+                    color = confirmFg,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
 /**
  * Reusable iOS 26 Liquid Glass Move-to-Folder overlay synced directly with detected Albums.
  * Styled after a visual 2-column album picker with cover thumbnails, item counts, sort toggle,
@@ -581,6 +679,7 @@ fun LiquidGlassMoveFolderOverlay(
     var showNewFolderInput by remember(visible) { mutableStateOf(false) }
     var newFolderName by remember(visible) { mutableStateOf("") }
     var sortByName by remember(visible) { mutableStateOf(false) }
+    var pendingMoveTarget by remember(visible) { mutableStateOf<Pair<String, File>?>(null) }
 
     val validAlbums = remember(albums, sortByName) {
         val base = albums.mapNotNull { album ->
@@ -703,8 +802,7 @@ fun LiquidGlassMoveFolderOverlay(
                                     Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
                                     clean
                                 )
-                                onDismiss()
-                                onSelectFolder(dir)
+                                pendingMoveTarget = clean to dir
                             }
                         }
                         .padding(horizontal = 16.dp, vertical = 9.dp)
@@ -788,8 +886,7 @@ fun LiquidGlassMoveFolderOverlay(
                             .fillMaxWidth()
                             .graphicsLayer { alpha = if (isCurrent) 0.58f else 1f }
                             .bouncyClickable(enabled = !isCurrent) {
-                                onDismiss()
-                                onSelectFolder(dir)
+                                pendingMoveTarget = album.name to dir
                             }
                     ) {
                         Box(
@@ -874,6 +971,27 @@ fun LiquidGlassMoveFolderOverlay(
             }
         }
     }
+
+    val target = pendingMoveTarget
+    LiquidGlassConfirmOverlay(
+        visible = visible && target != null,
+        title = "Pindahkan ke Folder?",
+        message = if (target != null) "Yakin ingin memindahkan ke folder "${target.first}"?" else "",
+        confirmLabel = "Pindahkan",
+        cancelLabel = "Batal",
+        isDestructive = false,
+        hazeState = hazeState,
+        liquidGlassEnabled = liquidGlassEnabled,
+        reduceDynamicBlur = reduceDynamicBlur,
+        darkOverride = darkOverride,
+        onDismiss = { pendingMoveTarget = null },
+        onConfirm = {
+            if (target != null) {
+                onDismiss()
+                onSelectFolder(target.second)
+            }
+        }
+    )
 }
 
 /**

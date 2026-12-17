@@ -61,6 +61,7 @@ import com.app.framr.data.TrashedItem
 import com.app.framr.ui.components.GlassCircleButton
 import com.app.framr.ui.components.IosIcons
 import com.app.framr.ui.components.GlassPillButton
+import com.app.framr.ui.components.LiquidGlassConfirmOverlay
 import com.app.framr.ui.components.LiquidGlassModalOverlay
 import com.app.framr.ui.components.bouncyClickable
 import com.app.framr.ui.components.liquidGlass
@@ -84,6 +85,7 @@ fun TrashScreen(
     var selectionMode by remember { mutableStateOf(false) }
     var selectedPaths by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showEmptyConfirm by remember { mutableStateOf(false) }
+    var pendingPermanentDelete by remember { mutableStateOf<List<TrashedItem>?>(null) }
 
     val selectedItems = remember(items, selectedPaths) {
         items.filter { it.trashPath in selectedPaths }
@@ -91,6 +93,7 @@ fun TrashScreen(
 
     BackHandler {
         when {
+            pendingPermanentDelete != null -> pendingPermanentDelete = null
             showEmptyConfirm -> showEmptyConfirm = false
             selectionMode -> {
                 selectionMode = false
@@ -374,10 +377,7 @@ fun TrashScreen(
                 Row(
                     modifier = Modifier
                         .bouncyClickable {
-                            val batch = selectedItems.toList()
-                            selectionMode = false
-                            selectedPaths = emptySet()
-                            onDeleteSelected(batch)
+                            pendingPermanentDelete = selectedItems.toList()
                         }
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -400,53 +400,40 @@ fun TrashScreen(
         }
 
         // Liquid Glass Empty Trash confirmation modal
-        LiquidGlassModalOverlay(
+        LiquidGlassConfirmOverlay(
             visible = showEmptyConfirm,
+            title = "Kosongkan Trash?",
+            message = "${items.size} item di Trash akan dihapus permanen dan tidak bisa dikembalikan.",
+            confirmLabel = "Hapus Semua",
+            cancelLabel = "Batal",
+            isDestructive = true,
             hazeState = hazeState,
             liquidGlassEnabled = liquidGlassEnabled,
             reduceDynamicBlur = reduceDynamicBlur,
-            onDismiss = { showEmptyConfirm = false }
-        ) {
-            Text(
-                text = "Kosongkan Trash?",
-                color = MaterialTheme.colorScheme.onBackground,
-                fontSize = 19.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = "${items.size} item di Trash akan dihapus permanen dan tidak bisa dikembalikan.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 14.sp
-            )
-            Spacer(Modifier.height(16.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Batal",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 14.sp,
-                    modifier = Modifier
-                        .bouncyClickable { showEmptyConfirm = false }
-                        .padding(horizontal = 14.dp, vertical = 8.dp)
-                )
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(Color(0xFFFF453A))
-                        .bouncyClickable {
-                            showEmptyConfirm = false
-                            onEmptyAll()
-                        }
-                        .padding(horizontal = 16.dp, vertical = 9.dp)
-                ) {
-                    Text("Hapus Semua", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp)
+            onDismiss = { showEmptyConfirm = false },
+            onConfirm = onEmptyAll
+        )
+
+        // Liquid Glass Permanent Delete confirmation modal
+        val deleteBatch = pendingPermanentDelete
+        LiquidGlassConfirmOverlay(
+            visible = deleteBatch != null,
+            title = "Hapus Permanen?",
+            message = if (deleteBatch != null) "${deleteBatch.size} item akan dihapus permanen dan tidak bisa dikembalikan." else "",
+            confirmLabel = "Hapus Permanen",
+            cancelLabel = "Batal",
+            isDestructive = true,
+            hazeState = hazeState,
+            liquidGlassEnabled = liquidGlassEnabled,
+            reduceDynamicBlur = reduceDynamicBlur,
+            onDismiss = { pendingPermanentDelete = null },
+            onConfirm = {
+                if (deleteBatch != null) {
+                    selectionMode = false
+                    selectedPaths = emptySet()
+                    onDeleteSelected(deleteBatch)
                 }
             }
-        }
+        )
     }
 }

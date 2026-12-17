@@ -98,6 +98,7 @@ import com.app.framr.data.AlbumFolder
 import com.app.framr.data.MediaItem
 import com.app.framr.ui.components.GlassCircleButton
 import com.app.framr.ui.components.IosIcons
+import com.app.framr.ui.components.LiquidGlassConfirmOverlay
 import com.app.framr.ui.components.LiquidGlassModalOverlay
 import com.app.framr.ui.components.LiquidGlassMoveFolderOverlay
 import com.app.framr.ui.components.bouncyClickable
@@ -147,6 +148,7 @@ fun ViewerScreen(
     var showInfo by remember { mutableStateOf(false) }
     var showWallpaperDialog by remember { mutableStateOf(false) }
     var showMoveDialog by remember { mutableStateOf(false) }
+    var showTrashConfirm by remember { mutableStateOf(false) }
     var playbackSpeed by remember { mutableFloatStateOf(1f) }
     var isCurrentZoomed by remember { mutableStateOf(false) }
 
@@ -306,7 +308,7 @@ fun ViewerScreen(
                     onHideToVault(currentItem)
                 }
                 ViewerDockIcon(IosIcons.Trash, "Hapus ke Trash", Color(0xFFFF453A)) {
-                    onMoveToTrash(currentItem)
+                    showTrashConfirm = true
                 }
             }
         }
@@ -449,7 +451,7 @@ fun ViewerScreen(
                         tint = Color(0xFFFF453A),
                         onClick = {
                             showMoreMenu = false
-                            onMoveToTrash(currentItem)
+                            showTrashConfirm = true
                         }
                     )
                 }
@@ -527,6 +529,22 @@ fun ViewerScreen(
             darkOverride = true,
             onDismiss = { showMoveDialog = false },
             onSelectFolder = { dir -> onMoveToFolder(currentItem, dir) }
+        )
+
+        // Liquid Glass Confirm Trash Modal
+        LiquidGlassConfirmOverlay(
+            visible = showTrashConfirm,
+            title = "Pindahkan ke Trash?",
+            message = "Item ini akan disembunyikan dari semua galeri dan dihapus permanen otomatis setelah 15 hari.",
+            confirmLabel = "Pindah ke Trash",
+            cancelLabel = "Batal",
+            isDestructive = true,
+            hazeState = hazeState,
+            liquidGlassEnabled = liquidGlassEnabled,
+            reduceDynamicBlur = reduceDynamicBlur,
+            darkOverride = true,
+            onDismiss = { showTrashConfirm = false },
+            onConfirm = { onMoveToTrash(currentItem) }
         )
 
         // Liquid Glass Wallpaper Modal
