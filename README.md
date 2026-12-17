@@ -26,7 +26,7 @@ Ringan, cepat 60 FPS, bebas iklan, dan dilengkapi Brankas Privat serta Trash oto
   <a href="#-fitur-utama">Fitur</a> •
   <a href="#-ikon-aplikasi">Ikon</a> •
   <a href="#-teknologi">Teknologi</a> •
-  <a href="#-build-apk-dari-termux">Build APK</a>
+  <a href="#-download-apk">Download APK</a>
 </p>
 
 </div>
@@ -72,26 +72,7 @@ Framr hadir dengan monogram geometris **Fluid F** minimalis tanpa efek kaca di h
 
 ---
 
-## 🚀 Build APK dari Termux
+## ⬇️ Download APK
 
-1. Ekstrak source code di Termux lalu masuk ke folder project:
-   ```bash
-   cd ~/Framr
-   unzip -o /sdcard/Download/Framr-v1.6.zip
-   ```
-2. Push perubahan ke branch `main`:
-   ```bash
-   git add .
-   git commit -m "Update Framr"
-   git push
-   ```
-3. Buka tab **Actions** di repositori GitHub → pilih run terbaru **Build Framr APK** → tunggu centang hijau → unduh **`Framr-apk`** di bagian **Artifacts** (build rilis teroptimasi 60 FPS).
+Unduh file APK versi terbaru langsung dari halaman **[GitHub Releases](https://github.com/krm-sudo/Framr/releases/latest)**, lalu install di perangkat Android (8.0+).
 
----
-
-<div align="center">
-
-Dibuat oleh **Fathan**
-
-
-</div>
