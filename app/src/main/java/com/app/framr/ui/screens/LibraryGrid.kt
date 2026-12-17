@@ -80,6 +80,7 @@ import coil.size.Precision
 import com.app.framr.R
 import com.app.framr.data.MediaItem
 import com.app.framr.ui.components.GlassCircleButton
+import com.app.framr.ui.components.IosIcons
 import com.app.framr.ui.components.GlassPillButton
 import com.app.framr.ui.components.liquidGlass
 import dev.chrisbanes.haze.HazeState
@@ -336,7 +337,7 @@ fun LibraryGrid(
                 ) {
                     AnimatedContent(targetState = isUnlockedState, label = "lockIcon") { unlocked ->
                         Icon(
-                            imageVector = if (unlocked) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
+                            imageVector = if (unlocked) IosIcons.LockOpen else IosIcons.Lock,
                             contentDescription = "Brankas Privat",
                             tint = if (unlocked) Color(0xFF34C759) else MaterialTheme.colorScheme.onBackground,
                             modifier = Modifier.size(18.dp)
@@ -416,7 +417,7 @@ fun LibraryGrid(
         // Floating circular Liquid Glass back button inside Albums (when not selecting)
         if (onBack != null && !inSelectionMode) {
             GlassCircleButton(
-                icon = Icons.Rounded.ArrowBackIosNew,
+                icon = IosIcons.ChevronLeft,
                 contentDescription = "Kembali",
                 hazeState = hazeState,
                 liquidGlassEnabled = liquidGlassEnabled,
@@ -533,7 +534,7 @@ fun MediaThumbTile(
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.PlayArrow,
+                        imageVector = IosIcons.PlayFill,
                         contentDescription = "Video",
                         tint = Color.White,
                         modifier = Modifier.size(12.dp)

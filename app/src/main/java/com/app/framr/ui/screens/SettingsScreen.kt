@@ -71,6 +71,7 @@ import com.app.framr.data.AppIconVariant
 import com.app.framr.data.FramrSettings
 import com.app.framr.data.ThemeMode
 import com.app.framr.ui.components.GlassCircleButton
+import com.app.framr.ui.components.IosIcons
 import com.app.framr.ui.theme.AccentGreen
 import dev.chrisbanes.haze.HazeState
 import kotlin.math.roundToInt
@@ -113,8 +114,8 @@ fun SettingsScreen(
             SettingsSection(title = "PENYIMPANAN & PRIVASI") {
                 SettingsCard {
                     SettingsNavRow(
-                        icon = Icons.Outlined.DeleteOutline,
-                        title = "Trash (framr_trash)",
+                        icon = IosIcons.Trash,
+                        title = "Trash",
                         subtitle = "$trashCount item · hapus otomatis 15 hari",
                         onClick = onOpenTrash
                     )
@@ -229,7 +230,7 @@ fun SettingsScreen(
                                 .padding(horizontal = 10.dp, vertical = 4.dp)
                         ) {
                             Text(
-                                text = "v1.3.0",
+                                text = "v1.4.0",
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = onBg
@@ -454,7 +455,7 @@ fun AppearanceScreen(
 
         // Floating circular Liquid Glass back button (exact BitChord position!)
         GlassCircleButton(
-            icon = Icons.Rounded.ArrowBackIosNew,
+            icon = IosIcons.ChevronLeft,
             contentDescription = "Kembali",
             hazeState = hazeState,
             liquidGlassEnabled = settings.liquidGlassEnabled,

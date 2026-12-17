@@ -7,6 +7,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
@@ -15,6 +16,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
@@ -24,6 +26,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -54,8 +57,6 @@ import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -90,6 +91,7 @@ import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import com.app.framr.data.MediaItem
 import com.app.framr.ui.components.GlassCircleButton
+import com.app.framr.ui.components.IosIcons
 import com.app.framr.ui.components.LiquidGlassModalOverlay
 import com.app.framr.ui.components.LiquidGlassMoveFolderOverlay
 import com.app.framr.ui.components.bouncyClickable
@@ -232,7 +234,7 @@ fun ViewerScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 GlassCircleButton(
-                    icon = Icons.Rounded.ArrowBackIosNew,
+                    icon = IosIcons.ChevronLeft,
                     contentDescription = "Kembali",
                     hazeState = hazeState,
                     liquidGlassEnabled = liquidGlassEnabled,
@@ -242,7 +244,7 @@ fun ViewerScreen(
                 )
 
                 GlassCircleButton(
-                    icon = Icons.Rounded.MoreHoriz,
+                    icon = IosIcons.Ellipsis,
                     contentDescription = "Lainnya",
                     hazeState = hazeState,
                     liquidGlassEnabled = liquidGlassEnabled,
@@ -281,23 +283,23 @@ fun ViewerScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                ViewerDockIcon(Icons.Rounded.IosShare, "Bagikan", Color.White) {
+                ViewerDockIcon(IosIcons.Share, "Bagikan", Color.White) {
                     shareItem(currentItem)
                 }
                 ViewerDockIcon(
-                    if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    if (isFavorite) IosIcons.HeartFilled else IosIcons.Heart,
                     "Favorit",
                     if (isFavorite) Color(0xFFFF453A) else Color.White
                 ) {
                     onToggleFavorite(currentItem)
                 }
-                ViewerDockIcon(Icons.Rounded.DriveFileMove, "Pindah Folder", Color.White) {
+                ViewerDockIcon(IosIcons.FolderMove, "Pindah Folder", Color.White) {
                     showMoveDialog = true
                 }
-                ViewerDockIcon(Icons.Rounded.Lock, "Sembunyikan", Color.White) {
+                ViewerDockIcon(IosIcons.Lock, "Sembunyikan", Color.White) {
                     onHideToVault(currentItem)
                 }
-                ViewerDockIcon(Icons.Rounded.DeleteOutline, "Hapus ke Trash", Color(0xFFFF453A)) {
+                ViewerDockIcon(IosIcons.Trash, "Hapus ke Trash", Color(0xFFFF453A)) {
                     onMoveToTrash(currentItem)
                 }
             }
@@ -409,7 +411,7 @@ fun ViewerScreen(
 
                     GlassMenuDivider()
                     GlassMenuRow(
-                        icon = Icons.Rounded.DriveFileMove,
+                        icon = IosIcons.FolderMove,
                         label = "Pindah ke Folder",
                         onClick = {
                             showMoreMenu = false
@@ -418,7 +420,7 @@ fun ViewerScreen(
                     )
                     GlassMenuDivider()
                     GlassMenuRow(
-                        icon = Icons.Rounded.IosShare,
+                        icon = IosIcons.Share,
                         label = "Bagikan",
                         onClick = {
                             showMoreMenu = false
@@ -427,7 +429,7 @@ fun ViewerScreen(
                     )
                     GlassMenuDivider()
                     GlassMenuRow(
-                        icon = Icons.Rounded.Lock,
+                        icon = IosIcons.Lock,
                         label = "Sembunyikan",
                         onClick = {
                             showMoreMenu = false
@@ -436,7 +438,7 @@ fun ViewerScreen(
                     )
                     GlassMenuDivider()
                     GlassMenuRow(
-                        icon = Icons.Rounded.DeleteOutline,
+                        icon = IosIcons.Trash,
                         label = "Hapus ke Trash",
                         tint = Color(0xFFFF453A),
                         onClick = {
@@ -746,14 +748,14 @@ private fun CustomGlassVideoPlayer(
             modifier = Modifier.align(Alignment.Center)
         ) {
             GlassCircleButton(
-                icon = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                icon = if (isPlaying) IosIcons.PauseFill else IosIcons.PlayFill,
                 contentDescription = if (isPlaying) "Jeda" else "Putar",
                 hazeState = hazeState,
                 liquidGlassEnabled = liquidGlassEnabled,
                 reduceDynamicBlur = reduceDynamicBlur,
                 darkOverride = true,
-                size = 62.dp,
-                iconSize = 30.dp,
+                size = 56.dp,
+                iconSize = 24.dp,
                 onClick = {
                     if (player.isPlaying) {
                         player.pause()
@@ -801,22 +803,18 @@ private fun CustomGlassVideoPlayer(
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.Medium
                 )
-                Slider(
-                    value = progress,
-                    onValueChange = { frac ->
+                IosScrubberBar(
+                    progress = progress,
+                    isScrubbing = isScrubbing,
+                    onScrub = { frac ->
                         isScrubbing = true
                         scrubMs = (frac * durationMs).toLong()
                     },
-                    onValueChangeFinished = {
+                    onScrubFinished = {
                         player.seekTo(scrubMs)
                         positionMs = scrubMs
                         isScrubbing = false
                     },
-                    colors = SliderDefaults.colors(
-                        thumbColor = Color.White,
-                        activeTrackColor = Color.White,
-                        inactiveTrackColor = Color.White.copy(alpha = 0.25f)
-                    ),
                     modifier = Modifier.weight(1f)
                 )
                 Text(
@@ -826,7 +824,7 @@ private fun CustomGlassVideoPlayer(
                     fontWeight = FontWeight.Medium
                 )
                 Icon(
-                    imageVector = if (isMuted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
+                    imageVector = if (isMuted) IosIcons.VolumeOff else IosIcons.VolumeOn,
                     contentDescription = "Suara",
                     tint = Color.White,
                     modifier = Modifier
@@ -911,6 +909,65 @@ private fun GlassInfoRow(label: String, value: String) {
     ) {
         Text(label, color = Color.White.copy(alpha = 0.62f), fontSize = 13.5.sp)
         Text(value, color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+
+@Composable
+private fun IosScrubberBar(
+    progress: Float,
+    isScrubbing: Boolean,
+    onScrub: (Float) -> Unit,
+    onScrubFinished: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val trackHeight by animateDpAsState(
+        targetValue = if (isScrubbing) 8.dp else 4.dp,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = 450f),
+        label = "scrubberHeight"
+    )
+    Box(
+        modifier = modifier
+            .height(32.dp)
+            .pointerInput(Unit) {
+                detectTapGestures { offset ->
+                    val frac = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    onScrub(frac)
+                    onScrubFinished()
+                }
+            }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { offset ->
+                        val frac = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        onScrub(frac)
+                    },
+                    onHorizontalDrag = { change, _ ->
+                        change.consume()
+                        val frac = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        onScrub(frac)
+                    },
+                    onDragEnd = { onScrubFinished() },
+                    onDragCancel = { onScrubFinished() }
+                )
+            },
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(trackHeight)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.24f))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(progress.coerceIn(0f, 1f))
+                    .fillMaxHeight()
+                    .clip(CircleShape)
+                    .background(Color.White)
+            )
+        }
     }
 }
 

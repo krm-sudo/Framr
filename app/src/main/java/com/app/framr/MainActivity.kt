@@ -382,7 +382,7 @@ private fun FramrRoot(
                 else -> AnimatedContent(
                     targetState = Triple(selectedTab, showAppearance, Unit),
                     transitionSpec = {
-                        fadeIn(animationSpec = tween(160)) togetherWith fadeOut(animationSpec = tween(120))
+                        fadeIn(animationSpec = tween(90)) togetherWith fadeOut(animationSpec = tween(75))
                     },
                     label = "tabSwitch"
                 ) { (tab, inAppearance, _) ->
@@ -498,7 +498,7 @@ private fun FramrRoot(
                             var okCount = 0
                             batch.forEach { if (TrashManager.moveToTrash(activity, it)) okCount++ }
                             selectedPaths = emptySet()
-                            Toast.makeText(activity, "$okCount item dipindah ke framr_trash (15 hari)", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(activity, "$okCount item dipindah ke Trash (15 hari)", Toast.LENGTH_SHORT).show()
                             reloadAll()
                         }
                     },
@@ -574,7 +574,7 @@ private fun FramrRoot(
                         val ok = TrashManager.moveToTrash(activity, item)
                         Toast.makeText(
                             activity,
-                            if (ok) "Dipindah ke framr_trash (15 hari)" else "Gagal memindah ke trash",
+                            if (ok) "Dipindah ke Trash (15 hari)" else "Gagal memindah ke trash",
                             Toast.LENGTH_SHORT
                         ).show()
                         if (ok) {

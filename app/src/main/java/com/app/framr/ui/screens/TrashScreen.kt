@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.app.framr.data.TrashedItem
 import com.app.framr.ui.components.GlassCircleButton
+import com.app.framr.ui.components.IosIcons
 import com.app.framr.ui.components.GlassPillButton
 import com.app.framr.ui.components.LiquidGlassModalOverlay
 import com.app.framr.ui.components.bouncyClickable
@@ -125,7 +126,7 @@ fun TrashScreen(
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = "Folder framr_trash · dihapus permanen otomatis setelah 15 hari",
+                        text = "Dihapus permanen otomatis setelah 15 hari",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -290,7 +291,7 @@ fun TrashScreen(
                 )
             } else {
                 GlassCircleButton(
-                    icon = Icons.Rounded.ArrowBackIosNew,
+                    icon = IosIcons.ChevronLeft,
                     contentDescription = "Kembali",
                     hazeState = hazeState,
                     liquidGlassEnabled = liquidGlassEnabled,
@@ -383,7 +384,7 @@ fun TrashScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Icon(
-                        Icons.Rounded.DeleteForever,
+                        IosIcons.Trash,
                         null,
                         tint = Color(0xFFFF453A),
                         modifier = Modifier.size(20.dp)
@@ -414,7 +415,7 @@ fun TrashScreen(
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "${items.size} item di framr_trash akan dihapus permanen dan tidak bisa dikembalikan.",
+                text = "${items.size} item di Trash akan dihapus permanen dan tidak bisa dikembalikan.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 14.sp
             )

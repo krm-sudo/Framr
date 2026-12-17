@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.app.framr.data.VaultItem
 import com.app.framr.ui.components.GlassCircleButton
+import com.app.framr.ui.components.IosIcons
 import com.app.framr.ui.components.GlassPillButton
 import com.app.framr.ui.components.bouncyClickable
 import com.app.framr.ui.components.liquidGlass
@@ -267,7 +268,7 @@ fun VaultScreen(
                 )
             } else {
                 GlassCircleButton(
-                    icon = Icons.Rounded.ArrowBackIosNew,
+                    icon = IosIcons.ChevronLeft,
                     contentDescription = "Kembali",
                     hazeState = hazeState,
                     liquidGlassEnabled = liquidGlassEnabled,
@@ -317,7 +318,7 @@ fun VaultScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
-                    Icons.Rounded.LockOpen,
+                    IosIcons.LockOpen,
                     null,
                     tint = MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier.size(20.dp)
