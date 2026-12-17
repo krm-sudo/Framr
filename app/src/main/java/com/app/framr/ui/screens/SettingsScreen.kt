@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.ArrowBackIosNew
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -76,6 +77,7 @@ import com.app.framr.data.ScrollDateMode
 import com.app.framr.data.ThemeMode
 import com.app.framr.ui.components.GlassCircleButton
 import com.app.framr.ui.components.IosIcons
+import com.app.framr.ui.components.bouncyClickable
 import com.app.framr.ui.theme.AccentGreen
 import dev.chrisbanes.haze.HazeState
 import kotlin.math.roundToInt
@@ -323,7 +325,7 @@ fun SettingsScreen(
                             )
                         }
                         Icon(
-                            imageVector = IosIcons.ChevronRight,
+                            imageVector = Icons.Rounded.ChevronRight,
                             contentDescription = null,
                             tint = muted.copy(alpha = 0.6f),
                             modifier = Modifier.size(16.dp)

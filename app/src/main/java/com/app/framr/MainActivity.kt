@@ -81,6 +81,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.app.framr.data.AlbumFolder
 import com.app.framr.data.AppIconSwitcher
+import com.app.framr.data.AppIconVariant
 import com.app.framr.data.AppPreferences
 import com.app.framr.data.FramrSettings
 import com.app.framr.data.MediaItem
