@@ -5,6 +5,11 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
+import kotlinx.coroutines.Job
 import android.os.Bundle
 import android.os.Environment
 import android.provider.Settings
@@ -228,19 +233,56 @@ private fun FramrRoot(
         showSplashIntro = false
     }
 
-    // Automatically re-check storage permission when returning from Android Settings
+    // Automatically re-check storage permission & silently refresh media when returning to Framr
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
+    DisposableEffect(lifecycleOwner, permissionGranted) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 val nowGranted = hasFullStoragePermission(activity)
                 if (nowGranted != permissionGranted) {
                     permissionGranted = nowGranted
+                } else if (nowGranted) {
+                    scope.launch { reloadAll() }
                 }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // Real-time MediaStore watcher: auto-loads newly added, moved, or deleted photos/videos with debounce
+    DisposableEffect(permissionGranted) {
+        if (!permissionGranted) {
+            return@DisposableEffect onDispose {}
+        }
+        var debounceJob: Job? = null
+        val contentObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                super.onChange(selfChange)
+                debounceJob?.cancel()
+                debounceJob = scope.launch {
+                    delay(350L)
+                    reloadAll()
+                }
+            }
+        }
+        val resolver = activity.contentResolver
+        val imageUri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+        } else {
+            MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        }
+        val videoUri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+        } else {
+            MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+        }
+        resolver.registerContentObserver(imageUri, true, contentObserver)
+        resolver.registerContentObserver(videoUri, true, contentObserver)
+        onDispose {
+            debounceJob?.cancel()
+            resolver.unregisterContentObserver(contentObserver)
+        }
     }
 
     LaunchedEffect(permissionGranted) {
@@ -261,7 +303,6 @@ private fun FramrRoot(
     val activeAlbum = remember(albums, activeAlbumName) {
         activeAlbumName?.let { name -> albums.find { it.name == name } }
     }
-    val targetFolders = remember(mediaItems) { MediaRepository.listTargetFolders(mediaItems) }
     val currentVisibleItems = activeSmartCategory?.items ?: activeAlbum?.items ?: mediaItems
     val selectedMediaItems = remember(currentVisibleItems, selectedPaths) {
         currentVisibleItems.filter { it.path in selectedPaths }
@@ -629,7 +670,7 @@ private fun FramrRoot(
             visible = showBatchMoveDialog,
             title = "Pindah ${selectedMediaItems.size} Item ke Folder",
             currentParentPath = null,
-            folders = targetFolders,
+            albums = albums,
             hazeState = hazeState,
             liquidGlassEnabled = settings.liquidGlassEnabled,
             reduceDynamicBlur = settings.reduceDynamicBlur,
@@ -782,7 +823,7 @@ private fun FramrRoot(
                 favorites = settings.favorites,
                 liquidGlassEnabled = settings.liquidGlassEnabled,
                 reduceDynamicBlur = settings.reduceDynamicBlur,
-                folders = targetFolders,
+                albums = albums,
                 onClose = { viewerItems = null },
                 onToggleFavorite = { item -> scope.launch { prefs.toggleFavorite(item.path) } },
                 onMoveToFolder = { item, targetDir ->

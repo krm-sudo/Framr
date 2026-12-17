@@ -38,6 +38,21 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import coil.compose.AsyncImage
+import coil.request.CachePolicy
+import coil.request.ImageRequest
+import coil.size.Precision
+import com.app.framr.data.AlbumFolder
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -538,14 +553,16 @@ fun LiquidGlassModalOverlay(
 }
 
 /**
- * Reusable Liquid Glass Move-to-Folder overlay for both Viewer and Multi-Select batch moves.
+ * Reusable iOS 26 Liquid Glass Move-to-Folder overlay synced directly with detected Albums.
+ * Styled after a visual 2-column album picker with cover thumbnails, item counts, sort toggle,
+ * and an inline "Folder Baru" tile.
  */
 @Composable
 fun LiquidGlassMoveFolderOverlay(
     visible: Boolean,
     title: String,
     currentParentPath: String?,
-    folders: List<Pair<String, File>>,
+    albums: List<AlbumFolder>,
     hazeState: HazeState,
     liquidGlassEnabled: Boolean,
     reduceDynamicBlur: Boolean,
@@ -553,13 +570,30 @@ fun LiquidGlassMoveFolderOverlay(
     onDismiss: () -> Unit,
     onSelectFolder: (File) -> Unit
 ) {
+    val context = LocalContext.current
     val isDark = darkOverride ?: (MaterialTheme.colorScheme.background.luminance() < 0.5f)
     val fg = if (isDark) Color.White else Color(0xFF111113)
     val muted = if (isDark) Color.White.copy(alpha = 0.62f) else Color(0xFF636366)
     val divider = if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f)
+    val tileSurface = if (isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.06f)
+    val tileBorder = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
 
     var showNewFolderInput by remember(visible) { mutableStateOf(false) }
     var newFolderName by remember(visible) { mutableStateOf("") }
+    var sortByName by remember(visible) { mutableStateOf(false) }
+
+    val validAlbums = remember(albums, sortByName) {
+        val base = albums.mapNotNull { album ->
+            val dir = File(album.coverItem.path).parentFile ?: return@mapNotNull null
+            val lower = dir.absolutePath.lowercase()
+            if (lower.contains("/framr_trash") || lower.contains("/.framr_trash") || lower.contains("/framr_vault")) {
+                return@mapNotNull null
+            }
+            album to dir
+        }
+        if (sortByName) base.sortedBy { it.first.name.lowercase() }
+        else base.sortedByDescending { it.first.coverItem.dateModifiedSec }
+    }
 
     LiquidGlassModalOverlay(
         visible = visible,
@@ -567,15 +601,62 @@ fun LiquidGlassMoveFolderOverlay(
         liquidGlassEnabled = liquidGlassEnabled,
         reduceDynamicBlur = reduceDynamicBlur,
         darkOverride = darkOverride,
+        cardPadding = 18.dp,
         onDismiss = onDismiss
     ) {
-        Text(
-            text = title,
-            color = fg,
-            fontSize = 19.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Spacer(Modifier.height(12.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    color = fg,
+                    fontSize = 18.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!showNewFolderInput) {
+                    Text(
+                        text = "${validAlbums.size} folder dari Album",
+                        color = muted,
+                        fontSize = 12.sp,
+                        maxLines = 1
+                    )
+                }
+            }
+            if (!showNewFolderInput) {
+                Spacer(Modifier.width(8.dp))
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(tileSurface)
+                        .border(0.7.dp, tileBorder, CircleShape)
+                        .bouncyClickable { sortByName = !sortByName }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SwapVert,
+                        contentDescription = null,
+                        tint = fg,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = if (sortByName) "A–Z" else "Terbaru",
+                        color = fg,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
 
         if (showNewFolderInput) {
             OutlinedTextField(
@@ -637,74 +718,159 @@ fun LiquidGlassMoveFolderOverlay(
                 }
             }
         } else {
-            Row(
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .bouncyClickable { showNewFolderInput = true }
-                    .padding(horizontal = 6.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .heightIn(max = 430.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Icon(Icons.Rounded.CreateNewFolder, null, tint = fg, modifier = Modifier.size(22.dp))
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    text = "Buat Folder Baru",
-                    color = fg,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-            HorizontalDivider(thickness = 0.6.dp, color = divider, modifier = Modifier.padding(vertical = 4.dp))
-            LazyColumn(modifier = Modifier.heightIn(max = 300.dp)) {
-                items(folders, key = { it.second.absolutePath }) { (name, dir) ->
-                    val isCurrent = currentParentPath != null && dir.absolutePath == currentParentPath
-                    Row(
+                // First tile: Create New Folder
+                item(key = "__create_new__", contentType = "new_folder") {
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
+                            .bouncyClickable { showNewFolderInput = true }
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(1f)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(tileSurface)
+                                .border(0.8.dp, tileBorder, RoundedCornerShape(18.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = "Folder Baru",
+                                tint = fg,
+                                modifier = Modifier.size(34.dp)
+                            )
+                        }
+                        Text(
+                            text = "Folder Baru",
+                            color = fg,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
+                        Text(
+                            text = "Buat baru",
+                            color = muted,
+                            fontSize = 11.5.sp,
+                            maxLines = 1
+                        )
+                    }
+                }
+
+                // Album tiles synced directly with Albums tab
+                gridItems(
+                    items = validAlbums,
+                    key = { (album, dir) -> "${album.name}::${dir.absolutePath}" },
+                    contentType = { "album_pick" }
+                ) { (album, dir) ->
+                    val isCurrent = currentParentPath != null && dir.absolutePath == currentParentPath
+                    val req = remember(album.coverItem.uri) {
+                        ImageRequest.Builder(context)
+                            .data(album.coverItem.uri)
+                            .size(320)
+                            .precision(Precision.INEXACT)
+                            .memoryCachePolicy(CachePolicy.ENABLED)
+                            .diskCachePolicy(CachePolicy.ENABLED)
+                            .build()
+                    }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .graphicsLayer { alpha = if (isCurrent) 0.58f else 1f }
                             .bouncyClickable(enabled = !isCurrent) {
                                 onDismiss()
                                 onSelectFolder(dir)
                             }
-                            .padding(horizontal = 6.dp, vertical = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            Icons.Rounded.Folder,
-                            null,
-                            tint = if (isCurrent) muted else fg,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = name,
-                                color = if (isCurrent) muted else fg,
-                                fontSize = 15.sp,
-                                fontWeight = if (isCurrent) FontWeight.Normal else FontWeight.Medium
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(1f)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(tileSurface)
+                                .border(0.6.dp, tileBorder, RoundedCornerShape(18.dp))
+                        ) {
+                            AsyncImage(
+                                model = req,
+                                contentDescription = album.name,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
                             )
                             if (isCurrent) {
-                                Text(
-                                    text = "Folder saat ini",
-                                    color = muted,
-                                    fontSize = 11.5.sp
-                                )
+                                Row(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomStart)
+                                        .padding(8.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.Black.copy(alpha = 0.68f))
+                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                    Spacer(Modifier.width(3.dp))
+                                    Text(
+                                        text = "Saat ini",
+                                        color = Color.White,
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
                             }
                         }
+                        Text(
+                            text = album.name,
+                            color = fg,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
+                        Text(
+                            text = "${album.count} item",
+                            color = muted,
+                            fontSize = 11.5.sp,
+                            maxLines = 1
+                        )
                     }
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                Text(
-                    text = "Tutup",
-                    color = muted,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
+
+            Spacer(Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                Box(
                     modifier = Modifier
+                        .clip(CircleShape)
+                        .background(tileSurface)
+                        .border(0.7.dp, tileBorder, CircleShape)
                         .bouncyClickable(onClick = onDismiss)
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                )
+                        .padding(horizontal = 18.dp, vertical = 8.dp)
+                ) {
+                    Text(
+                        text = "Tutup",
+                        color = fg,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
         }
     }

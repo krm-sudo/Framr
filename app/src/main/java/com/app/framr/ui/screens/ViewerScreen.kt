@@ -94,6 +94,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import com.app.framr.R
+import com.app.framr.data.AlbumFolder
 import com.app.framr.data.MediaItem
 import com.app.framr.ui.components.GlassCircleButton
 import com.app.framr.ui.components.IosIcons
@@ -119,7 +120,7 @@ fun ViewerScreen(
     favorites: Set<String>,
     liquidGlassEnabled: Boolean,
     reduceDynamicBlur: Boolean,
-    folders: List<Pair<String, File>>,
+    albums: List<AlbumFolder>,
     onClose: () -> Unit,
     onToggleFavorite: (MediaItem) -> Unit,
     onMoveToFolder: (MediaItem, File) -> Unit,
@@ -519,7 +520,7 @@ fun ViewerScreen(
             visible = showMoveDialog,
             title = "Pindah ke Folder",
             currentParentPath = remember(currentItem.path) { File(currentItem.path).parentFile?.absolutePath },
-            folders = folders,
+            albums = albums,
             hazeState = hazeState,
             liquidGlassEnabled = liquidGlassEnabled,
             reduceDynamicBlur = reduceDynamicBlur,
