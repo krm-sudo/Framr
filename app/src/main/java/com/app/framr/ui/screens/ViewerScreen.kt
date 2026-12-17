@@ -2,6 +2,7 @@ package com.app.framr.ui.screens
 
 import android.app.WallpaperManager
 import android.content.Intent
+import android.view.LayoutInflater
 import android.graphics.BitmapFactory
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -92,6 +93,7 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
+import com.app.framr.R
 import com.app.framr.data.MediaItem
 import com.app.framr.ui.components.GlassCircleButton
 import com.app.framr.ui.components.IosIcons
@@ -735,6 +737,8 @@ private fun CustomGlassVideoPlayer(
         onDispose { player.release() }
     }
 
+    val videoHazeState = remember { HazeState() }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -764,40 +768,54 @@ private fun CustomGlassVideoPlayer(
                 )
             }
     ) {
+        // Inflate TextureView-backed PlayerView so Haze blurs LIVE video frames in real time!
         AndroidView(
-            factory = {
-                PlayerView(it).apply {
+            factory = { ctx ->
+                (LayoutInflater.from(ctx).inflate(R.layout.framr_player_view, null, false) as PlayerView).apply {
                     this.player = player
                     useController = false
                 }
             },
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxSize()
+                .hazeSource(videoHazeState)
         )
 
-        // Subtle center Liquid Glass Play button ONLY when paused (never blocks video while playing!)
+        // Frosted iOS 26 Liquid Glass center Play button ONLY when paused
         AnimatedVisibility(
             visible = !isPlaying && !isScrubbing,
             enter = fadeIn(tween(140)),
             exit = fadeOut(tween(120)),
             modifier = Modifier.align(Alignment.Center)
         ) {
-            GlassCircleButton(
-                icon = IosIcons.PlayFill,
-                contentDescription = "Putar",
-                hazeState = hazeState,
-                liquidGlassEnabled = liquidGlassEnabled,
-                reduceDynamicBlur = reduceDynamicBlur,
-                darkOverride = true,
-                size = 62.dp,
-                iconSize = 26.dp,
-                onClick = {
-                    player.play()
-                    isPlaying = true
-                }
-            )
+            Box(
+                modifier = Modifier
+                    .size(66.dp)
+                    .shadow(18.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.55f))
+                    .liquidGlass(
+                        hazeState = videoHazeState,
+                        liquidGlassEnabled = liquidGlassEnabled,
+                        reduceDynamicBlur = reduceDynamicBlur,
+                        shape = CircleShape,
+                        darkOverride = true,
+                        elevatedPopover = true
+                    )
+                    .bouncyClickable(pressedScale = 0.88f) {
+                        player.play()
+                        isPlaying = true
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = IosIcons.PlayFill,
+                    contentDescription = "Putar",
+                    tint = Color.White,
+                    modifier = Modifier.size(28.dp)
+                )
+            }
         }
 
-        // Double-tap ±10s seek feedback pill
+        // Double-tap ±10s seek feedback pill (frosted Liquid Glass)
         AnimatedVisibility(
             visible = seekFeedbackLabel != null,
             enter = fadeIn(tween(100)),
@@ -808,12 +826,14 @@ private fun CustomGlassVideoPlayer(
         ) {
             Box(
                 modifier = Modifier
+                    .shadow(12.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.45f))
                     .liquidGlass(
-                        hazeState = hazeState,
+                        hazeState = videoHazeState,
                         liquidGlassEnabled = liquidGlassEnabled,
                         reduceDynamicBlur = reduceDynamicBlur,
                         shape = CircleShape,
-                        darkOverride = true
+                        darkOverride = true,
+                        elevatedPopover = true
                     )
                     .padding(horizontal = 16.dp, vertical = 8.dp)
             ) {
@@ -843,7 +863,7 @@ private fun CustomGlassVideoPlayer(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Live floating seek timestamp preview pill while scrubbing
+                // Live floating seek timestamp preview pill while scrubbing (frosted Liquid Glass)
                 AnimatedVisibility(
                     visible = isScrubbing,
                     enter = fadeIn(tween(90)),
@@ -851,12 +871,14 @@ private fun CustomGlassVideoPlayer(
                 ) {
                     Box(
                         modifier = Modifier
+                            .shadow(12.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.45f))
                             .liquidGlass(
-                                hazeState = hazeState,
+                                hazeState = videoHazeState,
                                 liquidGlassEnabled = liquidGlassEnabled,
                                 reduceDynamicBlur = reduceDynamicBlur,
                                 shape = CircleShape,
-                                darkOverride = true
+                                darkOverride = true,
+                                elevatedPopover = true
                             )
                             .padding(horizontal = 12.dp, vertical = 5.dp)
                     ) {
@@ -875,11 +897,12 @@ private fun CustomGlassVideoPlayer(
                         .height(50.dp)
                         .shadow(16.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.55f))
                         .liquidGlass(
-                            hazeState = hazeState,
+                            hazeState = videoHazeState,
                             liquidGlassEnabled = liquidGlassEnabled,
                             reduceDynamicBlur = reduceDynamicBlur,
                             shape = CircleShape,
-                            darkOverride = true
+                            darkOverride = true,
+                            elevatedPopover = true
                         )
                         .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1095,7 +1118,12 @@ private fun IosScrubberBar(
 
 private fun formatTime(ms: Long): String {
     val totalSec = (ms / 1000L).coerceAtLeast(0L)
-    val min = totalSec / 60
+    val hrs = totalSec / 3600
+    val min = (totalSec % 3600) / 60
     val sec = totalSec % 60
-    return String.format(Locale.US, "%d:%02d", min, sec)
+    return if (hrs > 0) {
+        String.format(Locale.US, "%d:%02d:%02d", hrs, min, sec)
+    } else {
+        String.format(Locale.US, "%d:%02d", min, sec)
+    }
 }

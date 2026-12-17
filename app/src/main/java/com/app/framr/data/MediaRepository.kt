@@ -215,7 +215,7 @@ object MediaRepository {
 
             if (m.isVideo) {
                 videos.add(m)
-                if (m.durationMs >= 60_000L || folderLow.contains("movie") || folderLow.contains("film") || pathLow.contains("/movies/")) {
+                if (m.durationMs >= 30L * 60_000L) {
                     movies.add(m)
                 }
             } else {

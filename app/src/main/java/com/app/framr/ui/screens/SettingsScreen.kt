@@ -41,6 +41,7 @@ import androidx.compose.material.icons.outlined.Brush
 import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material3.HorizontalDivider
@@ -69,6 +70,7 @@ import androidx.compose.ui.unit.sp
 import com.app.framr.R
 import com.app.framr.data.AppIconVariant
 import com.app.framr.data.FramrSettings
+import com.app.framr.data.ScrollDateMode
 import com.app.framr.data.ThemeMode
 import com.app.framr.ui.components.GlassCircleButton
 import com.app.framr.ui.components.IosIcons
@@ -85,6 +87,7 @@ fun SettingsScreen(
     settings: FramrSettings,
     trashCount: Int,
     onGridColumnsChange: (Int) -> Unit,
+    onScrollDateModeChange: (ScrollDateMode) -> Unit,
     onOpenAppearance: () -> Unit,
     onOpenTrash: () -> Unit
 ) {
@@ -175,6 +178,51 @@ fun SettingsScreen(
                             }
                         )
                     }
+                    SettingsHairline()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.CalendarMonth,
+                            contentDescription = null,
+                            tint = onBg,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Scroll & Label Tanggal",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = onBg
+                            )
+                            Text(
+                                text = when (settings.scrollDateMode) {
+                                    ScrollDateMode.MONTH_YEAR -> "Tampilkan bulan & tahun saat scroll"
+                                    ScrollDateMode.FULL_DATE -> "Tampilkan tanggal lengkap saat scroll"
+                                    ScrollDateMode.OFF -> "Sembunyikan tombol scroll samping"
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = muted
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        CompactToggleChip(
+                            label = settings.scrollDateMode.shortLabel,
+                            isDark = isDark,
+                            onClick = {
+                                val next = when (settings.scrollDateMode) {
+                                    ScrollDateMode.MONTH_YEAR -> ScrollDateMode.FULL_DATE
+                                    ScrollDateMode.FULL_DATE -> ScrollDateMode.OFF
+                                    ScrollDateMode.OFF -> ScrollDateMode.MONTH_YEAR
+                                }
+                                onScrollDateModeChange(next)
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -230,7 +278,7 @@ fun SettingsScreen(
                                 .padding(horizontal = 10.dp, vertical = 4.dp)
                         ) {
                             Text(
-                                text = "v1.7.1",
+                                text = "v1.7.5",
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = onBg

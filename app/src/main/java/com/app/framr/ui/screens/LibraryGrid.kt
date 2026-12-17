@@ -13,10 +13,15 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,6 +54,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -94,6 +100,20 @@ import com.app.framr.ui.components.GlassPillButton
 import com.app.framr.ui.components.bouncyClickable
 import com.app.framr.ui.components.liquidGlass
 import dev.chrisbanes.haze.HazeState
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.material.icons.rounded.UnfoldMore
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.input.pointer.pointerInput
+import com.app.framr.data.ScrollDateMode
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -106,8 +126,14 @@ fun LibraryGrid(
     isMainLibrary: Boolean = false,
     isLoading: Boolean = false,
     selectedPaths: Set<String> = emptySet(),
+    favorites: Set<String> = emptySet(),
+    forceSelectionMode: Boolean = false,
     smartCategories: List<SmartCategory> = emptyList(),
     onSmartCategoryClick: (SmartCategory) -> Unit = {},
+    onStartSelectMode: (() -> Unit)? = null,
+    onOpenSettings: (() -> Unit)? = null,
+    onOpenTrash: (() -> Unit)? = null,
+    onOpenFavorites: (() -> Unit)? = null,
     onItemClick: (MediaItem) -> Unit,
     onItemLongClick: (MediaItem) -> Unit = {},
     onToggleSelectAll: () -> Unit = {},
@@ -115,6 +141,7 @@ fun LibraryGrid(
     onPullToUnlockVault: (() -> Unit)? = null,
     onBack: (() -> Unit)? = null,
     hazeState: HazeState? = null,
+    scrollDateMode: ScrollDateMode = ScrollDateMode.MONTH_YEAR,
     liquidGlassEnabled: Boolean = true,
     reduceDynamicBlur: Boolean = false,
     modifier: Modifier = Modifier
@@ -122,10 +149,70 @@ fun LibraryGrid(
     val bg = MaterialTheme.colorScheme.background
     val isDark = bg.luminance() < 0.5f
     val cols = columns.coerceIn(3, 4)
-    val inSelectionMode = selectedPaths.isNotEmpty()
+    val inSelectionMode = selectedPaths.isNotEmpty() || forceSelectionMode
+    var showMainMenu by remember { mutableStateOf(false) }
     val gridState = rememberLazyGridState()
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+
+    val monthSections = remember(items) { groupMediaByMonth(items) }
+    val showMonthHeaders = isMainLibrary && monthSections.isNotEmpty()
+    // Precompute linear grid index -> MediaItem? so fast-scroll bubble reflects exact visible date
+    val leadingHeaderCount = remember(isMainLibrary, inSelectionMode, smartCategories.size) {
+        1 + if (isMainLibrary && !inSelectionMode && smartCategories.isNotEmpty()) 1 else 0
+    }
+    val totalGridItemCount = remember(leadingHeaderCount, showMonthHeaders, monthSections, items.size) {
+        if (showMonthHeaders) {
+            leadingHeaderCount + monthSections.sumOf { 1 + it.items.size }
+        } else {
+            leadingHeaderCount + items.size
+        }
+    }
+    val gridIndexToMedia = remember(leadingHeaderCount, showMonthHeaders, monthSections, items) {
+        val list = ArrayList<MediaItem?>()
+        repeat(leadingHeaderCount) { list.add(items.firstOrNull()) }
+        if (showMonthHeaders) {
+            for (sec in monthSections) {
+                list.add(sec.items.firstOrNull())
+                list.addAll(sec.items)
+            }
+        } else {
+            list.addAll(items)
+        }
+        list
+    }
+
+    var isDraggingScrollbar by remember { mutableStateOf(false) }
+    var showScrollbar by remember { mutableStateOf(false) }
+    val canFastScroll = scrollDateMode != ScrollDateMode.OFF && items.size >= cols * 6 && !inSelectionMode
+
+    val scrollFraction by remember(totalGridItemCount) {
+        derivedStateOf {
+            val total = (totalGridItemCount - 1).coerceAtLeast(1)
+            val idx = gridState.firstVisibleItemIndex
+            (idx.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+        }
+    }
+    val currentDateLabel by remember(gridIndexToMedia, scrollDateMode) {
+        derivedStateOf {
+            if (gridIndexToMedia.isEmpty()) return@derivedStateOf ""
+            val idx = gridState.firstVisibleItemIndex.coerceIn(0, gridIndexToMedia.lastIndex)
+            val m = gridIndexToMedia[idx] ?: items.firstOrNull() ?: return@derivedStateOf ""
+            formatScrollDateLabel(m.dateModifiedSec * 1000L, scrollDateMode)
+        }
+    }
+
+    LaunchedEffect(gridState.isScrollInProgress, isDraggingScrollbar, canFastScroll) {
+        if (!canFastScroll) {
+            showScrollbar = false
+        } else if (gridState.isScrollInProgress || isDraggingScrollbar) {
+            showScrollbar = true
+        } else {
+            delay(1300L)
+            showScrollbar = false
+        }
+    }
 
     // Pull-down-to-unlock Private Vault state (active only on main gallery when not selecting)
     val unlockThresholdPx = with(density) { 108.dp.toPx() }
@@ -289,6 +376,38 @@ fun LibraryGrid(
                                 )
                             }
                         }
+                    } else if (showMonthHeaders) {
+                        for (section in monthSections) {
+                            item(
+                                key = "month_${section.key}",
+                                span = { GridItemSpan(cols) },
+                                contentType = "month_header"
+                            ) {
+                                Text(
+                                    text = section.label,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 8.dp)
+                                )
+                            }
+                            items(
+                                items = section.items,
+                                key = { it.id * 2 + if (it.isVideo) 1 else 0 },
+                                contentType = { if (it.isVideo) "video" else "image" }
+                            ) { item ->
+                                MediaThumbTile(
+                                    item = item,
+                                    inSelectionMode = inSelectionMode,
+                                    isSelected = item.path in selectedPaths,
+                                    isFavorite = item.path in favorites,
+                                    onClick = { onItemClick(item) },
+                                    onLongClick = { onItemLongClick(item) }
+                                )
+                            }
+                        }
                     } else {
                         items(
                             items = items,
@@ -299,8 +418,121 @@ fun LibraryGrid(
                                 item = item,
                                 inSelectionMode = inSelectionMode,
                                 isSelected = item.path in selectedPaths,
+                                isFavorite = item.path in favorites,
                                 onClick = { onItemClick(item) },
                                 onLongClick = { onItemLongClick(item) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Google-Gallery-style right-edge fast-scroll thumb with customizable date bubble!
+        if (canFastScroll) {
+            AnimatedVisibility(
+                visible = showScrollbar,
+                enter = fadeIn(tween(150)),
+                exit = fadeOut(tween(260)),
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .fillMaxHeight()
+                    .statusBarsPadding()
+                    .padding(top = 84.dp, bottom = 112.dp)
+            ) {
+                BoxWithConstraints(
+                    modifier = Modifier.fillMaxHeight(),
+                    contentAlignment = Alignment.TopEnd
+                ) {
+                    val thumbHeightDp = 44.dp
+                    val trackPx = with(density) { (maxHeight - thumbHeightDp).coerceAtLeast(1.dp).toPx() }
+                    val thumbOffsetY = (scrollFraction * trackPx).roundToInt()
+
+                    Row(
+                        modifier = Modifier
+                            .offset { IntOffset(0, thumbOffsetY) }
+                            .pointerInput(totalGridItemCount, trackPx) {
+                                detectVerticalDragGestures(
+                                    onDragStart = {
+                                        isDraggingScrollbar = true
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    },
+                                    onDragEnd = { isDraggingScrollbar = false },
+                                    onDragCancel = { isDraggingScrollbar = false },
+                                    onVerticalDrag = { change, dragAmount ->
+                                        change.consume()
+                                        val curY = scrollFraction * trackPx
+                                        val nextFrac = ((curY + dragAmount) / trackPx).coerceIn(0f, 1f)
+                                        val targetIdx = (nextFrac * (totalGridItemCount - 1).coerceAtLeast(1)).roundToInt()
+                                        scope.launch {
+                                            gridState.scrollToItem(targetIdx)
+                                        }
+                                    }
+                                )
+                            },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (currentDateLabel.isNotEmpty() && (isDraggingScrollbar || showScrollbar)) {
+                            Box(
+                                modifier = Modifier
+                                    .shadow(14.dp, CircleShape, ambientColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.16f))
+                                    .let { m ->
+                                        if (hazeState != null) {
+                                            m.liquidGlass(
+                                                hazeState = hazeState,
+                                                liquidGlassEnabled = liquidGlassEnabled,
+                                                reduceDynamicBlur = reduceDynamicBlur,
+                                                shape = CircleShape
+                                            )
+                                        } else {
+                                            m.clip(CircleShape).background(
+                                                if (isDark) Color(0xFF1C1C20).copy(alpha = 0.72f)
+                                                else Color.White.copy(alpha = 0.78f)
+                                            )
+                                        }
+                                    }
+                                    .padding(horizontal = 13.dp, vertical = 7.dp)
+                            ) {
+                                Text(
+                                    text = currentDateLabel,
+                                    color = if (isDark) Color.White else Color(0xFF111113),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+
+                        // iOS 26 Liquid Glass pill drag handle sticking cleanly to the right edge
+                        val handleShape = RoundedCornerShape(topStart = 22.dp, bottomStart = 22.dp)
+                        Box(
+                            modifier = Modifier
+                                .size(width = 36.dp, height = thumbHeightDp)
+                                .shadow(14.dp, handleShape, ambientColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.16f))
+                                .let { m ->
+                                    if (hazeState != null) {
+                                        m.liquidGlass(
+                                            hazeState = hazeState,
+                                            liquidGlassEnabled = liquidGlassEnabled,
+                                            reduceDynamicBlur = reduceDynamicBlur,
+                                            shape = handleShape
+                                        )
+                                    } else {
+                                        m.clip(handleShape).background(
+                                            if (isDark) Color(0xFF1C1C20).copy(alpha = 0.72f)
+                                            else Color.White.copy(alpha = 0.78f)
+                                        )
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.UnfoldMore,
+                                contentDescription = "Scroll cepat",
+                                tint = if (isDark) Color.White.copy(alpha = 0.88f) else Color(0xFF2C2C2E),
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }
@@ -371,6 +603,132 @@ fun LibraryGrid(
                     )
                 )
         )
+
+        // Main Gallery top-right iOS 26 Liquid Glass '...' button
+        if (isMainLibrary && onBack == null && !inSelectionMode && (onStartSelectMode != null || onOpenSettings != null || onOpenTrash != null || onOpenFavorites != null)) {
+            GlassCircleButton(
+                icon = IosIcons.Ellipsis,
+                contentDescription = "Menu",
+                hazeState = hazeState,
+                liquidGlassEnabled = liquidGlassEnabled,
+                reduceDynamicBlur = reduceDynamicBlur,
+                onClick = { showMainMenu = !showMainMenu },
+                size = 42.dp,
+                iconSize = 21.dp,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(top = 8.dp, end = 16.dp)
+            )
+        }
+
+        // Outside scrim to dismiss menu smoothly
+        if (showMainMenu) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { showMainMenu = false }
+            )
+        }
+
+        // iOS 26 Liquid Glass Popover Menu (Select / Favorites / Settings / Trash)
+        AnimatedVisibility(
+            visible = showMainMenu && isMainLibrary && !inSelectionMode,
+            enter = fadeIn(tween(140)) + scaleIn(
+                initialScale = 0.86f,
+                transformOrigin = TransformOrigin(1f, 0f),
+                animationSpec = spring(dampingRatio = 0.70f, stiffness = 480f)
+            ),
+            exit = fadeOut(tween(110)) + scaleOut(
+                targetScale = 0.90f,
+                transformOrigin = TransformOrigin(1f, 0f),
+                animationSpec = tween(110)
+            ),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .statusBarsPadding()
+                .padding(top = 58.dp, end = 16.dp)
+        ) {
+            val menuShape = RoundedCornerShape(22.dp)
+            val menuFg = if (isDark) Color.White else Color(0xFF111113)
+            val dividerColor = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
+            Column(
+                modifier = Modifier
+                    .width(214.dp)
+                    .shadow(
+                        elevation = if (isDark) 24.dp else 14.dp,
+                        shape = menuShape,
+                        ambientColor = Color.Black.copy(alpha = 0.45f),
+                        spotColor = Color.Black.copy(alpha = 0.45f)
+                    )
+                    .let { m ->
+                        if (hazeState != null) {
+                            m.liquidGlass(
+                                hazeState = hazeState,
+                                liquidGlassEnabled = liquidGlassEnabled,
+                                reduceDynamicBlur = reduceDynamicBlur,
+                                shape = menuShape,
+                                elevatedPopover = true
+                            )
+                        } else {
+                            m.clip(menuShape).background(MaterialTheme.colorScheme.surface)
+                        }
+                    }
+                    .padding(vertical = 6.dp)
+            ) {
+                if (onStartSelectMode != null) {
+                    IosMenuRow(
+                        label = "Pilih Item",
+                        icon = Icons.Rounded.CheckCircle,
+                        tint = menuFg,
+                        onClick = {
+                            showMainMenu = false
+                            onStartSelectMode()
+                        }
+                    )
+                    HorizontalDivider(thickness = 0.6.dp, color = dividerColor, modifier = Modifier.padding(horizontal = 14.dp))
+                }
+                if (onOpenFavorites != null) {
+                    IosMenuRow(
+                        label = "Favorit",
+                        icon = IosIcons.HeartFilled,
+                        tint = Color(0xFFFF375F),
+                        labelColor = menuFg,
+                        onClick = {
+                            showMainMenu = false
+                            onOpenFavorites()
+                        }
+                    )
+                    HorizontalDivider(thickness = 0.6.dp, color = dividerColor, modifier = Modifier.padding(horizontal = 14.dp))
+                }
+                if (onOpenSettings != null) {
+                    IosMenuRow(
+                        label = "Setelan",
+                        icon = IosIcons.Settings,
+                        tint = menuFg,
+                        onClick = {
+                            showMainMenu = false
+                            onOpenSettings()
+                        }
+                    )
+                    HorizontalDivider(thickness = 0.6.dp, color = dividerColor, modifier = Modifier.padding(horizontal = 14.dp))
+                }
+                if (onOpenTrash != null) {
+                    IosMenuRow(
+                        label = "Trash",
+                        icon = IosIcons.Trash,
+                        tint = Color(0xFFFF453A),
+                        onClick = {
+                            showMainMenu = false
+                            onOpenTrash()
+                        }
+                    )
+                }
+            }
+        }
 
         // Floating Liquid Glass Selection Bar when multi-selecting
         AnimatedVisibility(
@@ -444,6 +802,7 @@ fun MediaThumbTile(
     item: MediaItem,
     inSelectionMode: Boolean = false,
     isSelected: Boolean = false,
+    isFavorite: Boolean = false,
     onClick: () -> Unit,
     onLongClick: () -> Unit = {}
 ) {
@@ -527,6 +886,25 @@ fun MediaThumbTile(
                             .border(1.5.dp, Color.White.copy(alpha = 0.85f), CircleShape)
                     )
                 }
+            }
+        }
+
+        if (isFavorite && !inSelectionMode) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(5.dp)
+                    .size(20.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.42f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = IosIcons.HeartFilled,
+                    contentDescription = "Favorit",
+                    tint = Color(0xFFFF375F),
+                    modifier = Modifier.size(12.dp)
+                )
             }
         }
 
@@ -672,9 +1050,14 @@ private fun SkeletonGridTile(pulseAlpha: Float) {
 
 private fun formatDuration(ms: Long): String {
     val totalSec = (ms / 1000L).coerceAtLeast(0L)
-    val min = totalSec / 60
+    val hrs = totalSec / 3600
+    val min = (totalSec % 3600) / 60
     val sec = totalSec % 60
-    return String.format(Locale.US, "%d:%02d", min, sec)
+    return if (hrs > 0) {
+        String.format(Locale.US, "%d:%02d:%02d", hrs, min, sec)
+    } else {
+        String.format(Locale.US, "%d:%02d", min, sec)
+    }
 }
 
 @Composable
@@ -736,5 +1119,82 @@ private fun SmartCategoryStrip(
                 )
             }
         }
+    }
+}
+
+private data class MonthSection(
+    val key: String,
+    val label: String,
+    val items: List<MediaItem>
+)
+
+private fun groupMediaByMonth(items: List<MediaItem>): List<MonthSection> {
+    if (items.isEmpty()) return emptyList()
+    val idLocale = Locale("id", "ID")
+    val cal = Calendar.getInstance()
+    val currentYear = cal.get(Calendar.YEAR)
+    val monthFmt = SimpleDateFormat("MMMM", idLocale)
+    val monthYearFmt = SimpleDateFormat("MMMM yyyy", idLocale)
+
+    val map = LinkedHashMap<String, Pair<String, ArrayList<MediaItem>>>()
+    for (item in items) {
+        val ms = item.dateModifiedSec * 1000L
+        cal.timeInMillis = ms
+        val y = cal.get(Calendar.YEAR)
+        val m = cal.get(Calendar.MONTH)
+        val key = "$y-$m"
+        val existing = map[key]
+        if (existing != null) {
+            existing.second.add(item)
+        } else {
+            val rawLabel = if (y == currentYear) monthFmt.format(Date(ms)) else monthYearFmt.format(Date(ms))
+            val label = rawLabel.replaceFirstChar { if (it.isLowerCase()) it.titlecase(idLocale) else it.toString() }
+            map[key] = label to arrayListOf(item)
+        }
+    }
+    return map.entries.map { (k, v) -> MonthSection(key = k, label = v.first, items = v.second) }
+}
+
+private fun formatScrollDateLabel(ms: Long, mode: ScrollDateMode): String {
+    if (ms <= 0L || mode == ScrollDateMode.OFF) return ""
+    val idLocale = Locale("id", "ID")
+    val pattern = when (mode) {
+        ScrollDateMode.MONTH_YEAR -> "MMM yyyy"
+        ScrollDateMode.FULL_DATE -> "d MMM yyyy"
+        ScrollDateMode.OFF -> return ""
+    }
+    val raw = SimpleDateFormat(pattern, idLocale).format(Date(ms))
+    return raw.replace(".", "")
+}
+
+@Composable
+private fun IosMenuRow(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tint: Color,
+    labelColor: Color = tint,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .bouncyClickable(pressedScale = 0.96f, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            color = labelColor,
+            fontSize = 15.5.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1
+        )
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = tint,
+            modifier = Modifier.size(19.dp)
+        )
     }
 }

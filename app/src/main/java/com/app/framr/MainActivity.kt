@@ -200,6 +200,7 @@ private fun FramrRoot(
     var viewerItems by remember { mutableStateOf<List<MediaItem>?>(null) }
     var viewerInitialIndex by remember { mutableIntStateOf(0) }
     var selectedPaths by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var forceSelectionMode by remember { mutableStateOf(false) }
     var showBatchMoveDialog by remember { mutableStateOf(false) }
 
     var showAppearance by remember { mutableStateOf(false) }
@@ -250,8 +251,12 @@ private fun FramrRoot(
     val smartCategories = remember(mediaItems, settings.favorites) {
         MediaRepository.buildSmartCategories(mediaItems, settings.favorites)
     }
-    val activeSmartCategory = remember(smartCategories, activeSmartCategoryId) {
-        activeSmartCategoryId?.let { id -> smartCategories.find { it.id == id } }
+    val activeSmartCategory = remember(smartCategories, activeSmartCategoryId, mediaItems, settings.favorites) {
+        activeSmartCategoryId?.let { id ->
+            smartCategories.find { it.id == id } ?: if (id == "favorites") {
+                com.app.framr.data.SmartCategory("favorites", "Favorit", mediaItems.filter { it.path in settings.favorites })
+            } else null
+        }
     }
     val activeAlbum = remember(albums, activeAlbumName) {
         activeAlbumName?.let { name -> albums.find { it.name == name } }
@@ -266,13 +271,14 @@ private fun FramrRoot(
     BackHandler(
         enabled = showBatchMoveDialog ||
             selectedPaths.isNotEmpty() ||
+            forceSelectionMode ||
             activeSmartCategory != null ||
             activeAlbum != null ||
             selectedTab != MainTab.LIBRARY
     ) {
         when {
             showBatchMoveDialog -> showBatchMoveDialog = false
-            selectedPaths.isNotEmpty() -> selectedPaths = emptySet()
+            selectedPaths.isNotEmpty() || forceSelectionMode -> { selectedPaths = emptySet(); forceSelectionMode = false }
             activeSmartCategory != null -> activeSmartCategoryId = null
             activeAlbum != null -> activeAlbumName = null
             selectedTab != MainTab.LIBRARY -> {
@@ -313,7 +319,7 @@ private fun FramrRoot(
                 .fillMaxSize()
                 .layerBackdrop(rootBackdrop)
                 .then(
-                    if (showBatchMoveDialog || !permissionGranted || selectedPaths.isNotEmpty() || showAppearance || activeAlbum != null || activeSmartCategory != null) {
+                    if (showBatchMoveDialog || !permissionGranted || selectedPaths.isNotEmpty() || forceSelectionMode || showAppearance || activeAlbum != null || activeSmartCategory != null || settings.scrollDateMode != com.app.framr.data.ScrollDateMode.OFF || selectedTab == MainTab.LIBRARY) {
                         Modifier.hazeSource(hazeState)
                     } else {
                         Modifier
@@ -371,8 +377,10 @@ private fun FramrRoot(
                         columns = settings.gridColumns,
                         isMainLibrary = false,
                         selectedPaths = selectedPaths,
+                        favorites = settings.favorites,
+                        forceSelectionMode = forceSelectionMode,
                         onItemClick = { item ->
-                            if (selectedPaths.isNotEmpty()) {
+                            if (selectedPaths.isNotEmpty() || forceSelectionMode) {
                                 selectedPaths = if (item.path in selectedPaths) selectedPaths - item.path else selectedPaths + item.path
                             } else {
                                 viewerItems = activeSmartCategory.items
@@ -383,12 +391,13 @@ private fun FramrRoot(
                         onToggleSelectAll = {
                             selectedPaths = if (selectedPaths.size >= activeSmartCategory.items.size) emptySet() else activeSmartCategory.items.map { it.path }.toSet()
                         },
-                        onClearSelection = { selectedPaths = emptySet() },
+                        onClearSelection = { selectedPaths = emptySet(); forceSelectionMode = false },
                         onBack = {
                             selectedPaths = emptySet()
                             activeSmartCategoryId = null
                         },
                         hazeState = hazeState,
+                        scrollDateMode = settings.scrollDateMode,
                         liquidGlassEnabled = settings.liquidGlassEnabled,
                         reduceDynamicBlur = settings.reduceDynamicBlur
                     )
@@ -403,8 +412,10 @@ private fun FramrRoot(
                         isMainLibrary = false,
                         isLoading = false,
                         selectedPaths = selectedPaths,
+                        favorites = settings.favorites,
+                        forceSelectionMode = forceSelectionMode,
                         onItemClick = { item ->
-                            if (selectedPaths.isNotEmpty()) {
+                            if (selectedPaths.isNotEmpty() || forceSelectionMode) {
                                 selectedPaths = if (item.path in selectedPaths) {
                                     selectedPaths - item.path
                                 } else {
@@ -425,13 +436,14 @@ private fun FramrRoot(
                                 activeAlbum.items.map { it.path }.toSet()
                             }
                         },
-                        onClearSelection = { selectedPaths = emptySet() },
+                        onClearSelection = { selectedPaths = emptySet(); forceSelectionMode = false },
                         onBack = {
                             selectedPaths = emptySet()
                             activeAlbumName = null
                         activeSmartCategoryId = null
                         },
                         hazeState = hazeState,
+                        scrollDateMode = settings.scrollDateMode,
                         liquidGlassEnabled = settings.liquidGlassEnabled,
                         reduceDynamicBlur = settings.reduceDynamicBlur
                     )
@@ -479,8 +491,14 @@ private fun FramrRoot(
                                 activeSmartCategoryId = cat.id
                             },
                             selectedPaths = selectedPaths,
+                            favorites = settings.favorites,
+                            forceSelectionMode = forceSelectionMode,
+                            onStartSelectMode = { forceSelectionMode = true },
+                            onOpenSettings = { showAppearance = false; selectedTab = MainTab.SETTINGS },
+                            onOpenTrash = { showTrash = true },
+                            onOpenFavorites = { selectedPaths = emptySet(); forceSelectionMode = false; activeSmartCategoryId = "favorites" },
                             onItemClick = { item ->
-                                if (selectedPaths.isNotEmpty()) {
+                                if (selectedPaths.isNotEmpty() || forceSelectionMode) {
                                     selectedPaths = if (item.path in selectedPaths) {
                                         selectedPaths - item.path
                                     } else {
@@ -501,11 +519,12 @@ private fun FramrRoot(
                                     mediaItems.map { it.path }.toSet()
                                 }
                             },
-                            onClearSelection = { selectedPaths = emptySet() },
+                            onClearSelection = { selectedPaths = emptySet(); forceSelectionMode = false },
                             onPullToUnlockVault = {
                                 activity.authenticateVault { showVault = true }
                             },
                             hazeState = hazeState,
+                            scrollDateMode = settings.scrollDateMode,
                             liquidGlassEnabled = settings.liquidGlassEnabled,
                             reduceDynamicBlur = settings.reduceDynamicBlur
                         )
@@ -524,6 +543,9 @@ private fun FramrRoot(
                             onGridColumnsChange = { cols ->
                                 scope.launch { prefs.setGridColumns(cols) }
                             },
+                            onScrollDateModeChange = { mode ->
+                                scope.launch { prefs.setScrollDateMode(mode) }
+                            },
                             onOpenAppearance = { showAppearance = true },
                             onOpenTrash = { showTrash = true }
                         )
@@ -541,6 +563,20 @@ private fun FramrRoot(
                     reduceDynamicBlur = settings.reduceDynamicBlur,
                     onShare = {
                         shareMultiple(selectedMediaItems)
+                    },
+                    isAllFavorite = selectedMediaItems.isNotEmpty() && selectedMediaItems.all { it.path in settings.favorites },
+                    onToggleFavorite = {
+                        val batchPaths = selectedMediaItems.map { it.path }
+                        if (batchPaths.isNotEmpty()) {
+                            scope.launch {
+                                val added = prefs.toggleFavoritesBatch(batchPaths)
+                                Toast.makeText(
+                                    activity,
+                                    if (added) "${batchPaths.size} item ditambahkan ke Favorit" else "${batchPaths.size} item dihapus dari Favorit",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
                     },
                     onMoveFolder = {
                         showBatchMoveDialog = true
@@ -580,6 +616,7 @@ private fun FramrRoot(
                         activeSmartCategoryId = null
                         showAppearance = false
                         selectedPaths = emptySet()
+                        forceSelectionMode = false
                         selectedTab = tab
                     },
                     modifier = Modifier.align(Alignment.BottomCenter)

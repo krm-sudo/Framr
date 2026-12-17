@@ -25,6 +25,12 @@ enum class AppIconVariant(val aliasSuffix: String, val label: String) {
     STONE(".IconStone", "Stone")
 }
 
+enum class ScrollDateMode(val label: String, val shortLabel: String) {
+    MONTH_YEAR("Bulan & Tahun", "Bln / Thn"),
+    FULL_DATE("Tanggal Lengkap", "Tanggal"),
+    OFF("Nonaktif", "Mati")
+}
+
 @Immutable
 data class FramrSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -33,6 +39,7 @@ data class FramrSettings(
     val reduceAnimation: Boolean = false,
     val gridColumns: Int = 3,
     val iconVariant: AppIconVariant = AppIconVariant.LIGHT,
+    val scrollDateMode: ScrollDateMode = ScrollDateMode.MONTH_YEAR,
     val favorites: Set<String> = emptySet()
 )
 
@@ -44,6 +51,7 @@ class AppPreferences(private val context: Context) {
         val REDUCE_ANIM = booleanPreferencesKey("reduce_animation")
         val GRID_COLUMNS = intPreferencesKey("grid_columns")
         val ICON = stringPreferencesKey("icon_variant")
+        val SCROLL_DATE_MODE = stringPreferencesKey("scroll_date_mode")
         val FAVORITES = stringSetPreferencesKey("favorites")
     }
 
@@ -55,6 +63,7 @@ class AppPreferences(private val context: Context) {
             reduceAnimation = prefs[Keys.REDUCE_ANIM] ?: false,
             gridColumns = (prefs[Keys.GRID_COLUMNS] ?: 3).coerceIn(3, 4),
             iconVariant = prefs[Keys.ICON]?.let { runCatching { AppIconVariant.valueOf(it) }.getOrNull() } ?: AppIconVariant.LIGHT,
+            scrollDateMode = prefs[Keys.SCROLL_DATE_MODE]?.let { runCatching { ScrollDateMode.valueOf(it) }.getOrNull() } ?: ScrollDateMode.MONTH_YEAR,
             favorites = prefs[Keys.FAVORITES] ?: emptySet()
         )
     }
@@ -83,10 +92,31 @@ class AppPreferences(private val context: Context) {
         context.dataStore.edit { it[Keys.ICON] = variant.name }
     }
 
+    suspend fun setScrollDateMode(mode: ScrollDateMode) {
+        context.dataStore.edit { it[Keys.SCROLL_DATE_MODE] = mode.name }
+    }
+
     suspend fun toggleFavorite(path: String) {
         context.dataStore.edit { prefs ->
             val current = prefs[Keys.FAVORITES] ?: emptySet()
             prefs[Keys.FAVORITES] = if (path in current) current - path else current + path
         }
+    }
+
+    /** Returns true if items were added to favorites, false if removed. */
+    suspend fun toggleFavoritesBatch(paths: Collection<String>): Boolean {
+        var added = true
+        context.dataStore.edit { prefs ->
+            val current = prefs[Keys.FAVORITES] ?: emptySet()
+            val allFav = paths.isNotEmpty() && paths.all { it in current }
+            if (allFav) {
+                prefs[Keys.FAVORITES] = current - paths.toSet()
+                added = false
+            } else {
+                prefs[Keys.FAVORITES] = current + paths
+                added = true
+            }
+        }
+        return added
     }
 }

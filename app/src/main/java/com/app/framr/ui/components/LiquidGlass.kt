@@ -719,6 +719,8 @@ fun FloatingSelectionActionBar(
     liquidGlassEnabled: Boolean,
     reduceDynamicBlur: Boolean,
     onShare: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    isAllFavorite: Boolean = false,
     onMoveFolder: () -> Unit,
     onHideToVault: () -> Unit,
     onMoveToTrash: () -> Unit,
@@ -736,7 +738,7 @@ fun FloatingSelectionActionBar(
     ) {
         Row(
             modifier = Modifier
-                .width(296.dp)
+                .width(338.dp)
                 .height(62.dp)
                 .shadow(
                     elevation = if (isDark) 22.dp else 12.dp,
@@ -754,6 +756,12 @@ fun FloatingSelectionActionBar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             SelectionActionItem(IosIcons.Share, "Bagikan", fg, onShare)
+            SelectionActionItem(
+                if (isAllFavorite) IosIcons.HeartFilled else IosIcons.Heart,
+                "Favorit",
+                if (isAllFavorite) Color(0xFFFF375F) else fg,
+                onToggleFavorite
+            )
             SelectionActionItem(IosIcons.FolderMove, "Pindah", fg, onMoveFolder)
             SelectionActionItem(IosIcons.Lock, "Brankas", fg, onHideToVault)
             SelectionActionItem(IosIcons.Trash, "Hapus", Color(0xFFFF453A), onMoveToTrash)
