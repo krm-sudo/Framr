@@ -12,8 +12,8 @@ android {
         applicationId = "com.app.framr"
         minSdk = 26
         targetSdk = 35
-        versionCode = 18
-        versionName = "1.7.8"
+        versionCode = 19
+        versionName = "1.7.9"
 
         vectorDrawables {
             useSupportLibrary = true

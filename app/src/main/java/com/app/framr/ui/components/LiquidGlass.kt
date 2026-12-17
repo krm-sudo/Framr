@@ -586,65 +586,79 @@ fun LiquidGlassConfirmOverlay(
         liquidGlassEnabled = liquidGlassEnabled,
         reduceDynamicBlur = reduceDynamicBlur,
         darkOverride = darkOverride,
-        cardPadding = 20.dp,
+        cardPadding = 22.dp,
         onDismiss = onDismiss
     ) {
-        Text(
-            text = title,
-            color = fg,
-            fontSize = 18.5.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = message,
-            color = muted,
-            fontSize = 14.sp,
-            lineHeight = 20.sp
-        )
-        Spacer(Modifier.height(18.dp))
-        Row(
+        Column(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(CircleShape)
-                    .background(pillBg)
-                    .border(0.7.dp, pillBorder, CircleShape)
-                    .bouncyClickable(onClick = onDismiss)
-                    .padding(vertical = 11.dp),
-                contentAlignment = Alignment.Center
+            Text(
+                text = title,
+                color = fg,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
+            Spacer(Modifier.height(7.dp))
+            Text(
+                text = message,
+                color = muted,
+                fontSize = 13.5.sp,
+                lineHeight = 19.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
+            Spacer(Modifier.height(20.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = cancelLabel,
-                    color = fg,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 14.sp,
-                    maxLines = 1
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(CircleShape)
-                    .background(confirmBg)
-                    .bouncyClickable {
-                        onDismiss()
-                        onConfirm()
-                    }
-                    .padding(vertical = 11.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = confirmLabel,
-                    color = confirmFg,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 14.sp,
-                    maxLines = 1
-                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(CircleShape)
+                        .background(pillBg)
+                        .border(0.8.dp, pillBorder, CircleShape)
+                        .bouncyClickable(onClick = onDismiss)
+                        .padding(vertical = 12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = cancelLabel,
+                        color = fg,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp,
+                        maxLines = 1
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(CircleShape)
+                        .background(
+                            if (isDestructive) Color(0xFFFF3B30).copy(alpha = 0.88f) else confirmBg
+                        )
+                        .border(
+                            0.8.dp,
+                            if (isDestructive) Color.White.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.16f),
+                            CircleShape
+                        )
+                        .bouncyClickable {
+                            onDismiss()
+                            onConfirm()
+                        }
+                        .padding(vertical = 12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = confirmLabel,
+                        color = confirmFg,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp,
+                        maxLines = 1
+                    )
+                }
             }
         }
     }
@@ -976,7 +990,7 @@ fun LiquidGlassMoveFolderOverlay(
     LiquidGlassConfirmOverlay(
         visible = visible && target != null,
         title = "Pindahkan ke Folder?",
-        message = if (target != null) "Yakin ingin memindahkan ke folder "${target.first}"?" else "",
+        message = if (target != null) "Yakin ingin memindahkan ke folder \"${target.first}\"?" else "",
         confirmLabel = "Pindahkan",
         cancelLabel = "Batal",
         isDestructive = false,
