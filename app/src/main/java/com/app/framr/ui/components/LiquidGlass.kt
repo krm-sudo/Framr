@@ -81,11 +81,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -1136,6 +1139,77 @@ private val DOCK_TAB_VERTICAL_PADDING = 5.5.dp
 private val DOCK_ICON_LABEL_GAP = 1.dp
 private val DOCK_ICON_SIZE = 24.dp
 
+/**
+ * Exact directional 45° glass rim highlight shader ported from Kyant0/backdrop (BitChord Highlight.Default).
+ * Draws ZERO light on flat top/bottom edges—only soft optical catchlights on opposite curved corners.
+ */
+private const val BITCHORD_HIGHLIGHT_AGSL = """
+    uniform float2 size;
+    uniform float radius;
+    layout(color) uniform half4 color;
+    uniform float angle;
+    uniform float falloff;
+
+    float2 gradSdCapsule(float2 coord, float2 halfSize, float r) {
+        float2 cornerCoord = abs(coord) - (halfSize - float2(r));
+        if (cornerCoord.x >= 0.0 || cornerCoord.y >= 0.0) {
+            return sign(coord) * normalize(max(cornerCoord, 0.0));
+        } else {
+            float gradX = step(cornerCoord.y, cornerCoord.x);
+            return sign(coord) * float2(gradX, 1.0 - gradX);
+        }
+    }
+
+    half4 main(float2 coord) {
+        float2 halfSize = size * 0.5;
+        float2 centeredCoord = coord - halfSize;
+        float gradRadius = min(radius * 1.5, min(halfSize.x, halfSize.y));
+        float2 grad = gradSdCapsule(centeredCoord, halfSize, gradRadius);
+        float2 normal = float2(cos(angle), sin(angle));
+        float d = dot(grad, normal);
+        float intensity = pow(abs(d), falloff);
+        return color * intensity;
+    }
+"""
+
+private fun Modifier.bitChordDockHighlight(isDark: Boolean): Modifier =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        drawWithCache {
+            val shader = RuntimeShader(BITCHORD_HIGHLIGHT_AGSL)
+            val strokePx = 0.5.dp.toPx()
+            val radiusPx = size.minDimension / 2f
+            val baseColor = Color.White.copy(alpha = if (isDark) 0.50f else 0.72f)
+            shader.setFloatUniform("size", size.width, size.height)
+            shader.setFloatUniform("radius", radiusPx)
+            shader.setColorUniform("color", android.graphics.Color.argb(
+                255, 255, 255, 255
+            ))
+            shader.setFloatUniform("angle", (45.0 * Math.PI / 180.0).toFloat())
+            shader.setFloatUniform("falloff", 1.0f)
+            val brush = ShaderBrush(shader)
+            val inset = strokePx / 2f
+            val cr = CornerRadius(radiusPx, radiusPx)
+            onDrawWithContent {
+                drawContent()
+                drawRoundRect(
+                    brush = brush,
+                    topLeft = Offset(inset, inset),
+                    size = Size(size.width - strokePx, size.height - strokePx),
+                    cornerRadius = cr,
+                    alpha = baseColor.alpha,
+                    style = Stroke(width = strokePx),
+                    blendMode = BlendMode.Plus
+                )
+            }
+        }
+    } else {
+        border(
+            width = 0.5.dp,
+            color = Color.White.copy(alpha = if (isDark) 0.16f else 0.45f),
+            shape = RoundedCornerShape(percent = 50)
+        )
+    }
+
 @Composable
 fun FloatingGlassDock(
     selectedTab: MainTab,
@@ -1158,17 +1232,8 @@ fun FloatingGlassDock(
 
     val pillShape = remember { RoundedCornerShape(percent = 50) }
     val glassContentColor = if (isDark) Color.White else Color.Black
-    val indicatorColor = if (isDark) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.56f)
-    val surfaceTintColor = (if (isDark) Color(0xFF121212) else Color(0xFFFAFAFA)).copy(alpha = if (isDark) 0.22f else 0.28f)
-    val dockRimBrush = remember(isDark) {
-        Brush.verticalGradient(
-            listOf(
-                Color.White.copy(alpha = if (isDark) 0.62f else 0.95f),
-                Color.White.copy(alpha = if (isDark) 0.10f else 0.24f),
-                Color.White.copy(alpha = if (isDark) 0.36f else 0.72f),
-            )
-        )
-    }
+    val indicatorColor = if (isDark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.50f)
+    val surfaceTintColor = (if (isDark) Color(0xFF121212) else Color(0xFFFAFAFA)).copy(alpha = 0.40f)
 
     val useRealGlass = liquidGlassEnabled && !reduceDynamicBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val pill = remember { GlassPillMotion(scope, selectedIndex) }
@@ -1229,15 +1294,16 @@ fun FloatingGlassDock(
                 modifier = Modifier
                     .fillMaxWidth()
                     .shadow(
-                        elevation = 12.dp,
+                        elevation = 8.dp,
                         shape = pillShape,
-                        ambientColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.14f),
-                        spotColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.14f)
+                        ambientColor = Color.Black.copy(alpha = if (isDark) 0.32f else 0.12f),
+                        spotColor = Color.Black.copy(alpha = if (isDark) 0.32f else 0.12f)
                     )
                     .clip(pillShape)
             ) {
-                // Crisp liquid glass surface (BitChord-matched low blur + strong vibrancy + deep lens + specular rim)
-                // recorded into barGlassBackdrop so the lifted lens refracts glowing liquid glass + sharp dock icons.
+                // Exact BitChord liquid glass dock formula (verified from bitchord-code.zip):
+                // vibrancy + blur(2.64dp) + lens(7.92dp, 7.92dp, depthEffect=true, chromaticAberration=true)
+                // + flat 40% tint + AGSL 45° Highlight.Default rim (0.5dp BlendMode.Plus, zero white silhouette).
                 val glassBgMod = if (useRealGlass) {
                     Modifier
                         .matchParentSize()
@@ -1247,11 +1313,11 @@ fun FloatingGlassDock(
                             shape = { pillShape },
                             effects = {
                                 vibrancy()
-                                blur(3.2.dp.toPx())
+                                blur(2.64.dp.toPx())
                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                     lens(
-                                        refractionHeight = 24.dp.toPx(),
-                                        refractionAmount = 26.dp.toPx(),
+                                        refractionHeight = 7.92.dp.toPx(),
+                                        refractionAmount = 7.92.dp.toPx(),
                                         depthEffect = true,
                                         chromaticAberration = true
                                     )
@@ -1259,25 +1325,9 @@ fun FloatingGlassDock(
                             },
                             onDrawSurface = {
                                 drawRect(color = surfaceTintColor, size = size)
-                                drawRect(
-                                    brush = Brush.verticalGradient(
-                                        colors = listOf(
-                                            Color.White.copy(alpha = if (isDark) 0.16f else 0.34f),
-                                            Color.White.copy(alpha = 0f),
-                                            Color.White.copy(alpha = if (isDark) 0.06f else 0.12f),
-                                        ),
-                                        startY = 0f,
-                                        endY = size.height
-                                    ),
-                                    size = size
-                                )
                             }
                         )
-                        .border(
-                            width = 0.9.dp,
-                            brush = dockRimBrush,
-                            shape = pillShape
-                        )
+                        .bitChordDockHighlight(isDark = isDark)
                 } else {
                     Modifier
                         .matchParentSize()

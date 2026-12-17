@@ -420,28 +420,7 @@ internal fun FlatSelectionPill(
     isDark: Boolean = true,
 ) {
     val shape = remember { RoundedCornerShape(percent = 50) }
-    val rimBrush = remember(isDark) {
-        Brush.verticalGradient(
-            listOf(
-                Color.White.copy(alpha = if (isDark) 0.42f else 0.85f),
-                Color.White.copy(alpha = if (isDark) 0.08f else 0.22f),
-                Color.White.copy(alpha = if (isDark) 0.24f else 0.56f),
-            )
-        )
-    }
-    Box(
-        modifier
-            .background(
-                brush = Brush.verticalGradient(
-                    listOf(
-                        color.copy(alpha = (color.alpha + if (isDark) 0.08f else 0.12f).coerceAtMost(1f)),
-                        color,
-                    )
-                ),
-                shape = shape
-            )
-            .border(width = 0.7.dp, brush = rimBrush, shape = shape)
-    )
+    Box(modifier.background(color, shape))
 }
 
 /**
