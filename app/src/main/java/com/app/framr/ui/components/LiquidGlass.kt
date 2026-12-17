@@ -1313,11 +1313,11 @@ fun FloatingGlassDock(
                             shape = { pillShape },
                             effects = {
                                 vibrancy()
-                                blur(2.64.dp.toPx())
+                                blur(8.dp.toPx())
                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                     lens(
-                                        refractionHeight = 7.92.dp.toPx(),
-                                        refractionAmount = 7.92.dp.toPx(),
+                                        refractionHeight = 24.dp.toPx(),
+                                        refractionAmount = 24.dp.toPx(),
                                         depthEffect = true,
                                         chromaticAberration = true
                                     )
