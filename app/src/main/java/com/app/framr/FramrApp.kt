@@ -10,6 +10,7 @@ import coil.decode.VideoFrameDecoder
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import com.app.framr.data.TrashCleanupWorker
+import kotlinx.coroutines.Dispatchers
 import java.util.concurrent.TimeUnit
 
 class FramrApp : Application(), ImageLoaderFactory {
@@ -19,22 +20,26 @@ class FramrApp : Application(), ImageLoaderFactory {
         scheduleTrashCleanup()
     }
 
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     override fun newImageLoader(): ImageLoader {
         return ImageLoader.Builder(this)
             .components {
                 add(VideoFrameDecoder.Factory())
             }
+            .fetcherDispatcher(Dispatchers.IO.limitedParallelism(6))
+            .decoderDispatcher(Dispatchers.Default.limitedParallelism(4))
             .memoryCache {
                 MemoryCache.Builder(this)
-                    .maxSizePercent(0.28)
+                    .maxSizePercent(0.35)
                     .build()
             }
             .diskCache {
                 DiskCache.Builder()
                     .directory(cacheDir.resolve("framr_image_cache"))
-                    .maxSizeBytes(250L * 1024L * 1024L)
+                    .maxSizeBytes(400L * 1024L * 1024L)
                     .build()
             }
+            .allowHardware(true)
             .allowRgb565(true)
             .crossfade(false)
             .build()

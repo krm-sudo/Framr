@@ -23,6 +23,10 @@ import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -598,67 +602,102 @@ private fun FramrRoot(
             }
         }
 
-        // Bottom Floating Bar: Selection Actions when multi-selecting, else Liquid Glass Dock!
-        if (!showTrash && !showVault && viewerItems == null) {
-            if (selectedPaths.isNotEmpty()) {
-                FloatingSelectionActionBar(
-                    hazeState = hazeState,
-                    liquidGlassEnabled = settings.liquidGlassEnabled,
-                    reduceDynamicBlur = settings.reduceDynamicBlur,
-                    onShare = {
-                        shareMultiple(selectedMediaItems)
-                    },
-                    isAllFavorite = selectedMediaItems.isNotEmpty() && selectedMediaItems.all { it.path in settings.favorites },
-                    onToggleFavorite = {
-                        val batchPaths = selectedMediaItems.map { it.path }
-                        if (batchPaths.isNotEmpty()) {
-                            scope.launch {
-                                val added = prefs.toggleFavoritesBatch(batchPaths)
-                                Toast.makeText(
-                                    activity,
-                                    if (added) "${batchPaths.size} item ditambahkan ke Favorit" else "${batchPaths.size} item dihapus dari Favorit",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                        }
-                    },
-                    onMoveFolder = {
-                        showBatchMoveDialog = true
-                    },
-                    onHideToVault = {
-                        val batch = selectedMediaItems.toList()
+        // Bottom Floating Bar: Smooth iOS 26 spring swap between Dock & Selection Action Bar!
+        val showBottomDock = !showTrash && !showVault && viewerItems == null && selectedPaths.isEmpty()
+        val showSelectionActions = !showTrash && !showVault && viewerItems == null && selectedPaths.isNotEmpty()
+
+        AnimatedVisibility(
+            visible = showBottomDock,
+            enter = slideInVertically(
+                initialOffsetY = { it },
+                animationSpec = spring(dampingRatio = 0.72f, stiffness = 360f)
+            ) + scaleIn(
+                initialScale = 0.90f,
+                animationSpec = spring(dampingRatio = 0.72f, stiffness = 360f)
+            ) + fadeIn(tween(180)),
+            exit = slideOutVertically(
+                targetOffsetY = { it },
+                animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f)
+            ) + scaleOut(
+                targetScale = 0.92f,
+                animationSpec = tween(140)
+            ) + fadeOut(tween(140)),
+            modifier = Modifier.align(Alignment.BottomCenter)
+        ) {
+            FloatingGlassDock(
+                selectedTab = selectedTab,
+                backdrop = rootBackdrop,
+                hazeState = hazeState,
+                liquidGlassEnabled = settings.liquidGlassEnabled,
+                reduceDynamicBlur = settings.reduceDynamicBlur,
+                reduceAnimation = settings.reduceAnimation,
+                onSelect = { tab ->
+                    activeAlbumName = null
+                    activeSmartCategoryId = null
+                    showAppearance = false
+                    selectedPaths = emptySet()
+                    forceSelectionMode = false
+                    selectedTab = tab
+                }
+            )
+        }
+
+        AnimatedVisibility(
+            visible = showSelectionActions,
+            enter = slideInVertically(
+                initialOffsetY = { it },
+                animationSpec = spring(dampingRatio = 0.68f, stiffness = 380f)
+            ) + scaleIn(
+                initialScale = 0.88f,
+                animationSpec = spring(dampingRatio = 0.68f, stiffness = 380f)
+            ) + fadeIn(tween(180)),
+            exit = slideOutVertically(
+                targetOffsetY = { it },
+                animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f)
+            ) + scaleOut(
+                targetScale = 0.90f,
+                animationSpec = tween(140)
+            ) + fadeOut(tween(140)),
+            modifier = Modifier.align(Alignment.BottomCenter)
+        ) {
+            FloatingSelectionActionBar(
+                hazeState = hazeState,
+                liquidGlassEnabled = settings.liquidGlassEnabled,
+                reduceDynamicBlur = settings.reduceDynamicBlur,
+                onShare = {
+                    shareMultiple(selectedMediaItems)
+                },
+                isAllFavorite = selectedMediaItems.isNotEmpty() && selectedMediaItems.all { it.path in settings.favorites },
+                onToggleFavorite = {
+                    val batchPaths = selectedMediaItems.map { it.path }
+                    if (batchPaths.isNotEmpty()) {
                         scope.launch {
-                            var okCount = 0
-                            batch.forEach { if (VaultManager.hideItem(activity, it)) okCount++ }
-                            selectedPaths = emptySet()
-                            Toast.makeText(activity, "$okCount item dipindah ke Brankas Privat", Toast.LENGTH_SHORT).show()
-                            reloadAll()
+                            val added = prefs.toggleFavoritesBatch(batchPaths)
+                            Toast.makeText(
+                                activity,
+                                if (added) "${batchPaths.size} item ditambahkan ke Favorit" else "${batchPaths.size} item dihapus dari Favorit",
+                                Toast.LENGTH_SHORT
+                            ).show()
                         }
-                    },
-                    onMoveToTrash = {
-                        showBatchTrashConfirm = true
-                    },
-                    modifier = Modifier.align(Alignment.BottomCenter)
-                )
-            } else {
-                FloatingGlassDock(
-                    selectedTab = selectedTab,
-                    backdrop = rootBackdrop,
-                    hazeState = hazeState,
-                    liquidGlassEnabled = settings.liquidGlassEnabled,
-                    reduceDynamicBlur = settings.reduceDynamicBlur,
-                    reduceAnimation = settings.reduceAnimation,
-                    onSelect = { tab ->
-                        activeAlbumName = null
-                        activeSmartCategoryId = null
-                        showAppearance = false
+                    }
+                },
+                onMoveFolder = {
+                    showBatchMoveDialog = true
+                },
+                onHideToVault = {
+                    val batch = selectedMediaItems.toList()
+                    scope.launch {
+                        var okCount = 0
+                        batch.forEach { if (VaultManager.hideItem(activity, it)) okCount++ }
                         selectedPaths = emptySet()
-                        forceSelectionMode = false
-                        selectedTab = tab
-                    },
-                    modifier = Modifier.align(Alignment.BottomCenter)
-                )
-            }
+                        Toast.makeText(activity, "$okCount item dipindah ke Brankas Privat", Toast.LENGTH_SHORT).show()
+                        reloadAll()
+                    }
+                },
+                onMoveToTrash = {
+                    showBatchTrashConfirm = true
+                }
+            )
         }
 
         // Batch Trash Confirmation Liquid Glass Overlay

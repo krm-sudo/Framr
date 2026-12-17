@@ -286,7 +286,7 @@ fun SettingsScreen(
                         }
                     }
                     SettingsHairline()
-                    SettingsMetaRow(label = "Pembuat", value = "Fathan")
+                    SettingsMetaRow(label = "Pembuat", value = "mfkm_")
                     SettingsHairline()
                     SettingsMetaRow(label = "Paket", value = "com.app.framr")
                 }

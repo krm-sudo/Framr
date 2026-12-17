@@ -2,6 +2,9 @@ package com.app.framr.ui.screens
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.RepeatMode
@@ -90,6 +93,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
+import coil.request.videoFrameMillis
 import coil.size.Precision
 import com.app.framr.R
 import com.app.framr.data.MediaItem
@@ -305,7 +309,7 @@ fun LibraryGrid(
                     contentPadding = PaddingValues(
                         start = 2.dp,
                         end = 2.dp,
-                        top = if (onBack != null || inSelectionMode) 60.dp else 0.dp,
+                        top = if (onBack != null) 60.dp else 0.dp,
                         bottom = 126.dp
                     ),
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -350,21 +354,57 @@ fun LibraryGrid(
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     item(span = { GridItemSpan(cols) }, contentType = "header") {
-                        LibraryHeaderContent(
-                            isMainLibrary = isMainLibrary,
-                            inSelectionMode = inSelectionMode,
-                            isDark = isDark,
-                            title = title,
-                            subtitle = subtitle
+                        val headerAlpha by animateFloatAsState(
+                            targetValue = if (inSelectionMode) 0f else 1f,
+                            animationSpec = spring(dampingRatio = 0.85f, stiffness = 420f),
+                            label = "headerAlpha"
                         )
+                        val headerScale by animateFloatAsState(
+                            targetValue = if (inSelectionMode) 0.94f else 1f,
+                            animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
+                            label = "headerScale"
+                        )
+                        Box(
+                            modifier = Modifier.graphicsLayer {
+                                alpha = headerAlpha
+                                scaleX = headerScale
+                                scaleY = headerScale
+                            }
+                        ) {
+                            LibraryHeaderContent(
+                                isMainLibrary = isMainLibrary,
+                                inSelectionMode = false,
+                                isDark = isDark,
+                                title = title,
+                                subtitle = subtitle
+                            )
+                        }
                     }
 
-                    if (isMainLibrary && !inSelectionMode && smartCategories.isNotEmpty()) {
+                    if (isMainLibrary && smartCategories.isNotEmpty()) {
                         item(span = { GridItemSpan(cols) }, contentType = "smart_categories") {
-                            SmartCategoryStrip(
-                                categories = smartCategories,
-                                onSelect = onSmartCategoryClick
+                            val stripAlpha by animateFloatAsState(
+                                targetValue = if (inSelectionMode) 0.25f else 1f,
+                                animationSpec = spring(dampingRatio = 0.85f, stiffness = 400f),
+                                label = "stripAlpha"
                             )
+                            val stripScale by animateFloatAsState(
+                                targetValue = if (inSelectionMode) 0.96f else 1f,
+                                animationSpec = spring(dampingRatio = 0.78f, stiffness = 400f),
+                                label = "stripScale"
+                            )
+                            Box(
+                                modifier = Modifier.graphicsLayer {
+                                    alpha = stripAlpha
+                                    scaleX = stripScale
+                                    scaleY = stripScale
+                                }
+                            ) {
+                                SmartCategoryStrip(
+                                    categories = smartCategories,
+                                    onSelect = { cat -> if (!inSelectionMode) onSmartCategoryClick(cat) }
+                                )
+                            }
                         }
                     }
 
@@ -610,7 +650,21 @@ fun LibraryGrid(
         )
 
         // Main Gallery top-right iOS 26 Liquid Glass '...' button
-        if (isMainLibrary && onBack == null && !inSelectionMode && (onStartSelectMode != null || onOpenSettings != null || onOpenTrash != null || onOpenFavorites != null)) {
+        AnimatedVisibility(
+            visible = isMainLibrary && onBack == null && !inSelectionMode && (onStartSelectMode != null || onOpenSettings != null || onOpenTrash != null || onOpenFavorites != null),
+            enter = fadeIn(tween(180)) + scaleIn(
+                initialScale = 0.78f,
+                animationSpec = spring(dampingRatio = 0.68f, stiffness = 460f)
+            ),
+            exit = fadeOut(tween(130)) + scaleOut(
+                targetScale = 0.80f,
+                animationSpec = tween(130)
+            ),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .statusBarsPadding()
+                .padding(top = 8.dp, end = 16.dp)
+        ) {
             GlassCircleButton(
                 icon = IosIcons.Ellipsis,
                 contentDescription = "Menu",
@@ -619,11 +673,7 @@ fun LibraryGrid(
                 reduceDynamicBlur = reduceDynamicBlur,
                 onClick = { showMainMenu = !showMainMenu },
                 size = 42.dp,
-                iconSize = 21.dp,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .statusBarsPadding()
-                    .padding(top = 8.dp, end = 16.dp)
+                iconSize = 21.dp
             )
         }
 
@@ -738,8 +788,20 @@ fun LibraryGrid(
         // Floating Liquid Glass Selection Bar when multi-selecting
         AnimatedVisibility(
             visible = inSelectionMode,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = slideInVertically(
+                initialOffsetY = { -it / 2 },
+                animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f)
+            ) + fadeIn(tween(180)) + scaleIn(
+                initialScale = 0.92f,
+                animationSpec = spring(dampingRatio = 0.74f, stiffness = 420f)
+            ),
+            exit = slideOutVertically(
+                targetOffsetY = { -it / 2 },
+                animationSpec = spring(dampingRatio = 0.85f, stiffness = 480f)
+            ) + fadeOut(tween(140)) + scaleOut(
+                targetScale = 0.94f,
+                animationSpec = tween(140)
+            ),
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .statusBarsPadding()
@@ -784,18 +846,28 @@ fun LibraryGrid(
         }
 
         // Floating circular Liquid Glass back button inside Albums (when not selecting)
-        if (onBack != null && !inSelectionMode) {
+        AnimatedVisibility(
+            visible = onBack != null && !inSelectionMode,
+            enter = fadeIn(tween(180)) + scaleIn(
+                initialScale = 0.78f,
+                animationSpec = spring(dampingRatio = 0.68f, stiffness = 460f)
+            ),
+            exit = fadeOut(tween(130)) + scaleOut(
+                targetScale = 0.80f,
+                animationSpec = tween(130)
+            ),
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .statusBarsPadding()
+                .padding(start = 16.dp, top = 12.dp)
+        ) {
             GlassCircleButton(
                 icon = IosIcons.ChevronLeft,
                 contentDescription = "Kembali",
                 hazeState = gridHazeState,
                 liquidGlassEnabled = liquidGlassEnabled,
                 reduceDynamicBlur = reduceDynamicBlur,
-                onClick = onBack,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .statusBarsPadding()
-                    .padding(start = 16.dp, top = 12.dp)
+                onClick = { onBack?.invoke() }
             )
         }
     }
@@ -820,15 +892,18 @@ fun MediaThumbTile(
             label = "selectScale"
         ).value
     } else 1f
-    val request = remember(item.uri) {
+    val request = remember(item.uri, item.isVideo) {
         ImageRequest.Builder(context)
             .data(item.uri)
-            .size(280)
+            .size(220)
             .precision(Precision.INEXACT)
             .allowRgb565(true)
-            .crossfade(160)
+            .crossfade(false)
             .memoryCachePolicy(CachePolicy.ENABLED)
             .diskCachePolicy(CachePolicy.ENABLED)
+            .apply {
+                if (item.isVideo) videoFrameMillis(0L)
+            }
             .build()
     }
     Box(
@@ -866,11 +941,20 @@ fun MediaThumbTile(
         }
 
         if (inSelectionMode) {
+            val checkPopScale by animateFloatAsState(
+                targetValue = if (isSelected) 1.08f else 0.94f,
+                animationSpec = spring(dampingRatio = 0.48f, stiffness = 520f),
+                label = "checkPop"
+            )
             Box(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(6.dp)
-                    .size(22.dp),
+                    .size(22.dp)
+                    .graphicsLayer {
+                        scaleX = checkPopScale
+                        scaleY = checkPopScale
+                    },
                 contentAlignment = Alignment.Center
             ) {
                 if (isSelected) {
@@ -899,6 +983,9 @@ fun MediaThumbTile(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(5.dp)
+            ) {
+            Box(
+                modifier = Modifier
                     .size(20.dp)
                     .clip(CircleShape)
                     .background(Color.Black.copy(alpha = 0.42f)),
@@ -910,6 +997,7 @@ fun MediaThumbTile(
                     tint = Color(0xFFFF375F),
                     modifier = Modifier.size(12.dp)
                 )
+            }
             }
         }
 

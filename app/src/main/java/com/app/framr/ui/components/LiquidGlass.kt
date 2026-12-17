@@ -5,6 +5,9 @@ import android.graphics.RuntimeShader
 import android.os.Build
 import android.os.Environment
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -239,7 +242,7 @@ private val IosAccentBlue = Color(0xFF0A84FF)
  */
 fun Modifier.bouncyClickable(
     enabled: Boolean = true,
-    pressedScale: Float = 0.91f,
+    pressedScale: Float = 0.87f,
     hapticTick: Boolean = true,
     onClick: () -> Unit
 ): Modifier = composed {
@@ -248,13 +251,19 @@ fun Modifier.bouncyClickable(
     val haptic = LocalHapticFeedback.current
     val scale by animateFloatAsState(
         targetValue = if (pressed && enabled) pressedScale else 1f,
-        animationSpec = spring(dampingRatio = 0.52f, stiffness = 520f),
+        animationSpec = spring(dampingRatio = 0.44f, stiffness = 400f),
         label = "bouncyPress"
+    )
+    val pressAlpha by animateFloatAsState(
+        targetValue = if (pressed && enabled) 0.84f else 1f,
+        animationSpec = tween(durationMillis = if (pressed) 70 else 160),
+        label = "bouncyAlpha"
     )
     this
         .graphicsLayer {
             scaleX = scale
             scaleY = scale
+            alpha = pressAlpha
         }
         .clickable(
             enabled = enabled,
@@ -508,8 +517,14 @@ fun LiquidGlassModalOverlay(
 ) {
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(spring(stiffness = 520f)),
-        exit = fadeOut(spring(stiffness = 520f))
+        enter = fadeIn(tween(150)) + scaleIn(
+            initialScale = 0.90f,
+            animationSpec = spring(dampingRatio = 0.72f, stiffness = 460f)
+        ),
+        exit = fadeOut(tween(120)) + scaleOut(
+            targetScale = 0.93f,
+            animationSpec = tween(120)
+        )
     ) {
         Box(
             modifier = Modifier
