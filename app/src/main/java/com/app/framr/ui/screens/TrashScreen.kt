@@ -31,7 +31,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBackIosNew
+import androidx.compose.material.icons.rounded.ArrowBackIosNew
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteForever
@@ -290,7 +290,7 @@ fun TrashScreen(
                 )
             } else {
                 GlassCircleButton(
-                    icon = Icons.AutoMirrored.Rounded.ArrowBackIosNew,
+                    icon = Icons.Rounded.ArrowBackIosNew,
                     contentDescription = "Kembali",
                     hazeState = hazeState,
                     liquidGlassEnabled = liquidGlassEnabled,

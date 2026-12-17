@@ -32,7 +32,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBackIosNew
+import androidx.compose.material.icons.rounded.ArrowBackIosNew
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Animation
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -454,7 +454,7 @@ fun AppearanceScreen(
 
         // Floating circular Liquid Glass back button (exact BitChord position!)
         GlassCircleButton(
-            icon = Icons.AutoMirrored.Rounded.ArrowBackIosNew,
+            icon = Icons.Rounded.ArrowBackIosNew,
             contentDescription = "Kembali",
             hazeState = hazeState,
             liquidGlassEnabled = settings.liquidGlassEnabled,

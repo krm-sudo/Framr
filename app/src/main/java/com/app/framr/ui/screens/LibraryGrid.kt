@@ -34,7 +34,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBackIosNew
+import androidx.compose.material.icons.rounded.ArrowBackIosNew
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Lock
@@ -416,7 +416,7 @@ fun LibraryGrid(
         // Floating circular Liquid Glass back button inside Albums (when not selecting)
         if (onBack != null && !inSelectionMode) {
             GlassCircleButton(
-                icon = Icons.AutoMirrored.Rounded.ArrowBackIosNew,
+                icon = Icons.Rounded.ArrowBackIosNew,
                 contentDescription = "Kembali",
                 hazeState = hazeState,
                 liquidGlassEnabled = liquidGlassEnabled,
