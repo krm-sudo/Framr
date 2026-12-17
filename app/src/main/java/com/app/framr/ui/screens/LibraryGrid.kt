@@ -492,7 +492,7 @@ fun LibraryGrid(
                                     .padding(horizontal = 12.dp, vertical = 4.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                items(pinnedAlbums, key = { "pin_${it.name}" }) { album ->
+                                lazyRowItems(pinnedAlbums, key = { "pin_${it.name}" }) { album ->
                                     Row(
                                         modifier = Modifier
                                             .clip(CircleShape)

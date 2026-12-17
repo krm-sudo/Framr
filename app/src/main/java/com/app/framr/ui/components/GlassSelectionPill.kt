@@ -417,9 +417,31 @@ internal fun Modifier.pillPlacement(center: () -> Offset, size: () -> Size): Mod
 internal fun FlatSelectionPill(
     color: Color,
     modifier: Modifier,
+    isDark: Boolean = true,
 ) {
     val shape = remember { RoundedCornerShape(percent = 50) }
-    Box(modifier.background(color, shape))
+    val rimBrush = remember(isDark) {
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = if (isDark) 0.42f else 0.85f),
+                Color.White.copy(alpha = if (isDark) 0.08f else 0.22f),
+                Color.White.copy(alpha = if (isDark) 0.24f else 0.56f),
+            )
+        )
+    }
+    Box(
+        modifier
+            .background(
+                brush = Brush.verticalGradient(
+                    listOf(
+                        color.copy(alpha = (color.alpha + if (isDark) 0.08f else 0.12f).coerceAtMost(1f)),
+                        color,
+                    )
+                ),
+                shape = shape
+            )
+            .border(width = 0.7.dp, brush = rimBrush, shape = shape)
+    )
 }
 
 /**
@@ -459,8 +481,8 @@ internal fun GlassSelectionPill(
                 shape = { shape },
                 effects = {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        val h = 12.dp.toPx() * motion.glassPresence
-                        val a = 14.dp.toPx() * motion.material
+                        val h = 16.dp.toPx() * motion.glassPresence
+                        val a = 18.dp.toPx() * motion.material
                         if (h > 0.5f || a > 0.5f) {
                             lens(
                                 refractionHeight = h.coerceAtLeast(0.5f),
@@ -472,7 +494,7 @@ internal fun GlassSelectionPill(
                     }
                 },
                 onDrawSurface = {
-                    val glassTint = (if (isDark) Color(0xFF121212) else Color(0xFFFAFAFA)).copy(alpha = 0.22f * motion.material)
+                    val glassTint = (if (isDark) Color(0xFF121212) else Color(0xFFFAFAFA)).copy(alpha = (if (isDark) 0.14f else 0.20f) * motion.material)
                     if (glassTint.alpha > 0.002f) {
                         drawRect(color = glassTint)
                     }

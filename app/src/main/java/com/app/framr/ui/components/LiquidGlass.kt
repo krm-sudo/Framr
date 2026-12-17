@@ -1158,8 +1158,17 @@ fun FloatingGlassDock(
 
     val pillShape = remember { RoundedCornerShape(percent = 50) }
     val glassContentColor = if (isDark) Color.White else Color.Black
-    val indicatorColor = if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.50f)
-    val surfaceTintColor = (if (isDark) Color(0xFF121212) else Color(0xFFFAFAFA)).copy(alpha = 0.40f)
+    val indicatorColor = if (isDark) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.56f)
+    val surfaceTintColor = (if (isDark) Color(0xFF121212) else Color(0xFFFAFAFA)).copy(alpha = if (isDark) 0.22f else 0.28f)
+    val dockRimBrush = remember(isDark) {
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = if (isDark) 0.62f else 0.95f),
+                Color.White.copy(alpha = if (isDark) 0.10f else 0.24f),
+                Color.White.copy(alpha = if (isDark) 0.36f else 0.72f),
+            )
+        )
+    }
 
     val useRealGlass = liquidGlassEnabled && !reduceDynamicBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val pill = remember { GlassPillMotion(scope, selectedIndex) }
@@ -1227,8 +1236,8 @@ fun FloatingGlassDock(
                     )
                     .clip(pillShape)
             ) {
-                // Dedicated blurred glass surface recorded into barGlassBackdrop so the lifted lens
-                // refracts BLURRED background photos (never sharp raw text!) + sharp dock icons.
+                // Crisp liquid glass surface (BitChord-matched low blur + strong vibrancy + deep lens + specular rim)
+                // recorded into barGlassBackdrop so the lifted lens refracts glowing liquid glass + sharp dock icons.
                 val glassBgMod = if (useRealGlass) {
                     Modifier
                         .matchParentSize()
@@ -1238,11 +1247,11 @@ fun FloatingGlassDock(
                             shape = { pillShape },
                             effects = {
                                 vibrancy()
-                                blur(10.dp.toPx())
+                                blur(3.2.dp.toPx())
                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                     lens(
-                                        refractionHeight = 20.dp.toPx(),
-                                        refractionAmount = 22.dp.toPx(),
+                                        refractionHeight = 24.dp.toPx(),
+                                        refractionAmount = 26.dp.toPx(),
                                         depthEffect = true,
                                         chromaticAberration = true
                                     )
@@ -1250,11 +1259,23 @@ fun FloatingGlassDock(
                             },
                             onDrawSurface = {
                                 drawRect(color = surfaceTintColor, size = size)
+                                drawRect(
+                                    brush = Brush.verticalGradient(
+                                        colors = listOf(
+                                            Color.White.copy(alpha = if (isDark) 0.16f else 0.34f),
+                                            Color.White.copy(alpha = 0f),
+                                            Color.White.copy(alpha = if (isDark) 0.06f else 0.12f),
+                                        ),
+                                        startY = 0f,
+                                        endY = size.height
+                                    ),
+                                    size = size
+                                )
                             }
                         )
                         .border(
-                            width = 0.5.dp,
-                            color = Color.White.copy(alpha = if (isDark) 0.18f else 0.55f),
+                            width = 0.9.dp,
+                            brush = dockRimBrush,
                             shape = pillShape
                         )
                 } else {
@@ -1274,6 +1295,7 @@ fun FloatingGlassDock(
                 if (tabWidthPx > 0f && (!useRealGlass || pill.isFlat)) {
                     FlatSelectionPill(
                         color = indicatorColor,
+                        isDark = isDark,
                         modifier = Modifier
                             .matchParentSize()
                             .pillPlacement(
