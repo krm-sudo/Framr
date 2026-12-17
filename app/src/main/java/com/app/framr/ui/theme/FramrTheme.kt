@@ -2,34 +2,132 @@ package com.app.framr.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.app.framr.R
 import com.app.framr.data.ThemeMode
 
+val InterFontFamily = FontFamily(
+    Font(R.font.inter_regular, FontWeight.Normal),
+    Font(R.font.inter_medium, FontWeight.Medium),
+    Font(R.font.inter_semibold, FontWeight.SemiBold),
+    Font(R.font.inter_bold, FontWeight.Bold),
+    Font(R.font.inter_extrabold, FontWeight.ExtraBold)
+)
+
+private val FramrTypography = Typography(
+    displayLarge = TextStyle(
+        fontFamily = InterFontFamily,
+        fontWeight = FontWeight.ExtraBold,
+        fontSize = 36.sp,
+        lineHeight = 40.sp,
+        letterSpacing = (-1.0).sp
+    ),
+    headlineLarge = TextStyle(
+        fontFamily = InterFontFamily,
+        fontWeight = FontWeight.ExtraBold,
+        fontSize = 32.sp,
+        lineHeight = 36.sp,
+        letterSpacing = (-0.8).sp
+    ),
+    headlineMedium = TextStyle(
+        fontFamily = InterFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 24.sp,
+        lineHeight = 28.sp,
+        letterSpacing = (-0.5).sp
+    ),
+    titleLarge = TextStyle(
+        fontFamily = InterFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 19.sp,
+        lineHeight = 24.sp,
+        letterSpacing = (-0.3).sp
+    ),
+    titleMedium = TextStyle(
+        fontFamily = InterFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 16.sp,
+        lineHeight = 21.sp,
+        letterSpacing = (-0.2).sp
+    ),
+    bodyLarge = TextStyle(
+        fontFamily = InterFontFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 15.sp,
+        lineHeight = 20.sp,
+        letterSpacing = (-0.1).sp
+    ),
+    bodyMedium = TextStyle(
+        fontFamily = InterFontFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 13.5.sp,
+        lineHeight = 18.sp,
+        letterSpacing = (-0.05).sp
+    ),
+    bodySmall = TextStyle(
+        fontFamily = InterFontFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 12.sp,
+        lineHeight = 16.sp
+    ),
+    labelLarge = TextStyle(
+        fontFamily = InterFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 13.sp,
+        lineHeight = 16.sp,
+        letterSpacing = (-0.1).sp
+    ),
+    labelMedium = TextStyle(
+        fontFamily = InterFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 11.5.sp,
+        lineHeight = 14.sp,
+        letterSpacing = 0.6.sp
+    ),
+    labelSmall = TextStyle(
+        fontFamily = InterFontFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 10.5.sp,
+        lineHeight = 12.sp,
+        letterSpacing = 0.sp
+    )
+)
+
+val AccentGreen = Color(0xFF34C759)
+
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFFF5F5F2),
-    onPrimary = Color(0xFF0F0F10),
+    primary = Color(0xFFFFFFFF),
+    onPrimary = Color(0xFF0A0A0C),
+    secondary = AccentGreen,
     background = Color(0xFF000000),
     onBackground = Color(0xFFF5F5F7),
     surface = Color(0xFF1C1C1E),
     onSurface = Color(0xFFF5F5F7),
     surfaceVariant = Color(0xFF2C2C2E),
-    onSurfaceVariant = Color(0xFF8E8E93),
-    outline = Color(0xFF3A3A3C)
+    onSurfaceVariant = Color(0xFF98989D),
+    outline = Color(0xFF2E2E32)
 )
 
 private val LightColors = lightColorScheme(
-    primary = Color(0xFF161616),
+    primary = Color(0xFF111113),
     onPrimary = Color(0xFFFFFFFF),
+    secondary = AccentGreen,
     background = Color(0xFFF2F2F7),
     onBackground = Color(0xFF111113),
     surface = Color(0xFFFFFFFF),
     onSurface = Color(0xFF111113),
     surfaceVariant = Color(0xFFE5E5EA),
     onSurfaceVariant = Color(0xFF636366),
-    outline = Color(0xFFD1D1D6)
+    outline = Color(0xFFD8D8DD)
 )
 
 @Composable
@@ -45,6 +143,7 @@ fun FramrTheme(
 
     MaterialTheme(
         colorScheme = if (darkTheme) DarkColors else LightColors,
+        typography = FramrTypography,
         content = content
     )
 }

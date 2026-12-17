@@ -3,6 +3,7 @@ package com.app.framr.ui.screens
 import android.app.WallpaperManager
 import android.content.Intent
 import android.graphics.BitmapFactory
+import android.os.Environment
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
@@ -19,17 +20,26 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBackIosNew
+import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DriveFileMove
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Info
@@ -41,6 +51,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -66,7 +78,6 @@ import androidx.media3.common.MediaItem as ExoMediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
-import com.app.framr.data.GlassStyle
 import com.app.framr.data.MediaItem
 import com.app.framr.ui.components.liquidGlass
 import dev.chrisbanes.haze.HazeState
@@ -83,10 +94,13 @@ import java.util.Locale
 fun ViewerScreen(
     item: MediaItem,
     isFavorite: Boolean,
-    glassStyle: GlassStyle,
+    liquidGlassEnabled: Boolean,
+    reduceDynamicBlur: Boolean,
     onClose: () -> Unit,
     onToggleFavorite: () -> Unit,
     onMoveToTrash: () -> Unit,
+    folders: List<Pair<String, File>>,
+    onMoveToFolder: (File) -> Unit,
     onHideToVault: () -> Unit
 ) {
     val context = LocalContext.current
@@ -96,6 +110,7 @@ fun ViewerScreen(
     var chromeVisible by remember { mutableStateOf(true) }
     var showInfo by remember { mutableStateOf(false) }
     var showWallpaperDialog by remember { mutableStateOf(false) }
+    var showMoveDialog by remember { mutableStateOf(false) }
 
     var scale by remember { mutableFloatStateOf(1f) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
@@ -173,7 +188,7 @@ fun ViewerScreen(
                 Box(
                     modifier = Modifier
                         .size(44.dp)
-                        .liquidGlass(hazeState, glassStyle, shape = CircleShape, darkOverride = true),
+                        .liquidGlass(hazeState, liquidGlassEnabled = liquidGlassEnabled, reduceDynamicBlur = reduceDynamicBlur, shape = CircleShape, darkOverride = true),
                     contentAlignment = Alignment.Center
                 ) {
                     IconButton(onClick = onClose) {
@@ -188,7 +203,7 @@ fun ViewerScreen(
                 Box(
                     modifier = Modifier
                         .size(44.dp)
-                        .liquidGlass(hazeState, glassStyle, shape = CircleShape, darkOverride = true),
+                        .liquidGlass(hazeState, liquidGlassEnabled = liquidGlassEnabled, reduceDynamicBlur = reduceDynamicBlur, shape = CircleShape, darkOverride = true),
                     contentAlignment = Alignment.Center
                 ) {
                     IconButton(onClick = { showInfo = true }) {
@@ -214,7 +229,7 @@ fun ViewerScreen(
         ) {
             Row(
                 modifier = Modifier
-                    .liquidGlass(hazeState, glassStyle, shape = CircleShape, darkOverride = true)
+                    .liquidGlass(hazeState, liquidGlassEnabled = liquidGlassEnabled, reduceDynamicBlur = reduceDynamicBlur, shape = CircleShape, darkOverride = true)
                     .padding(horizontal = 12.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -246,6 +261,10 @@ fun ViewerScreen(
                     IconButton(onClick = { showWallpaperDialog = true }) {
                         Icon(Icons.Rounded.Wallpaper, "Set Wallpaper", tint = Color.White)
                     }
+                }
+
+                IconButton(onClick = { showMoveDialog = true }) {
+                    Icon(Icons.Rounded.DriveFileMove, "Pindah ke Folder", tint = Color.White)
                 }
 
                 IconButton(onClick = onHideToVault) {
@@ -283,6 +302,111 @@ fun ViewerScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showInfo = false }) { Text("Tutup") }
+            }
+        )
+    }
+
+
+    if (showMoveDialog) {
+        var newFolderName by remember { mutableStateOf("") }
+        var showNewFolderInput by remember { mutableStateOf(false) }
+        val currentParent = remember(item.path) { File(item.path).parentFile?.absolutePath }
+
+        AlertDialog(
+            onDismissRequest = { showMoveDialog = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            textContentColor = MaterialTheme.colorScheme.onSurface,
+            shape = RoundedCornerShape(24.dp),
+            title = { Text("Pindah ke Folder", fontWeight = FontWeight.SemiBold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (showNewFolderInput) {
+                        OutlinedTextField(
+                            value = newFolderName,
+                            onValueChange = { newFolderName = it },
+                            label = { Text("Nama folder baru") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            TextButton(onClick = { showNewFolderInput = false }) { Text("Batal") }
+                            TextButton(
+                                onClick = {
+                                    val clean = newFolderName.trim().filter { it.isLetterOrDigit() || it == ' ' || it == '_' || it == '-' || it == '.' }.trim()
+                                    if (clean.isNotEmpty()) {
+                                        val dir = File(
+                                            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
+                                            clean
+                                        )
+                                        showMoveDialog = false
+                                        onMoveToFolder(dir)
+                                    }
+                                }
+                            ) {
+                                Text("Buat & Pindah")
+                            }
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showNewFolderInput = true }
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.CreateNewFolder, null, tint = MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.width(12.dp))
+                            Text("Buat Folder Baru", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+                        LazyColumn(modifier = Modifier.heightIn(max = 280.dp)) {
+                            items(folders, key = { it.second.absolutePath }) { (name, dir) ->
+                                val isCurrent = dir.absolutePath == currentParent
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable(enabled = !isCurrent) {
+                                            showMoveDialog = false
+                                            onMoveToFolder(dir)
+                                        }
+                                        .padding(vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Folder,
+                                        null,
+                                        tint = if (isCurrent) MaterialTheme.colorScheme.onSurfaceVariant
+                                        else MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = name,
+                                            fontSize = 14.sp,
+                                            fontWeight = if (isCurrent) FontWeight.Normal else FontWeight.Medium,
+                                            color = if (isCurrent) MaterialTheme.colorScheme.onSurfaceVariant
+                                            else MaterialTheme.colorScheme.onSurface
+                                        )
+                                        if (isCurrent) {
+                                            Text(
+                                                text = "Folder saat ini",
+                                                fontSize = 11.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showMoveDialog = false }) { Text("Tutup") }
             }
         )
     }

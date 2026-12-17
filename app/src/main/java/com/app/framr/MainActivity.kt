@@ -41,10 +41,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import com.app.framr.data.AlbumFolder
@@ -60,6 +58,7 @@ import com.app.framr.data.VaultManager
 import com.app.framr.ui.components.FloatingGlassDock
 import com.app.framr.ui.components.MainTab
 import com.app.framr.ui.screens.AlbumsScreen
+import com.app.framr.ui.screens.AppearanceScreen
 import com.app.framr.ui.screens.LibraryGrid
 import com.app.framr.ui.screens.SettingsScreen
 import com.app.framr.ui.screens.TrashScreen
@@ -158,6 +157,7 @@ private fun FramrRoot(
 
     var activeAlbum by remember { mutableStateOf<AlbumFolder?>(null) }
     var activeItem by remember { mutableStateOf<MediaItem?>(null) }
+    var showAppearance by remember { mutableStateOf(false) }
     var showTrash by remember { mutableStateOf(false) }
     var showVault by remember { mutableStateOf(false) }
 
@@ -188,12 +188,12 @@ private fun FramrRoot(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Text("Framr", fontSize = 36.sp, fontWeight = FontWeight.Bold)
+                Text("Framr", style = MaterialTheme.typography.displayLarge)
                 Text(
                     text = "Izinkan akses penyimpanan agar Framr dapat mendeteksi folder foto/video, membuat framr_trash (15 hari), dan mengelola brankas privat.",
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 14.sp
+                    style = MaterialTheme.typography.bodyMedium
                 )
                 Button(
                     shape = RoundedCornerShape(16.dp),
@@ -226,6 +226,7 @@ private fun FramrRoot(
     }
 
     val albums = remember(mediaItems) { MediaRepository.groupByFolder(mediaItems) }
+    val targetFolders = remember(mediaItems) { MediaRepository.listTargetFolders(mediaItems) }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
@@ -272,40 +273,34 @@ private fun FramrRoot(
                     val album = activeAlbum!!
                     LibraryGrid(
                         title = album.name,
-                        subtitle = "${album.count} item · ketuk tab Album untuk kembali",
+                        subtitle = "${album.count} item",
                         items = album.items,
+                        columns = settings.gridColumns,
                         isLoading = false,
-                        onItemClick = { activeItem = it }
+                        onItemClick = { activeItem = it },
+                        onBack = { activeAlbum = null },
+                        hazeState = hazeState,
+                        liquidGlassEnabled = settings.liquidGlassEnabled,
+                        reduceDynamicBlur = settings.reduceDynamicBlur
                     )
                 }
 
                 else -> AnimatedContent(
-                    targetState = selectedTab,
+                    targetState = Triple(selectedTab, showAppearance, Unit),
                     transitionSpec = {
                         fadeIn(animationSpec = tween(160)) togetherWith fadeOut(animationSpec = tween(120))
                     },
                     label = "tabSwitch"
-                ) { tab ->
-                    when (tab) {
-                        MainTab.LIBRARY -> LibraryGrid(
-                            title = "Framr",
-                            subtitle = "${mediaItems.size} foto & video",
-                            items = mediaItems,
-                            isLoading = isLoading,
-                            onItemClick = { activeItem = it }
-                        )
-
-                        MainTab.ALBUMS -> AlbumsScreen(
-                            albums = albums,
-                            onAlbumClick = { activeAlbum = it }
-                        )
-
-                        MainTab.SETTINGS -> SettingsScreen(
+                ) { (tab, inAppearance, _) ->
+                    when {
+                        tab == MainTab.SETTINGS && inAppearance -> AppearanceScreen(
                             settings = settings,
-                            trashCount = trashItems.size,
-                            vaultCount = vaultItems.size,
+                            hazeState = hazeState,
+                            onBack = { showAppearance = false },
                             onThemeChange = { scope.launch { prefs.setThemeMode(it) } },
-                            onGlassChange = { scope.launch { prefs.setGlassStyle(it) } },
+                            onLiquidGlassChange = { scope.launch { prefs.setLiquidGlassEnabled(it) } },
+                            onReduceBlurChange = { scope.launch { prefs.setReduceDynamicBlur(it) } },
+                            onReduceAnimationChange = { scope.launch { prefs.setReduceAnimation(it) } },
                             onIconChange = { variant ->
                                 scope.launch {
                                     prefs.setIconVariant(variant)
@@ -316,7 +311,31 @@ private fun FramrRoot(
                                         Toast.LENGTH_SHORT
                                     ).show()
                                 }
+                            }
+                        )
+
+                        tab == MainTab.LIBRARY -> LibraryGrid(
+                            title = "Framr",
+                            subtitle = "${mediaItems.size} foto & video",
+                            items = mediaItems,
+                            columns = settings.gridColumns,
+                            isLoading = isLoading,
+                            onItemClick = { activeItem = it }
+                        )
+
+                        tab == MainTab.ALBUMS -> AlbumsScreen(
+                            albums = albums,
+                            onAlbumClick = { activeAlbum = it }
+                        )
+
+                        else -> SettingsScreen(
+                            settings = settings,
+                            trashCount = trashItems.size,
+                            vaultCount = vaultItems.size,
+                            onGridColumnsChange = { cols ->
+                                scope.launch { prefs.setGridColumns(cols) }
                             },
+                            onOpenAppearance = { showAppearance = true },
                             onOpenTrash = { showTrash = true },
                             onOpenVault = {
                                 activity.authenticateVault { showVault = true }
@@ -331,9 +350,12 @@ private fun FramrRoot(
             FloatingGlassDock(
                 selectedTab = selectedTab,
                 hazeState = hazeState,
-                glassStyle = settings.glassStyle,
+                liquidGlassEnabled = settings.liquidGlassEnabled,
+                reduceDynamicBlur = settings.reduceDynamicBlur,
+                reduceAnimation = settings.reduceAnimation,
                 onSelect = { tab ->
                     activeAlbum = null
+                    showAppearance = false
                     selectedTab = tab
                 },
                 modifier = Modifier.align(Alignment.BottomCenter)
@@ -344,7 +366,8 @@ private fun FramrRoot(
             ViewerScreen(
                 item = item,
                 isFavorite = item.path in settings.favorites,
-                glassStyle = settings.glassStyle,
+                liquidGlassEnabled = settings.liquidGlassEnabled,
+                reduceDynamicBlur = settings.reduceDynamicBlur,
                 onClose = { activeItem = null },
                 onToggleFavorite = { scope.launch { prefs.toggleFavorite(item.path) } },
                 onMoveToTrash = {
@@ -357,6 +380,21 @@ private fun FramrRoot(
                         ).show()
                         activeItem = null
                         reloadAll()
+                    }
+                },
+                folders = targetFolders,
+                onMoveToFolder = { targetDir ->
+                    scope.launch {
+                        val ok = MediaRepository.moveMediaToFolder(activity, item, targetDir)
+                        Toast.makeText(
+                            activity,
+                            if (ok) "Dipindah ke folder ${targetDir.name}" else "Gagal memindah file",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        if (ok) {
+                            activeItem = null
+                            reloadAll()
+                        }
                     }
                 },
                 onHideToVault = {

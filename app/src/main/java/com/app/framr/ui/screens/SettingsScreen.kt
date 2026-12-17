@@ -1,116 +1,127 @@
 package com.app.framr.ui.screens
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.width
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.unit.IntOffset
-import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.automirrored.rounded.ArrowBackIosNew
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Animation
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.BlurOff
+import androidx.compose.material.icons.outlined.Brush
+import androidx.compose.material.icons.outlined.Contrast
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.app.framr.R
 import com.app.framr.data.AppIconVariant
 import com.app.framr.data.FramrSettings
-import com.app.framr.data.GlassStyle
 import com.app.framr.data.ThemeMode
+import com.app.framr.ui.components.GlassCircleButton
+import com.app.framr.ui.theme.AccentGreen
+import dev.chrisbanes.haze.HazeState
+import kotlin.math.roundToInt
 
+/**
+ * Top-level Setelan screen styled directly after BitChord Settings:
+ * clean OLED canvas, grouped rounded cards, hairline dividers, and a structured creator card.
+ */
 @Composable
 fun SettingsScreen(
     settings: FramrSettings,
     trashCount: Int,
     vaultCount: Int,
-    onThemeChange: (ThemeMode) -> Unit,
-    onGlassChange: (GlassStyle) -> Unit,
-    onIconChange: (AppIconVariant) -> Unit,
+    onGridColumnsChange: (Int) -> Unit,
+    onOpenAppearance: () -> Unit,
     onOpenTrash: () -> Unit,
-    onOpenVault: () -> Unit,
-    modifier: Modifier = Modifier
+    onOpenVault: () -> Unit
 ) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val onBg = MaterialTheme.colorScheme.onBackground
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+
     LazyColumn(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 140.dp),
-        verticalArrangement = Arrangement.spacedBy(22.dp)
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 140.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         item {
             Text(
                 text = "Setelan",
-                fontSize = 30.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.6).sp,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier
-                    .statusBarsPadding()
-                    .padding(start = 4.dp, top = 16.dp, bottom = 2.dp)
+                style = MaterialTheme.typography.displayLarge,
+                color = onBg,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
             )
         }
 
-        // Grouped card: Storage & Privacy (BitChord / iOS clean style)
+        // Group 1: Storage & Privacy
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionLabel("PENYIMPANAN & PRIVASI")
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(MaterialTheme.colorScheme.surface)
-                ) {
-                    SettingsRow(
-                        icon = Icons.Rounded.DeleteOutline,
+            SettingsSection(title = "PENYIMPANAN & PRIVASI") {
+                SettingsCard {
+                    SettingsNavRow(
+                        icon = Icons.Outlined.DeleteOutline,
                         title = "Trash (framr_trash)",
-                        subtitle = "$trashCount item · otomatis hapus 15 hari",
+                        subtitle = "$trashCount item · hapus otomatis 15 hari",
                         onClick = onOpenTrash
                     )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 54.dp),
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
-                    )
-                    SettingsRow(
-                        icon = Icons.Rounded.Lock,
+                    SettingsHairline()
+                    SettingsNavRow(
+                        icon = Icons.Outlined.Lock,
                         title = "Brankas Privat",
                         subtitle = "$vaultCount item · kunci layar HP / biometrik",
                         onClick = onOpenVault
@@ -119,140 +130,399 @@ fun SettingsScreen(
             }
         }
 
-        // Grouped card: Appearance (Theme + Liquid Glass)
+        // Group 2: Preferences (mirrors BitChord Appearance entry + quick grid density)
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionLabel("TAMPILAN")
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(MaterialTheme.colorScheme.surface)
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = "Tema Aplikasi",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        SegmentedRow(
-                            options = ThemeMode.entries.map { it to it.label },
-                            selected = settings.themeMode,
-                            onSelect = onThemeChange
-                        )
-                    }
-
-                    HorizontalDivider(
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+            SettingsSection(title = "PENGATURAN") {
+                SettingsCard {
+                    SettingsNavRow(
+                        icon = Icons.Outlined.Brush,
+                        title = "Tampilan",
+                        subtitle = "${settings.themeMode.label} · ${if (settings.liquidGlassEnabled) "Liquid Glass" else "Solid"} · Ikon ${settings.iconVariant.label}",
+                        onClick = onOpenAppearance
                     )
-
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = "Gaya Liquid Glass",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurface
+                    SettingsHairline()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.GridView,
+                            contentDescription = null,
+                            tint = onBg,
+                            modifier = Modifier.size(22.dp)
                         )
-                        SegmentedRow(
-                            options = GlassStyle.entries.map { it to it.label },
-                            selected = settings.glassStyle,
-                            onSelect = onGlassChange
+                        Spacer(Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Kepadatan Grid",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = onBg
+                            )
+                            Text(
+                                text = "${settings.gridColumns} kolom foto per baris",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = muted
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        CompactToggleChip(
+                            label = if (settings.gridColumns == 3) "3 Kolom" else "4 Kolom",
+                            isDark = isDark,
+                            onClick = {
+                                onGridColumnsChange(if (settings.gridColumns == 3) 4 else 3)
+                            }
                         )
                     }
                 }
             }
         }
 
-        // Grouped card: App Icon Switcher
+        // Group 3: Proper Card / Column for App & Creator Info (never loose plain text!)
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionLabel("IKON APLIKASI")
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(MaterialTheme.colorScheme.surface)
-                        .padding(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    IconTileChoice(
-                        label = "Light",
-                        bgColor = Color(0xFFFFFFFF),
-                        fgRes = R.drawable.ic_framr_fg_dark_ink,
-                        selected = settings.iconVariant == AppIconVariant.LIGHT,
-                        onClick = { onIconChange(AppIconVariant.LIGHT) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconTileChoice(
-                        label = "Dark",
-                        bgColor = Color(0xFF161616),
-                        fgRes = R.drawable.ic_framr_fg_light_ink,
-                        selected = settings.iconVariant == AppIconVariant.DARK,
-                        onClick = { onIconChange(AppIconVariant.DARK) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconTileChoice(
-                        label = "Stone",
-                        bgColor = Color(0xFFE2E2DE),
-                        fgRes = R.drawable.ic_framr_fg_dark_ink,
-                        selected = settings.iconVariant == AppIconVariant.STONE,
-                        onClick = { onIconChange(AppIconVariant.STONE) },
-                        modifier = Modifier.weight(1f)
-                    )
+            SettingsSection(title = "TENTANG FRAMR") {
+                SettingsCard {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (isDark) Color(0xFF2C2C2E) else Color(0xFFF2F2F7))
+                                .border(
+                                    0.75.dp,
+                                    if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f),
+                                    RoundedCornerShape(12.dp)
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Image(
+                                painter = painterResource(
+                                    if (isDark) R.drawable.ic_framr_fg_light_ink else R.drawable.ic_framr_fg_dark_ink
+                                ),
+                                contentDescription = "Framr logo",
+                                modifier = Modifier.size(34.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Framr",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = onBg
+                            )
+                            Text(
+                                text = "Galeri foto & video pribadi dengan efek Liquid Glass",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = muted
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(if (isDark) Color(0xFF2C2C2E) else Color(0xFFEFEFF4))
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = "v1.2.0",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = onBg
+                            )
+                        }
+                    }
+                    SettingsHairline()
+                    SettingsMetaRow(label = "Pembuat", value = "Fathan")
+                    SettingsHairline()
+                    SettingsMetaRow(label = "Paket", value = "com.app.framr")
                 }
-            }
-        }
-
-        // Clean minimal footer (inspired by BitChord)
-        item {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 6.dp, bottom = 10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                Text(
-                    text = "Framr 1.1.0 · Fathan",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
-                Text(
-                    text = "Galeri foto & video pribadi dengan tema Liquid Glass",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-                    textAlign = TextAlign.Center
-                )
             }
         }
     }
 }
 
+/**
+ * Dedicated Tampilan sub-screen mirroring BitChord's Appearance page.
+ */
 @Composable
-private fun SectionLabel(text: String) {
-    Text(
-        text = text,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.8.sp,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 12.dp)
+fun AppearanceScreen(
+    settings: FramrSettings,
+    hazeState: HazeState,
+    onBack: () -> Unit,
+    onThemeChange: (ThemeMode) -> Unit,
+    onLiquidGlassChange: (Boolean) -> Unit,
+    onReduceBlurChange: (Boolean) -> Unit,
+    onReduceAnimationChange: (Boolean) -> Unit,
+    onIconChange: (AppIconVariant) -> Unit
+) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val onBg = MaterialTheme.colorScheme.onBackground
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 64.dp, bottom = 140.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            item {
+                Text(
+                    text = "Tampilan",
+                    style = MaterialTheme.typography.displayLarge,
+                    color = onBg,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                )
+            }
+
+            // Card 1: Theme + Font (matching BitChord Appearance card #1!)
+            item {
+                SettingsCard {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Outlined.Contrast,
+                                contentDescription = null,
+                                tint = onBg,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                text = "Tema",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = onBg
+                            )
+                        }
+                        BouncySegmentedRow(
+                            options = ThemeMode.entries.map { it to it.label },
+                            selected = settings.themeMode,
+                            onSelect = onThemeChange
+                        )
+                    }
+                    SettingsHairline()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.TextFields,
+                            contentDescription = null,
+                            tint = onBg,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Font",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = onBg
+                            )
+                            Text(
+                                text = "Inter · Proporsi & bobot bergaya iOS",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = muted
+                            )
+                        }
+                        Text(
+                            text = "Aktif",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = muted,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            }
+
+            // Card 2: Liquid Glass & Smoothness toggles (iOS bouncy green switches!)
+            item {
+                SettingsSection(title = "EFEK & ANIMASI") {
+                    SettingsCard {
+                        SettingsSwitchRow(
+                            icon = Icons.Outlined.AutoAwesome,
+                            title = "Liquid Glass",
+                            subtitle = "Kaca buram & kilau lensa pada dock mengambang serta tombol kontrol",
+                            checked = settings.liquidGlassEnabled,
+                            onCheckedChange = onLiquidGlassChange
+                        )
+                        SettingsHairline()
+                        SettingsSwitchRow(
+                            icon = Icons.Outlined.BlurOff,
+                            title = "Kurangi Blur Dinamis",
+                            subtitle = "Gunakan latar kaca solid untuk performa ekstra ringan",
+                            checked = settings.reduceDynamicBlur,
+                            onCheckedChange = onReduceBlurChange
+                        )
+                        SettingsHairline()
+                        SettingsSwitchRow(
+                            icon = Icons.Outlined.Animation,
+                            title = "Kurangi Animasi",
+                            subtitle = "Mengurangi efek pegas & peregangan lensa dock",
+                            checked = settings.reduceAnimation,
+                            onCheckedChange = onReduceAnimationChange
+                        )
+                    }
+                }
+            }
+
+            // Card 3: Fluid F App Icon selector (neutral, flat, NO liquid glass on home icon!)
+            item {
+                SettingsSection(title = "IKON APLIKASI (FLUID F)") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        AppIconVariant.entries.forEach { variant ->
+                            val selected = settings.iconVariant == variant
+                            val cardBg = if (isDark) Color(0xFF1C1C1E) else Color.White
+                            val borderColor = if (selected) {
+                                onBg
+                            } else {
+                                if (isDark) Color(0xFF2E2E32) else Color(0xFFDCDCE1)
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(cardBg)
+                                    .border(if (selected) 1.5.dp else 0.75.dp, borderColor, RoundedCornerShape(20.dp))
+                                    .clickable { onIconChange(variant) }
+                                    .padding(vertical = 14.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                val tileBg = when (variant) {
+                                    AppIconVariant.LIGHT -> Color(0xFFFFFFFF)
+                                    AppIconVariant.DARK -> Color(0xFF121213)
+                                    AppIconVariant.STONE -> Color(0xFFE6E5E1)
+                                }
+                                val fgRes = when (variant) {
+                                    AppIconVariant.DARK -> R.drawable.ic_framr_fg_light_ink
+                                    else -> R.drawable.ic_framr_fg_dark_ink
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(54.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(tileBg)
+                                        .border(
+                                            0.5.dp,
+                                            if (variant == AppIconVariant.DARK) Color.White.copy(alpha = 0.14f)
+                                            else Color.Black.copy(alpha = 0.08f),
+                                            RoundedCornerShape(14.dp)
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Image(
+                                        painter = painterResource(fgRes),
+                                        contentDescription = variant.label,
+                                        modifier = Modifier.size(44.dp)
+                                    )
+                                }
+                                Text(
+                                    text = variant.label,
+                                    color = onBg,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Floating circular Liquid Glass back button (exact BitChord position!)
+        GlassCircleButton(
+            icon = Icons.AutoMirrored.Rounded.ArrowBackIosNew,
+            contentDescription = "Kembali",
+            hazeState = hazeState,
+            liquidGlassEnabled = settings.liquidGlassEnabled,
+            reduceDynamicBlur = settings.reduceDynamicBlur,
+            onClick = onBack,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .statusBarsPadding()
+                .padding(start = 16.dp, top = 12.dp)
+        )
+    }
+}
+
+@Composable
+private fun SettingsSection(
+    title: String,
+    content: @Composable () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 12.dp)
+        )
+        content()
+    }
+}
+
+@Composable
+private fun SettingsCard(
+    content: @Composable () -> Unit
+) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(if (isDark) Color(0xFF1C1C1E) else Color.White)
+            .border(
+                0.5.dp,
+                if (isDark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.05f),
+                RoundedCornerShape(22.dp)
+            )
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun SettingsHairline() {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    HorizontalDivider(
+        thickness = 0.5.dp,
+        color = if (isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.08f),
+        modifier = Modifier.padding(start = 52.dp, end = 16.dp)
     )
 }
 
 @Composable
-private fun SettingsRow(
+private fun SettingsNavRow(
     icon: ImageVector,
     title: String,
     subtitle: String,
     onClick: () -> Unit
 ) {
+    val onBg = MaterialTheme.colorScheme.onBackground
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -262,151 +532,271 @@ private fun SettingsRow(
     ) {
         Icon(
             imageVector = icon,
-            contentDescription = title,
-            tint = MaterialTheme.colorScheme.onSurface,
+            contentDescription = null,
+            tint = onBg,
             modifier = Modifier.size(22.dp)
         )
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(horizontal = 14.dp)
-        ) {
+        Spacer(Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
+                style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Medium,
-                fontSize = 15.sp,
-                color = MaterialTheme.colorScheme.onSurface
+                color = onBg
             )
             Text(
                 text = subtitle,
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = MaterialTheme.typography.bodyMedium,
+                color = muted,
+                maxLines = 1
             )
         }
         Icon(
-            imageVector = Icons.Rounded.ChevronRight,
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant
+            tint = muted.copy(alpha = 0.7f),
+            modifier = Modifier.size(20.dp)
         )
     }
 }
 
 @Composable
-private fun <T> SegmentedRow(
+private fun SettingsSwitchRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    val onBg = MaterialTheme.colorScheme.onBackground
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) { onCheckedChange(!checked) }
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = onBg,
+            modifier = Modifier.size(22.dp)
+        )
+        Spacer(Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Medium,
+                color = onBg
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = muted
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        BouncyIosToggle(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun SettingsMetaRow(label: String, value: String) {
+    val onBg = MaterialTheme.colorScheme.onBackground
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = muted
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = onBg
+        )
+    }
+}
+
+@Composable
+private fun CompactToggleChip(
+    label: String,
+    isDark: Boolean,
+    onClick: () -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    Box(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(if (isDark) Color(0xFF2C2C2E) else Color(0xFFEFEFF4))
+            .border(
+                0.75.dp,
+                if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f),
+                CircleShape
+            )
+            .clickable {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            }
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+    ) {
+        Text(
+            text = label,
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+    }
+}
+
+/**
+ * Bouncy iOS-style switch toggle inspired by BitChord (`#34C759` active track).
+ */
+@Composable
+fun BouncyIosToggle(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val haptic = LocalHapticFeedback.current
+
+    val trackColor by animateColorAsState(
+        targetValue = if (checked) AccentGreen else if (isDark) Color(0xFF39393D) else Color(0xFFE5E5EA),
+        animationSpec = tween(180),
+        label = "toggleTrack"
+    )
+    val thumbOffsetX by animateDpAsState(
+        targetValue = if (checked) 20.dp else 0.dp,
+        animationSpec = spring(dampingRatio = 0.58f, stiffness = 420f),
+        label = "toggleThumbX"
+    )
+    val thumbScale by animateFloatAsState(
+        targetValue = if (checked) 1.0f else 0.96f,
+        animationSpec = spring(dampingRatio = 0.5f, stiffness = 500f),
+        label = "toggleScale"
+    )
+
+    Box(
+        modifier = Modifier
+            .width(50.dp)
+            .height(30.dp)
+            .clip(CircleShape)
+            .background(trackColor)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onCheckedChange(!checked)
+            }
+            .padding(3.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Box(
+            modifier = Modifier
+                .offset(x = thumbOffsetX)
+                .width(24.dp)
+                .height(24.dp)
+                .graphicsLayer {
+                    scaleX = thumbScale
+                    scaleY = thumbScale
+                }
+                .shadow(3.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.25f))
+                .clip(CircleShape)
+                .background(Color.White)
+        )
+    }
+}
+
+/**
+ * Crisp high-contrast sliding segmented pill (fixed clipping & dim text issues from v1.1!).
+ */
+@Composable
+private fun <T> BouncySegmentedRow(
     options: List<Pair<T, String>>,
     selected: T,
     onSelect: (T) -> Unit
 ) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
-    val selectedIdx = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
-    val animatedIdx by animateFloatAsState(
-        targetValue = selectedIdx.toFloat(),
-        animationSpec = spring(
-            dampingRatio = 0.62f,
-            stiffness = Spring.StiffnessMediumLow
-        ),
-        label = "segSlide"
-    )
-    val distance = kotlin.math.abs(animatedIdx - selectedIdx)
-    val stretchX by animateFloatAsState(
-        targetValue = 1f + (distance * 0.08f).coerceAtMost(0.12f),
-        animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium),
-        label = "segStretch"
+    val selectedIndex = options.indexOfFirst { it.first == selected }.coerceAtLeast(0).toFloat()
+
+    val animatedIndex by animateFloatAsState(
+        targetValue = selectedIndex,
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = 360f),
+        label = "segmentSpring"
     )
 
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
             .height(42.dp)
-            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .clip(CircleShape)
+            .background(if (isDark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA))
             .padding(3.dp)
     ) {
-        val slotWidth = maxWidth / options.size
-        val slotPx = with(density) { slotWidth.toPx() }
+        val slotWidthPx = with(density) { maxWidth.toPx() } / options.size
+        val slotWidthDp = maxWidth / options.size
 
-        // Sliding bouncy active pill (BitChord / iOS feel)
+        // Sliding raised pill
         Box(
             modifier = Modifier
-                .offset { IntOffset((animatedIdx * slotPx).roundToInt(), 0) }
-                .width(slotWidth)
+                .offset { IntOffset((animatedIndex * slotWidthPx).roundToInt(), 0) }
+                .width(slotWidthDp)
                 .fillMaxHeight()
-                .graphicsLayer {
-                    scaleX = stretchX
-                    scaleY = 1f - ((stretchX - 1f) * 0.35f)
-                }
-                .clip(RoundedCornerShape(11.dp))
-                .background(MaterialTheme.colorScheme.background)
+                .shadow(
+                    elevation = if (isDark) 4.dp else 2.dp,
+                    shape = CircleShape,
+                    ambientColor = Color.Black.copy(alpha = 0.28f)
+                )
+                .clip(CircleShape)
+                .background(if (isDark) Color(0xFF636366) else Color.White)
         )
 
-        Row(modifier = Modifier.fillMaxWidth()) {
+        Row(modifier = Modifier.fillMaxSize()) {
             options.forEach { (value, label) ->
-                val active = value == selected
+                val isSelected = value == selected
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(11.dp))
-                        .clickable {
+                        .fillMaxHeight()
+                        .clip(CircleShape)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onSelect(value)
-                        }
-                        .padding(vertical = 9.dp),
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = label,
+                        color = if (isSelected) {
+                            if (isDark) Color.White else Color(0xFF111113)
+                        } else {
+                            if (isDark) Color(0xFFE5E5EA) else Color(0xFF3A3A3C)
+                        },
                         fontSize = 13.sp,
-                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (active) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun IconTileChoice(
-    label: String,
-    bgColor: Color,
-    fgRes: Int,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-            .border(
-                width = if (selected) 2.dp else 0.dp,
-                color = if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
-                shape = RoundedCornerShape(16.dp)
-            )
-            .clickable(onClick = onClick)
-            .padding(vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(54.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(bgColor),
-            contentAlignment = Alignment.Center
-        ) {
-            Image(
-                painter = painterResource(fgRes),
-                contentDescription = label,
-                modifier = Modifier.size(46.dp)
-            )
-        }
-        Text(
-            text = label,
-            fontSize = 12.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = MaterialTheme.colorScheme.onSurface
-        )
     }
 }

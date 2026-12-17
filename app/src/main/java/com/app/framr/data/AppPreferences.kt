@@ -2,7 +2,9 @@ package com.app.framr.data
 
 import android.content.Context
 import androidx.compose.runtime.Immutable
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -17,12 +19,6 @@ enum class ThemeMode(val label: String) {
     DARK("Gelap")
 }
 
-enum class GlassStyle(val label: String) {
-    CLEAR("Clear"),
-    BALANCED("Balanced"),
-    FROSTED("Frosted")
-}
-
 enum class AppIconVariant(val aliasSuffix: String, val label: String) {
     LIGHT(".IconLight", "Light"),
     DARK(".IconDark", "Dark"),
@@ -32,7 +28,10 @@ enum class AppIconVariant(val aliasSuffix: String, val label: String) {
 @Immutable
 data class FramrSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    val glassStyle: GlassStyle = GlassStyle.BALANCED,
+    val liquidGlassEnabled: Boolean = true,
+    val reduceDynamicBlur: Boolean = false,
+    val reduceAnimation: Boolean = false,
+    val gridColumns: Int = 3,
     val iconVariant: AppIconVariant = AppIconVariant.LIGHT,
     val favorites: Set<String> = emptySet()
 )
@@ -40,7 +39,10 @@ data class FramrSettings(
 class AppPreferences(private val context: Context) {
     private object Keys {
         val THEME = stringPreferencesKey("theme_mode")
-        val GLASS = stringPreferencesKey("glass_style")
+        val LIQUID_GLASS = booleanPreferencesKey("liquid_glass_enabled")
+        val REDUCE_BLUR = booleanPreferencesKey("reduce_dynamic_blur")
+        val REDUCE_ANIM = booleanPreferencesKey("reduce_animation")
+        val GRID_COLUMNS = intPreferencesKey("grid_columns")
         val ICON = stringPreferencesKey("icon_variant")
         val FAVORITES = stringSetPreferencesKey("favorites")
     }
@@ -48,7 +50,10 @@ class AppPreferences(private val context: Context) {
     val settingsFlow: Flow<FramrSettings> = context.dataStore.data.map { prefs ->
         FramrSettings(
             themeMode = prefs[Keys.THEME]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.SYSTEM,
-            glassStyle = prefs[Keys.GLASS]?.let { runCatching { GlassStyle.valueOf(it) }.getOrNull() } ?: GlassStyle.BALANCED,
+            liquidGlassEnabled = prefs[Keys.LIQUID_GLASS] ?: true,
+            reduceDynamicBlur = prefs[Keys.REDUCE_BLUR] ?: false,
+            reduceAnimation = prefs[Keys.REDUCE_ANIM] ?: false,
+            gridColumns = (prefs[Keys.GRID_COLUMNS] ?: 3).coerceIn(3, 4),
             iconVariant = prefs[Keys.ICON]?.let { runCatching { AppIconVariant.valueOf(it) }.getOrNull() } ?: AppIconVariant.LIGHT,
             favorites = prefs[Keys.FAVORITES] ?: emptySet()
         )
@@ -58,8 +63,20 @@ class AppPreferences(private val context: Context) {
         context.dataStore.edit { it[Keys.THEME] = mode.name }
     }
 
-    suspend fun setGlassStyle(style: GlassStyle) {
-        context.dataStore.edit { it[Keys.GLASS] = style.name }
+    suspend fun setLiquidGlassEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.LIQUID_GLASS] = enabled }
+    }
+
+    suspend fun setReduceDynamicBlur(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.REDUCE_BLUR] = enabled }
+    }
+
+    suspend fun setReduceAnimation(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.REDUCE_ANIM] = enabled }
+    }
+
+    suspend fun setGridColumns(columns: Int) {
+        context.dataStore.edit { it[Keys.GRID_COLUMNS] = columns.coerceIn(3, 4) }
     }
 
     suspend fun setIconVariant(variant: AppIconVariant) {

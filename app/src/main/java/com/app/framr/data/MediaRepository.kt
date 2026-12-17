@@ -43,6 +43,61 @@ object MediaRepository {
             .sortedByDescending { it.coverItem.dateModifiedSec }
     }
 
+
+    fun listTargetFolders(items: List<MediaItem>): List<Pair<String, File>> {
+        val seen = LinkedHashMap<String, File>()
+        for (item in items) {
+            val parent = File(item.path).parentFile ?: continue
+            val lower = parent.absolutePath.lowercase()
+            if (lower.contains("/framr_trash") || lower.contains("/.framr_trash") || lower.contains("/framr_vault")) {
+                continue
+            }
+            if (!seen.containsKey(parent.absolutePath)) {
+                seen[parent.absolutePath] = parent
+            }
+        }
+        return seen.values
+            .sortedBy { it.name.lowercase() }
+            .map { it.name to it }
+    }
+
+    suspend fun moveMediaToFolder(
+        context: Context,
+        item: MediaItem,
+        targetDir: File
+    ): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val src = File(item.path)
+            if (!src.exists()) return@runCatching false
+            if (!targetDir.exists() && !targetDir.mkdirs()) return@runCatching false
+            if (src.parentFile?.absolutePath == targetDir.absolutePath) return@runCatching true
+
+            var dest = File(targetDir, src.name)
+            if (dest.exists()) {
+                val base = src.nameWithoutExtension
+                val ext = src.extension
+                var n = 1
+                while (dest.exists()) {
+                    dest = File(targetDir, if (ext.isNotEmpty()) "$base ($n).$ext" else "$base ($n)")
+                    n++
+                }
+            }
+
+            val moved = src.renameTo(dest)
+            if (!moved) {
+                src.inputStream().use { input ->
+                    dest.outputStream().use { output -> input.copyTo(output) }
+                }
+                if (!dest.exists() || dest.length() == 0L) return@runCatching false
+                src.delete()
+            }
+
+            rescanPaths(context, arrayOf(src.absolutePath, dest.absolutePath))
+            cachedItems = emptyList()
+            true
+        }.getOrDefault(false)
+    }
+
     fun rescanPaths(context: Context, paths: Array<String>) {
         MediaScannerConnection.scanFile(context, paths, null, null)
     }
