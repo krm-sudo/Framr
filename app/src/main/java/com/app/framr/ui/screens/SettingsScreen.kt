@@ -1,5 +1,6 @@
 package com.app.framr.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -82,11 +83,9 @@ import kotlin.math.roundToInt
 fun SettingsScreen(
     settings: FramrSettings,
     trashCount: Int,
-    vaultCount: Int,
     onGridColumnsChange: (Int) -> Unit,
     onOpenAppearance: () -> Unit,
-    onOpenTrash: () -> Unit,
-    onOpenVault: () -> Unit
+    onOpenTrash: () -> Unit
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val onBg = MaterialTheme.colorScheme.onBackground
@@ -119,14 +118,13 @@ fun SettingsScreen(
                         subtitle = "$trashCount item · hapus otomatis 15 hari",
                         onClick = onOpenTrash
                     )
-                    SettingsHairline()
-                    SettingsNavRow(
-                        icon = Icons.Outlined.Lock,
-                        title = "Brankas Privat",
-                        subtitle = "$vaultCount item · kunci layar HP / biometrik",
-                        onClick = onOpenVault
-                    )
                 }
+                Text(
+                    text = "Tips: tarik layar utama Galeri ke bawah untuk membuka Brankas Privat.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = muted,
+                    modifier = Modifier.padding(horizontal = 12.dp)
+                )
             }
         }
 
@@ -231,7 +229,7 @@ fun SettingsScreen(
                                 .padding(horizontal = 10.dp, vertical = 4.dp)
                         ) {
                             Text(
-                                text = "v1.2.0",
+                                text = "v1.3.0",
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = onBg
@@ -265,6 +263,8 @@ fun AppearanceScreen(
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val onBg = MaterialTheme.colorScheme.onBackground
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
+
+    BackHandler(onBack = onBack)
 
     Box(
         modifier = Modifier

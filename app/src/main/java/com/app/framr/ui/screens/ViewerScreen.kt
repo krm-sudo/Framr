@@ -3,8 +3,8 @@ package com.app.framr.ui.screens
 import android.app.WallpaperManager
 import android.content.Intent
 import android.graphics.BitmapFactory
-import android.os.Environment
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -12,10 +12,13 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,66 +26,78 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBackIosNew
-import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.automirrored.rounded.ArrowBackIosNew
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DriveFileMove
-import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.VolumeOff
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Wallpaper
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.FileProvider
 import androidx.media3.common.MediaItem as ExoMediaItem
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import com.app.framr.data.MediaItem
+import com.app.framr.ui.components.GlassCircleButton
+import com.app.framr.ui.components.LiquidGlassModalOverlay
+import com.app.framr.ui.components.LiquidGlassMoveFolderOverlay
+import com.app.framr.ui.components.bouncyClickable
 import com.app.framr.ui.components.liquidGlass
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -92,91 +107,122 @@ import java.util.Locale
 
 @Composable
 fun ViewerScreen(
-    item: MediaItem,
-    isFavorite: Boolean,
+    items: List<MediaItem>,
+    initialIndex: Int,
+    favorites: Set<String>,
     liquidGlassEnabled: Boolean,
     reduceDynamicBlur: Boolean,
-    onClose: () -> Unit,
-    onToggleFavorite: () -> Unit,
-    onMoveToTrash: () -> Unit,
     folders: List<Pair<String, File>>,
-    onMoveToFolder: (File) -> Unit,
-    onHideToVault: () -> Unit
+    onClose: () -> Unit,
+    onToggleFavorite: (MediaItem) -> Unit,
+    onMoveToFolder: (MediaItem, File) -> Unit,
+    onMoveToTrash: (MediaItem) -> Unit,
+    onHideToVault: (MediaItem) -> Unit
 ) {
+    if (items.isEmpty()) {
+        onClose()
+        return
+    }
+
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val hazeState = remember { HazeState() }
 
+    val safeStart = initialIndex.coerceIn(0, items.lastIndex)
+    val pagerState = rememberPagerState(initialPage = safeStart, pageCount = { items.size })
+    val currentItem = items[pagerState.currentPage.coerceIn(0, items.lastIndex)]
+    val isFavorite = currentItem.path in favorites
+
     var chromeVisible by remember { mutableStateOf(true) }
+    var showMoreMenu by remember { mutableStateOf(false) }
+    var showSpeedPicker by remember { mutableStateOf(false) }
     var showInfo by remember { mutableStateOf(false) }
     var showWallpaperDialog by remember { mutableStateOf(false) }
     var showMoveDialog by remember { mutableStateOf(false) }
+    var playbackSpeed by remember { mutableFloatStateOf(1f) }
+    var isCurrentZoomed by remember { mutableStateOf(false) }
 
-    var scale by remember { mutableFloatStateOf(1f) }
-    var dragOffsetY by remember { mutableFloatStateOf(0f) }
-    val animatedScale by animateFloatAsState(
-        targetValue = scale * (1f - (dragOffsetY.coerceAtLeast(0f) / 1400f)).coerceIn(0.75f, 1f),
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "viewerScale"
-    )
-    val transformState = rememberTransformableState { zoomChange, _, _ ->
-        scale = (scale * zoomChange).coerceIn(1f, 4f)
+    // Reset speed when switching pages
+    LaunchedEffect(pagerState.currentPage) {
+        playbackSpeed = 1f
+        showSpeedPicker = false
+        showMoreMenu = false
+        isCurrentZoomed = false
+    }
+
+    // Intercept system back button gracefully!
+    BackHandler {
+        when {
+            showInfo -> showInfo = false
+            showWallpaperDialog -> showWallpaperDialog = false
+            showMoveDialog -> showMoveDialog = false
+            showMoreMenu -> {
+                showMoreMenu = false
+                showSpeedPicker = false
+            }
+            else -> onClose()
+        }
+    }
+
+    fun shareItem(media: MediaItem) {
+        val file = File(media.path)
+        if (file.exists()) {
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = media.mimeType
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(intent, "Bagikan"))
+        }
     }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = (1f - (dragOffsetY.coerceAtLeast(0f) / 900f)).coerceIn(0.3f, 1f)))
+            .background(Color.Black)
     ) {
-        Box(
+        // HorizontalPager for seamless swipe left/right between photos & videos!
+        HorizontalPager(
+            state = pagerState,
+            userScrollEnabled = !isCurrentZoomed,
             modifier = Modifier
                 .fillMaxSize()
                 .hazeSource(hazeState)
-                .graphicsLayer {
-                    scaleX = animatedScale
-                    scaleY = animatedScale
-                    translationY = dragOffsetY
-                }
-                .pointerInput(Unit) {
-                    detectTapGestures(
-                        onTap = { chromeVisible = !chromeVisible },
-                        onDoubleTap = { scale = if (scale > 1.2f) 1f else 2.4f }
-                    )
-                }
-                .pointerInput(scale) {
-                    if (scale <= 1.05f) {
-                        detectVerticalDragGestures(
-                            onDragEnd = {
-                                if (dragOffsetY > 220f) onClose()
-                                dragOffsetY = 0f
-                            },
-                            onDragCancel = { dragOffsetY = 0f },
-                            onVerticalDrag = { _, dragAmount ->
-                                dragOffsetY = (dragOffsetY + dragAmount).coerceAtLeast(0f)
-                            }
-                        )
-                    }
-                }
-                .transformable(state = transformState)
-        ) {
-            if (item.isVideo) {
-                VideoPlayerBox(item = item)
+        ) { page ->
+            val media = items[page]
+            val isActivePage = page == pagerState.currentPage
+            if (media.isVideo) {
+                CustomGlassVideoPlayer(
+                    item = media,
+                    isActivePage = isActivePage,
+                    playbackSpeed = if (isActivePage) playbackSpeed else 1f,
+                    chromeVisible = chromeVisible,
+                    hazeState = hazeState,
+                    liquidGlassEnabled = liquidGlassEnabled,
+                    reduceDynamicBlur = reduceDynamicBlur,
+                    onToggleChrome = { chromeVisible = !chromeVisible }
+                )
             } else {
-                AsyncImage(
-                    model = item.uri,
-                    contentDescription = item.displayName,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize()
+                ZoomablePhotoPage(
+                    item = media,
+                    onZoomChange = { zoomed ->
+                        if (isActivePage) isCurrentZoomed = zoomed
+                    },
+                    onTap = { chromeVisible = !chromeVisible },
+                    onSwipeDownDismiss = onClose
                 )
             }
         }
 
+        // Top Liquid Glass Bar: < Back (left) and ... More Menu (right)
         AnimatedVisibility(
             visible = chromeVisible,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
                 .align(Alignment.TopCenter)
+                .fillMaxWidth()
                 .statusBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
@@ -185,39 +231,32 @@ fun ViewerScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .liquidGlass(hazeState, liquidGlassEnabled = liquidGlassEnabled, reduceDynamicBlur = reduceDynamicBlur, shape = CircleShape, darkOverride = true),
-                    contentAlignment = Alignment.Center
-                ) {
-                    IconButton(onClick = onClose) {
-                        Icon(
-                            Icons.Rounded.ArrowBackIosNew,
-                            "Kembali",
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp)
-                        )
+                GlassCircleButton(
+                    icon = Icons.AutoMirrored.Rounded.ArrowBackIosNew,
+                    contentDescription = "Kembali",
+                    hazeState = hazeState,
+                    liquidGlassEnabled = liquidGlassEnabled,
+                    reduceDynamicBlur = reduceDynamicBlur,
+                    darkOverride = true,
+                    onClick = onClose
+                )
+
+                GlassCircleButton(
+                    icon = Icons.Rounded.MoreHoriz,
+                    contentDescription = "Lainnya",
+                    hazeState = hazeState,
+                    liquidGlassEnabled = liquidGlassEnabled,
+                    reduceDynamicBlur = reduceDynamicBlur,
+                    darkOverride = true,
+                    onClick = {
+                        showSpeedPicker = false
+                        showMoreMenu = !showMoreMenu
                     }
-                }
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .liquidGlass(hazeState, liquidGlassEnabled = liquidGlassEnabled, reduceDynamicBlur = reduceDynamicBlur, shape = CircleShape, darkOverride = true),
-                    contentAlignment = Alignment.Center
-                ) {
-                    IconButton(onClick = { showInfo = true }) {
-                        Icon(
-                            Icons.Rounded.Info,
-                            "Info",
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
+                )
             }
         }
 
+        // Bottom Floating Liquid Glass Action Dock (bouncy tactile buttons!)
         AnimatedVisibility(
             visible = chromeVisible,
             enter = fadeIn(),
@@ -225,259 +264,659 @@ fun ViewerScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 16.dp)
+                .padding(horizontal = 24.dp, vertical = 14.dp)
         ) {
             Row(
                 modifier = Modifier
-                    .liquidGlass(hazeState, liquidGlassEnabled = liquidGlassEnabled, reduceDynamicBlur = reduceDynamicBlur, shape = CircleShape, darkOverride = true)
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    .height(58.dp)
+                    .shadow(20.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.6f))
+                    .liquidGlass(
+                        hazeState = hazeState,
+                        liquidGlassEnabled = liquidGlassEnabled,
+                        reduceDynamicBlur = reduceDynamicBlur,
+                        shape = CircleShape,
+                        darkOverride = true
+                    )
+                    .padding(horizontal = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = {
-                    val file = File(item.path)
-                    if (file.exists()) {
-                        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                        val intent = Intent(Intent.ACTION_SEND).apply {
-                            type = item.mimeType
-                            putExtra(Intent.EXTRA_STREAM, uri)
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        }
-                        context.startActivity(Intent.createChooser(intent, "Bagikan"))
-                    }
-                }) {
-                    Icon(Icons.Rounded.Share, "Bagikan", tint = Color.White)
+                ViewerDockIcon(Icons.Rounded.IosShare, "Bagikan", Color.White) {
+                    shareItem(currentItem)
                 }
-
-                IconButton(onClick = onToggleFavorite) {
-                    Icon(
-                        if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                        "Favorit",
-                        tint = if (isFavorite) Color(0xFFFF453A) else Color.White
-                    )
+                ViewerDockIcon(
+                    if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    "Favorit",
+                    if (isFavorite) Color(0xFFFF453A) else Color.White
+                ) {
+                    onToggleFavorite(currentItem)
                 }
-
-                if (!item.isVideo) {
-                    IconButton(onClick = { showWallpaperDialog = true }) {
-                        Icon(Icons.Rounded.Wallpaper, "Set Wallpaper", tint = Color.White)
-                    }
+                ViewerDockIcon(Icons.Rounded.DriveFileMove, "Pindah Folder", Color.White) {
+                    showMoveDialog = true
                 }
-
-                IconButton(onClick = { showMoveDialog = true }) {
-                    Icon(Icons.Rounded.DriveFileMove, "Pindah ke Folder", tint = Color.White)
+                ViewerDockIcon(Icons.Rounded.Lock, "Sembunyikan", Color.White) {
+                    onHideToVault(currentItem)
                 }
-
-                IconButton(onClick = onHideToVault) {
-                    Icon(Icons.Rounded.Lock, "Sembunyikan", tint = Color.White)
-                }
-
-                IconButton(onClick = onMoveToTrash) {
-                    Icon(Icons.Rounded.DeleteOutline, "Hapus ke Trash", tint = Color.White)
+                ViewerDockIcon(Icons.Rounded.DeleteOutline, "Hapus ke Trash", Color(0xFFFF453A)) {
+                    onMoveToTrash(currentItem)
                 }
             }
         }
-    }
 
-    if (showInfo) {
-        val dateStr = remember(item.dateModifiedSec) {
-            SimpleDateFormat("dd MMM yyyy, HH:mm", Locale("id", "ID"))
-                .format(Date(item.dateModifiedSec * 1000L))
-        }
-        val sizeMb = String.format(Locale.US, "%.2f MB", item.sizeBytes / 1_048_576.0)
-        AlertDialog(
-            onDismissRequest = { showInfo = false },
-            containerColor = MaterialTheme.colorScheme.surface,
-            titleContentColor = MaterialTheme.colorScheme.onSurface,
-            textContentColor = MaterialTheme.colorScheme.onSurface,
-            shape = RoundedCornerShape(24.dp),
-            title = { Text(item.displayName, fontWeight = FontWeight.SemiBold, fontSize = 16.sp) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Folder: ${item.bucketName}", fontSize = 13.sp)
-                    Text("Resolusi: ${item.width} × ${item.height}", fontSize = 13.sp)
-                    Text("Ukuran: $sizeMb", fontSize = 13.sp)
-                    Text("Tanggal: $dateStr", fontSize = 13.sp)
-                    Text("Lokasi: ${item.path}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showInfo = false }) { Text("Tutup") }
-            }
-        )
-    }
-
-
-    if (showMoveDialog) {
-        var newFolderName by remember { mutableStateOf("") }
-        var showNewFolderInput by remember { mutableStateOf(false) }
-        val currentParent = remember(item.path) { File(item.path).parentFile?.absolutePath }
-
-        AlertDialog(
-            onDismissRequest = { showMoveDialog = false },
-            containerColor = MaterialTheme.colorScheme.surface,
-            titleContentColor = MaterialTheme.colorScheme.onSurface,
-            textContentColor = MaterialTheme.colorScheme.onSurface,
-            shape = RoundedCornerShape(24.dp),
-            title = { Text("Pindah ke Folder", fontWeight = FontWeight.SemiBold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (showNewFolderInput) {
-                        OutlinedTextField(
-                            value = newFolderName,
-                            onValueChange = { newFolderName = it },
-                            label = { Text("Nama folder baru") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
+        // Top-Right Liquid Glass "..." Popover Menu (styled directly after BitChord 303651.jpg!)
+        AnimatedVisibility(
+            visible = showMoreMenu,
+            enter = fadeIn(spring(stiffness = 500f)),
+            exit = fadeOut(spring(stiffness = 500f))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.25f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {
+                        showMoreMenu = false
+                        showSpeedPicker = false
+                    }
+                    .statusBarsPadding()
+                    .padding(top = 64.dp, end = 16.dp),
+                contentAlignment = Alignment.TopEnd
+            ) {
+                Column(
+                    modifier = Modifier
+                        .width(248.dp)
+                        .shadow(28.dp, RoundedCornerShape(24.dp), ambientColor = Color.Black.copy(alpha = 0.65f))
+                        .liquidGlass(
+                            hazeState = hazeState,
+                            liquidGlassEnabled = liquidGlassEnabled,
+                            reduceDynamicBlur = reduceDynamicBlur,
+                            shape = RoundedCornerShape(24.dp),
+                            darkOverride = true,
+                            elevatedPopover = true
                         )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End
-                        ) {
-                            TextButton(onClick = { showNewFolderInput = false }) { Text("Batal") }
-                            TextButton(
-                                onClick = {
-                                    val clean = newFolderName.trim().filter { it.isLetterOrDigit() || it == ' ' || it == '_' || it == '-' || it == '.' }.trim()
-                                    if (clean.isNotEmpty()) {
-                                        val dir = File(
-                                            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
-                                            clean
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {}
+                        )
+                        .padding(vertical = 8.dp)
+                ) {
+                    GlassMenuRow(
+                        icon = Icons.Rounded.Info,
+                        label = "Info Media",
+                        onClick = {
+                            showMoreMenu = false
+                            showInfo = true
+                        }
+                    )
+
+                    if (currentItem.isVideo) {
+                        GlassMenuDivider()
+                        GlassMenuRow(
+                            icon = Icons.Rounded.Speed,
+                            label = "Kecepatan",
+                            trailingText = if (playbackSpeed == 1f) "Normal" else "${playbackSpeed}×",
+                            onClick = { showSpeedPicker = !showSpeedPicker }
+                        )
+                        AnimatedVisibility(visible = showSpeedPicker) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                listOf(0.5f, 1f, 1.25f, 1.5f, 2f).forEach { spd ->
+                                    val active = playbackSpeed == spd
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (active) Color.White else Color.White.copy(alpha = 0.12f)
+                                            )
+                                            .bouncyClickable(pressedScale = 0.88f) {
+                                                playbackSpeed = spd
+                                                showMoreMenu = false
+                                                showSpeedPicker = false
+                                            }
+                                            .padding(vertical = 6.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = if (spd == 1f) "1×" else "${spd}×",
+                                            color = if (active) Color.Black else Color.White,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1
                                         )
-                                        showMoveDialog = false
-                                        onMoveToFolder(dir)
                                     }
                                 }
-                            ) {
-                                Text("Buat & Pindah")
                             }
                         }
                     } else {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { showNewFolderInput = true }
-                                .padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Rounded.CreateNewFolder, null, tint = MaterialTheme.colorScheme.primary)
-                            Spacer(Modifier.width(12.dp))
-                            Text("Buat Folder Baru", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        GlassMenuDivider()
+                        GlassMenuRow(
+                            icon = Icons.Rounded.Wallpaper,
+                            label = "Jadikan Wallpaper",
+                            onClick = {
+                                showMoreMenu = false
+                                showWallpaperDialog = true
+                            }
+                        )
+                    }
+
+                    GlassMenuDivider()
+                    GlassMenuRow(
+                        icon = Icons.Rounded.DriveFileMove,
+                        label = "Pindah ke Folder",
+                        onClick = {
+                            showMoreMenu = false
+                            showMoveDialog = true
                         }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
-                        LazyColumn(modifier = Modifier.heightIn(max = 280.dp)) {
-                            items(folders, key = { it.second.absolutePath }) { (name, dir) ->
-                                val isCurrent = dir.absolutePath == currentParent
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable(enabled = !isCurrent) {
-                                            showMoveDialog = false
-                                            onMoveToFolder(dir)
-                                        }
-                                        .padding(vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        Icons.Rounded.Folder,
-                                        null,
-                                        tint = if (isCurrent) MaterialTheme.colorScheme.onSurfaceVariant
-                                        else MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Spacer(Modifier.width(12.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = name,
-                                            fontSize = 14.sp,
-                                            fontWeight = if (isCurrent) FontWeight.Normal else FontWeight.Medium,
-                                            color = if (isCurrent) MaterialTheme.colorScheme.onSurfaceVariant
-                                            else MaterialTheme.colorScheme.onSurface
-                                        )
-                                        if (isCurrent) {
-                                            Text(
-                                                text = "Folder saat ini",
-                                                fontSize = 11.sp,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    }
+                    )
+                    GlassMenuDivider()
+                    GlassMenuRow(
+                        icon = Icons.Rounded.IosShare,
+                        label = "Bagikan",
+                        onClick = {
+                            showMoreMenu = false
+                            shareItem(currentItem)
+                        }
+                    )
+                    GlassMenuDivider()
+                    GlassMenuRow(
+                        icon = Icons.Rounded.Lock,
+                        label = "Sembunyikan",
+                        onClick = {
+                            showMoreMenu = false
+                            onHideToVault(currentItem)
+                        }
+                    )
+                    GlassMenuDivider()
+                    GlassMenuRow(
+                        icon = Icons.Rounded.DeleteOutline,
+                        label = "Hapus ke Trash",
+                        tint = Color(0xFFFF453A),
+                        onClick = {
+                            showMoreMenu = false
+                            onMoveToTrash(currentItem)
+                        }
+                    )
+                }
+            }
+        }
+
+        // Liquid Glass Info Media Card (replaces solid white AlertDialog from Photo 6!)
+        LiquidGlassModalOverlay(
+            visible = showInfo,
+            hazeState = hazeState,
+            liquidGlassEnabled = liquidGlassEnabled,
+            reduceDynamicBlur = reduceDynamicBlur,
+            darkOverride = true,
+            onDismiss = { showInfo = false }
+        ) {
+            val dateStr = remember(currentItem.dateModifiedSec) {
+                SimpleDateFormat("dd MMM yyyy, HH:mm", Locale("id", "ID"))
+                    .format(Date(currentItem.dateModifiedSec * 1000L))
+            }
+            val sizeMb = String.format(Locale.US, "%.2f MB", currentItem.sizeBytes / 1_048_576.0)
+
+            Text(
+                text = "Info Media",
+                color = Color.White,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = currentItem.displayName,
+                color = Color.White.copy(alpha = 0.68f),
+                fontSize = 13.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(14.dp))
+            GlassInfoRow("Folder", currentItem.bucketName)
+            GlassMenuDivider()
+            GlassInfoRow("Resolusi", "${currentItem.width} × ${currentItem.height}")
+            GlassMenuDivider()
+            GlassInfoRow("Ukuran", sizeMb)
+            GlassMenuDivider()
+            GlassInfoRow("Tanggal", dateStr)
+            GlassMenuDivider()
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = currentItem.path,
+                color = Color.White.copy(alpha = 0.52f),
+                fontSize = 11.5.sp,
+                lineHeight = 15.sp
+            )
+            Spacer(Modifier.height(14.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.16f))
+                        .bouncyClickable { showInfo = false }
+                        .padding(horizontal = 18.dp, vertical = 8.dp)
+                ) {
+                    Text("Tutup", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp)
+                }
+            }
+        }
+
+        // Liquid Glass Move Folder Modal
+        LiquidGlassMoveFolderOverlay(
+            visible = showMoveDialog,
+            title = "Pindah ke Folder",
+            currentParentPath = remember(currentItem.path) { File(currentItem.path).parentFile?.absolutePath },
+            folders = folders,
+            hazeState = hazeState,
+            liquidGlassEnabled = liquidGlassEnabled,
+            reduceDynamicBlur = reduceDynamicBlur,
+            darkOverride = true,
+            onDismiss = { showMoveDialog = false },
+            onSelectFolder = { dir -> onMoveToFolder(currentItem, dir) }
+        )
+
+        // Liquid Glass Wallpaper Modal
+        LiquidGlassModalOverlay(
+            visible = showWallpaperDialog,
+            hazeState = hazeState,
+            liquidGlassEnabled = liquidGlassEnabled,
+            reduceDynamicBlur = reduceDynamicBlur,
+            darkOverride = true,
+            onDismiss = { showWallpaperDialog = false }
+        ) {
+            Text(
+                text = "Jadikan Wallpaper",
+                color = Color.White,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.height(12.dp))
+            listOf(
+                "Layar Utama" to WallpaperManager.FLAG_SYSTEM,
+                "Layar Kunci" to WallpaperManager.FLAG_LOCK,
+                "Layar Utama & Kunci" to (WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK)
+            ).forEachIndexed { idx, (label, flag) ->
+                if (idx > 0) GlassMenuDivider()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .bouncyClickable {
+                            showWallpaperDialog = false
+                            scope.launch {
+                                val ok = withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        val bmp = BitmapFactory.decodeFile(currentItem.path) ?: return@runCatching false
+                                        WallpaperManager.getInstance(context).setBitmap(bmp, null, true, flag)
+                                        true
+                                    }.getOrDefault(false)
                                 }
+                                Toast.makeText(
+                                    context,
+                                    if (ok) "Wallpaper diterapkan ($label)" else "Gagal menerapkan wallpaper",
+                                    Toast.LENGTH_SHORT
+                                ).show()
                             }
                         }
-                    }
+                        .padding(vertical = 13.dp, horizontal = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showMoveDialog = false }) { Text("Tutup") }
             }
-        )
-    }
-
-    if (showWallpaperDialog) {
-        AlertDialog(
-            onDismissRequest = { showWallpaperDialog = false },
-            containerColor = MaterialTheme.colorScheme.surface,
-            titleContentColor = MaterialTheme.colorScheme.onSurface,
-            textContentColor = MaterialTheme.colorScheme.onSurface,
-            shape = RoundedCornerShape(24.dp),
-            title = { Text("Jadikan Wallpaper", fontWeight = FontWeight.SemiBold) },
-            text = {
-                Column {
-                    listOf(
-                        "Layar Utama" to WallpaperManager.FLAG_SYSTEM,
-                        "Layar Kunci" to WallpaperManager.FLAG_LOCK,
-                        "Keduanya" to (WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK)
-                    ).forEach { (label, flag) ->
-                        TextButton(
-                            onClick = {
-                                showWallpaperDialog = false
-                                scope.launch {
-                                    val ok = withContext(Dispatchers.IO) {
-                                        runCatching {
-                                            val bmp = BitmapFactory.decodeFile(item.path) ?: return@runCatching false
-                                            WallpaperManager.getInstance(context).setBitmap(bmp, null, true, flag)
-                                            true
-                                        }.getOrDefault(false)
-                                    }
-                                    Toast.makeText(
-                                        context,
-                                        if (ok) "Wallpaper diterapkan ($label)" else "Gagal menerapkan wallpaper",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(label)
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showWallpaperDialog = false }) { Text("Batal") }
+            Spacer(Modifier.height(8.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Text(
+                    text = "Batal",
+                    color = Color.White.copy(alpha = 0.65f),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .bouncyClickable { showWallpaperDialog = false }
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                )
             }
-        )
+        }
     }
 }
 
 @Composable
-private fun VideoPlayerBox(item: MediaItem) {
+private fun ZoomablePhotoPage(
+    item: MediaItem,
+    onZoomChange: (Boolean) -> Unit,
+    onTap: () -> Unit,
+    onSwipeDownDismiss: () -> Unit
+) {
+    var scale by remember(item.uri) { mutableFloatStateOf(1f) }
+    var dragOffsetY by remember(item.uri) { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(scale) {
+        onZoomChange(scale > 1.05f)
+    }
+
+    val animatedScale by animateFloatAsState(
+        targetValue = scale * (1f - (dragOffsetY.coerceAtLeast(0f) / 1400f)).coerceIn(0.76f, 1f),
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "photoScale"
+    )
+    val transformState = rememberTransformableState { zoomChange, _, _ ->
+        scale = (scale * zoomChange).coerceIn(1f, 4.5f)
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(item.uri) {
+                detectTapGestures(
+                    onTap = { onTap() },
+                    onDoubleTap = {
+                        scale = if (scale > 1.2f) 1f else 2.5f
+                    }
+                )
+            }
+            .pointerInput(item.uri, scale) {
+                if (scale <= 1.05f) {
+                    detectVerticalDragGestures(
+                        onDragEnd = {
+                            if (dragOffsetY > 170f) onSwipeDownDismiss()
+                            dragOffsetY = 0f
+                        },
+                        onDragCancel = { dragOffsetY = 0f },
+                        onVerticalDrag = { _, dragAmount ->
+                            if (dragAmount > 0f || dragOffsetY > 0f) {
+                                dragOffsetY = (dragOffsetY + dragAmount).coerceAtLeast(0f)
+                            }
+                        }
+                    )
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        AsyncImage(
+            model = item.uri,
+            contentDescription = item.displayName,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .fillMaxSize()
+                .transformable(state = transformState, enabled = scale > 1.02f)
+                .graphicsLayer {
+                    scaleX = animatedScale
+                    scaleY = animatedScale
+                    translationY = dragOffsetY
+                }
+        )
+    }
+}
+
+/**
+ * Custom iOS 26 Liquid Glass video player (zero ugly Android ExoPlayer default controls!).
+ */
+@Composable
+private fun CustomGlassVideoPlayer(
+    item: MediaItem,
+    isActivePage: Boolean,
+    playbackSpeed: Float,
+    chromeVisible: Boolean,
+    hazeState: HazeState,
+    liquidGlassEnabled: Boolean,
+    reduceDynamicBlur: Boolean,
+    onToggleChrome: () -> Unit
+) {
     val context = LocalContext.current
+    var isPlaying by remember(item.uri) { mutableStateOf(isActivePage) }
+    var isMuted by remember(item.uri) { mutableStateOf(false) }
+    var positionMs by remember(item.uri) { mutableLongStateOf(0L) }
+    var durationMs by remember(item.uri) { mutableLongStateOf(item.durationMs.coerceAtLeast(1L)) }
+    var isScrubbing by remember(item.uri) { mutableStateOf(false) }
+    var scrubMs by remember(item.uri) { mutableLongStateOf(0L) }
+
     val player = remember(item.uri) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(ExoMediaItem.fromUri(item.uri))
+            repeatMode = Player.REPEAT_MODE_ONE
             prepare()
-            playWhenReady = true
+            playWhenReady = isActivePage
         }
     }
-    DisposableEffect(Unit) {
+
+    LaunchedEffect(isActivePage) {
+        if (isActivePage) {
+            player.playWhenReady = true
+            isPlaying = true
+        } else {
+            player.pause()
+            isPlaying = false
+        }
+    }
+
+    LaunchedEffect(playbackSpeed) {
+        player.setPlaybackSpeed(playbackSpeed)
+    }
+
+    LaunchedEffect(isMuted) {
+        player.volume = if (isMuted) 0f else 1f
+    }
+
+    LaunchedEffect(player, isActivePage) {
+        while (true) {
+            if (isActivePage) {
+                isPlaying = player.isPlaying
+                val d = player.duration
+                if (d > 0L) durationMs = d
+                if (!isScrubbing) {
+                    positionMs = player.currentPosition.coerceAtLeast(0L)
+                }
+            }
+            delay(180L)
+        }
+    }
+
+    DisposableEffect(player) {
         onDispose { player.release() }
     }
-    AndroidView(
-        factory = {
-            PlayerView(it).apply {
-                this.player = player
-                useController = true
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(item.uri) {
+                detectTapGestures(onTap = { onToggleChrome() })
             }
-        },
-        modifier = Modifier.fillMaxSize()
+    ) {
+        AndroidView(
+            factory = {
+                PlayerView(it).apply {
+                    this.player = player
+                    useController = false
+                }
+            },
+            modifier = Modifier.fillMaxSize()
+        )
+
+        // Center Liquid Glass Play/Pause Button
+        AnimatedVisibility(
+            visible = chromeVisible || !isPlaying,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.Center)
+        ) {
+            GlassCircleButton(
+                icon = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                contentDescription = if (isPlaying) "Jeda" else "Putar",
+                hazeState = hazeState,
+                liquidGlassEnabled = liquidGlassEnabled,
+                reduceDynamicBlur = reduceDynamicBlur,
+                darkOverride = true,
+                size = 62.dp,
+                iconSize = 30.dp,
+                onClick = {
+                    if (player.isPlaying) {
+                        player.pause()
+                        isPlaying = false
+                    } else {
+                        player.play()
+                        isPlaying = true
+                    }
+                }
+            )
+        }
+
+        // Floating iOS 26 Liquid Glass Scrubber Pill (sits cleanly above the bottom action dock!)
+        AnimatedVisibility(
+            visible = chromeVisible,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(start = 20.dp, end = 20.dp, bottom = 84.dp)
+        ) {
+            val shownPos = if (isScrubbing) scrubMs else positionMs
+            val progress = (shownPos.toFloat() / durationMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(46.dp)
+                    .shadow(16.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.55f))
+                    .liquidGlass(
+                        hazeState = hazeState,
+                        liquidGlassEnabled = liquidGlassEnabled,
+                        reduceDynamicBlur = reduceDynamicBlur,
+                        shape = CircleShape,
+                        darkOverride = true
+                    )
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = formatTime(shownPos),
+                    color = Color.White,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Slider(
+                    value = progress,
+                    onValueChange = { frac ->
+                        isScrubbing = true
+                        scrubMs = (frac * durationMs).toLong()
+                    },
+                    onValueChangeFinished = {
+                        player.seekTo(scrubMs)
+                        positionMs = scrubMs
+                        isScrubbing = false
+                    },
+                    colors = SliderDefaults.colors(
+                        thumbColor = Color.White,
+                        activeTrackColor = Color.White,
+                        inactiveTrackColor = Color.White.copy(alpha = 0.25f)
+                    ),
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = formatTime(durationMs),
+                    color = Color.White.copy(alpha = 0.72f),
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Icon(
+                    imageVector = if (isMuted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
+                    contentDescription = "Suara",
+                    tint = Color.White,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .bouncyClickable(pressedScale = 0.85f) { isMuted = !isMuted }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ViewerDockIcon(
+    icon: ImageVector,
+    contentDescription: String,
+    tint: Color,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .bouncyClickable(pressedScale = 0.84f, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(22.dp))
+    }
+}
+
+@Composable
+private fun GlassMenuRow(
+    icon: ImageVector,
+    label: String,
+    trailingText: String? = null,
+    tint: Color = Color.White,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .bouncyClickable(pressedScale = 0.96f, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(12.dp))
+        Text(
+            text = label,
+            color = tint,
+            fontSize = 14.5.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.weight(1f)
+        )
+        if (trailingText != null) {
+            Text(
+                text = trailingText,
+                color = Color.White.copy(alpha = 0.62f),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium
+            )
+        }
+    }
+}
+
+@Composable
+private fun GlassMenuDivider() {
+    HorizontalDivider(
+        thickness = 0.5.dp,
+        color = Color.White.copy(alpha = 0.12f),
+        modifier = Modifier.padding(horizontal = 14.dp)
     )
+}
+
+@Composable
+private fun GlassInfoRow(label: String, value: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 9.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, color = Color.White.copy(alpha = 0.62f), fontSize = 13.5.sp)
+        Text(value, color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+private fun formatTime(ms: Long): String {
+    val totalSec = (ms / 1000L).coerceAtLeast(0L)
+    val min = totalSec / 60
+    val sec = totalSec % 60
+    return String.format(Locale.US, "%d:%02d", min, sec)
 }

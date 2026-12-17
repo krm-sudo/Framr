@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.os.Environment
 import android.provider.Settings
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -35,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -44,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.fragment.app.FragmentActivity
 import com.app.framr.data.AlbumFolder
 import com.app.framr.data.AppIconSwitcher
@@ -56,6 +59,8 @@ import com.app.framr.data.TrashedItem
 import com.app.framr.data.VaultItem
 import com.app.framr.data.VaultManager
 import com.app.framr.ui.components.FloatingGlassDock
+import com.app.framr.ui.components.FloatingSelectionActionBar
+import com.app.framr.ui.components.LiquidGlassMoveFolderOverlay
 import com.app.framr.ui.components.MainTab
 import com.app.framr.ui.screens.AlbumsScreen
 import com.app.framr.ui.screens.AppearanceScreen
@@ -68,6 +73,7 @@ import com.app.framr.ui.theme.FramrTheme
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.launch
+import java.io.File
 
 class MainActivity : FragmentActivity() {
 
@@ -155,8 +161,12 @@ private fun FramrRoot(
     var trashItems by remember { mutableStateOf<List<TrashedItem>>(emptyList()) }
     var vaultItems by remember { mutableStateOf<List<VaultItem>>(emptyList()) }
 
-    var activeAlbum by remember { mutableStateOf<AlbumFolder?>(null) }
-    var activeItem by remember { mutableStateOf<MediaItem?>(null) }
+    var activeAlbumName by remember { mutableStateOf<String?>(null) }
+    var viewerItems by remember { mutableStateOf<List<MediaItem>?>(null) }
+    var viewerInitialIndex by remember { mutableIntStateOf(0) }
+    var selectedPaths by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var showBatchMoveDialog by remember { mutableStateOf(false) }
+
     var showAppearance by remember { mutableStateOf(false) }
     var showTrash by remember { mutableStateOf(false) }
     var showVault by remember { mutableStateOf(false) }
@@ -226,7 +236,57 @@ private fun FramrRoot(
     }
 
     val albums = remember(mediaItems) { MediaRepository.groupByFolder(mediaItems) }
+    val activeAlbum = remember(albums, activeAlbumName) {
+        activeAlbumName?.let { name -> albums.find { it.name == name } }
+    }
     val targetFolders = remember(mediaItems) { MediaRepository.listTargetFolders(mediaItems) }
+    val currentVisibleItems = activeAlbum?.items ?: mediaItems
+    val selectedMediaItems = remember(currentVisibleItems, selectedPaths) {
+        currentVisibleItems.filter { it.path in selectedPaths }
+    }
+
+    // Intercept system back gesture so nested screens & selection NEVER accidentally exit the app!
+    BackHandler(
+        enabled = showBatchMoveDialog ||
+            selectedPaths.isNotEmpty() ||
+            activeAlbum != null ||
+            selectedTab != MainTab.LIBRARY
+    ) {
+        when {
+            showBatchMoveDialog -> showBatchMoveDialog = false
+            selectedPaths.isNotEmpty() -> selectedPaths = emptySet()
+            activeAlbum != null -> activeAlbumName = null
+            selectedTab != MainTab.LIBRARY -> {
+                showAppearance = false
+                selectedTab = MainTab.LIBRARY
+            }
+        }
+    }
+
+    fun shareMultiple(list: List<MediaItem>) {
+        val uris = ArrayList<Uri>()
+        for (m in list) {
+            val f = File(m.path)
+            if (f.exists()) {
+                uris.add(FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", f))
+            }
+        }
+        if (uris.isEmpty()) return
+        val intent = if (uris.size == 1) {
+            Intent(Intent.ACTION_SEND).apply {
+                type = list.first().mimeType
+                putExtra(Intent.EXTRA_STREAM, uris.first())
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        } else {
+            Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                type = "*/*"
+                putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        }
+        activity.startActivity(Intent.createChooser(intent, "Bagikan ${uris.size} item"))
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
@@ -237,22 +297,27 @@ private fun FramrRoot(
             when {
                 showTrash -> TrashScreen(
                     items = trashItems,
+                    liquidGlassEnabled = settings.liquidGlassEnabled,
+                    reduceDynamicBlur = settings.reduceDynamicBlur,
                     onBack = { showTrash = false },
-                    onRestore = { t ->
+                    onRestoreSelected = { list ->
                         scope.launch {
-                            TrashManager.restore(activity, t)
+                            list.forEach { TrashManager.restore(activity, it) }
+                            Toast.makeText(activity, "${list.size} item dipulihkan", Toast.LENGTH_SHORT).show()
                             reloadAll()
                         }
                     },
-                    onDeleteForever = { t ->
+                    onDeleteSelected = { list ->
                         scope.launch {
-                            TrashManager.deletePermanently(activity, t)
+                            list.forEach { TrashManager.deletePermanently(activity, it) }
+                            Toast.makeText(activity, "${list.size} item dihapus permanen", Toast.LENGTH_SHORT).show()
                             reloadAll()
                         }
                     },
                     onEmptyAll = {
                         scope.launch {
                             TrashManager.emptyTrash(activity)
+                            Toast.makeText(activity, "Trash dikosongkan", Toast.LENGTH_SHORT).show()
                             reloadAll()
                         }
                     }
@@ -260,25 +325,54 @@ private fun FramrRoot(
 
                 showVault -> VaultScreen(
                     items = vaultItems,
+                    liquidGlassEnabled = settings.liquidGlassEnabled,
+                    reduceDynamicBlur = settings.reduceDynamicBlur,
                     onBack = { showVault = false },
-                    onUnhide = { v ->
+                    onUnhideSelected = { list ->
                         scope.launch {
-                            VaultManager.unhideItem(activity, v)
+                            list.forEach { VaultManager.unhideItem(activity, it) }
+                            Toast.makeText(activity, "${list.size} item ditampilkan kembali", Toast.LENGTH_SHORT).show()
                             reloadAll()
                         }
                     }
                 )
 
                 activeAlbum != null -> {
-                    val album = activeAlbum!!
                     LibraryGrid(
-                        title = album.name,
-                        subtitle = "${album.count} item",
-                        items = album.items,
+                        title = activeAlbum.name,
+                        subtitle = "${activeAlbum.count} item",
+                        items = activeAlbum.items,
                         columns = settings.gridColumns,
+                        isMainLibrary = false,
                         isLoading = false,
-                        onItemClick = { activeItem = it },
-                        onBack = { activeAlbum = null },
+                        selectedPaths = selectedPaths,
+                        onItemClick = { item ->
+                            if (selectedPaths.isNotEmpty()) {
+                                selectedPaths = if (item.path in selectedPaths) {
+                                    selectedPaths - item.path
+                                } else {
+                                    selectedPaths + item.path
+                                }
+                            } else {
+                                viewerItems = activeAlbum.items
+                                viewerInitialIndex = activeAlbum.items.indexOfFirst { it.path == item.path }.coerceAtLeast(0)
+                            }
+                        },
+                        onItemLongClick = { item ->
+                            selectedPaths = selectedPaths + item.path
+                        },
+                        onToggleSelectAll = {
+                            selectedPaths = if (selectedPaths.size >= activeAlbum.items.size) {
+                                emptySet()
+                            } else {
+                                activeAlbum.items.map { it.path }.toSet()
+                            }
+                        },
+                        onClearSelection = { selectedPaths = emptySet() },
+                        onBack = {
+                            selectedPaths = emptySet()
+                            activeAlbumName = null
+                        },
                         hazeState = hazeState,
                         liquidGlassEnabled = settings.liquidGlassEnabled,
                         reduceDynamicBlur = settings.reduceDynamicBlur
@@ -319,71 +413,149 @@ private fun FramrRoot(
                             subtitle = "${mediaItems.size} foto & video",
                             items = mediaItems,
                             columns = settings.gridColumns,
+                            isMainLibrary = true,
                             isLoading = isLoading,
-                            onItemClick = { activeItem = it }
+                            selectedPaths = selectedPaths,
+                            onItemClick = { item ->
+                                if (selectedPaths.isNotEmpty()) {
+                                    selectedPaths = if (item.path in selectedPaths) {
+                                        selectedPaths - item.path
+                                    } else {
+                                        selectedPaths + item.path
+                                    }
+                                } else {
+                                    viewerItems = mediaItems
+                                    viewerInitialIndex = mediaItems.indexOfFirst { it.path == item.path }.coerceAtLeast(0)
+                                }
+                            },
+                            onItemLongClick = { item ->
+                                selectedPaths = selectedPaths + item.path
+                            },
+                            onToggleSelectAll = {
+                                selectedPaths = if (selectedPaths.size >= mediaItems.size) {
+                                    emptySet()
+                                } else {
+                                    mediaItems.map { it.path }.toSet()
+                                }
+                            },
+                            onClearSelection = { selectedPaths = emptySet() },
+                            onPullToUnlockVault = {
+                                activity.authenticateVault { showVault = true }
+                            },
+                            hazeState = hazeState,
+                            liquidGlassEnabled = settings.liquidGlassEnabled,
+                            reduceDynamicBlur = settings.reduceDynamicBlur
                         )
 
                         tab == MainTab.ALBUMS -> AlbumsScreen(
                             albums = albums,
-                            onAlbumClick = { activeAlbum = it }
+                            onAlbumClick = { album ->
+                                selectedPaths = emptySet()
+                                activeAlbumName = album.name
+                            }
                         )
 
                         else -> SettingsScreen(
                             settings = settings,
                             trashCount = trashItems.size,
-                            vaultCount = vaultItems.size,
                             onGridColumnsChange = { cols ->
                                 scope.launch { prefs.setGridColumns(cols) }
                             },
                             onOpenAppearance = { showAppearance = true },
-                            onOpenTrash = { showTrash = true },
-                            onOpenVault = {
-                                activity.authenticateVault { showVault = true }
-                            }
+                            onOpenTrash = { showTrash = true }
                         )
                     }
                 }
             }
         }
 
-        if (!showTrash && !showVault && activeItem == null) {
-            FloatingGlassDock(
-                selectedTab = selectedTab,
-                hazeState = hazeState,
-                liquidGlassEnabled = settings.liquidGlassEnabled,
-                reduceDynamicBlur = settings.reduceDynamicBlur,
-                reduceAnimation = settings.reduceAnimation,
-                onSelect = { tab ->
-                    activeAlbum = null
-                    showAppearance = false
-                    selectedTab = tab
-                },
-                modifier = Modifier.align(Alignment.BottomCenter)
-            )
+        // Bottom Floating Bar: Selection Actions when multi-selecting, else Liquid Glass Dock!
+        if (!showTrash && !showVault && viewerItems == null) {
+            if (selectedPaths.isNotEmpty()) {
+                FloatingSelectionActionBar(
+                    hazeState = hazeState,
+                    liquidGlassEnabled = settings.liquidGlassEnabled,
+                    reduceDynamicBlur = settings.reduceDynamicBlur,
+                    onShare = {
+                        shareMultiple(selectedMediaItems)
+                    },
+                    onMoveFolder = {
+                        showBatchMoveDialog = true
+                    },
+                    onHideToVault = {
+                        val batch = selectedMediaItems.toList()
+                        scope.launch {
+                            var okCount = 0
+                            batch.forEach { if (VaultManager.hideItem(activity, it)) okCount++ }
+                            selectedPaths = emptySet()
+                            Toast.makeText(activity, "$okCount item dipindah ke Brankas Privat", Toast.LENGTH_SHORT).show()
+                            reloadAll()
+                        }
+                    },
+                    onMoveToTrash = {
+                        val batch = selectedMediaItems.toList()
+                        scope.launch {
+                            var okCount = 0
+                            batch.forEach { if (TrashManager.moveToTrash(activity, it)) okCount++ }
+                            selectedPaths = emptySet()
+                            Toast.makeText(activity, "$okCount item dipindah ke framr_trash (15 hari)", Toast.LENGTH_SHORT).show()
+                            reloadAll()
+                        }
+                    },
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                )
+            } else {
+                FloatingGlassDock(
+                    selectedTab = selectedTab,
+                    hazeState = hazeState,
+                    liquidGlassEnabled = settings.liquidGlassEnabled,
+                    reduceDynamicBlur = settings.reduceDynamicBlur,
+                    reduceAnimation = settings.reduceAnimation,
+                    onSelect = { tab ->
+                        activeAlbumName = null
+                        showAppearance = false
+                        selectedPaths = emptySet()
+                        selectedTab = tab
+                    },
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                )
+            }
         }
 
-        activeItem?.let { item ->
+        // Batch Move-to-Folder Liquid Glass Overlay
+        LiquidGlassMoveFolderOverlay(
+            visible = showBatchMoveDialog,
+            title = "Pindah ${selectedMediaItems.size} Item ke Folder",
+            currentParentPath = null,
+            folders = targetFolders,
+            hazeState = hazeState,
+            liquidGlassEnabled = settings.liquidGlassEnabled,
+            reduceDynamicBlur = settings.reduceDynamicBlur,
+            onDismiss = { showBatchMoveDialog = false },
+            onSelectFolder = { targetDir ->
+                val batch = selectedMediaItems.toList()
+                scope.launch {
+                    var okCount = 0
+                    batch.forEach { if (MediaRepository.moveMediaToFolder(activity, it, targetDir)) okCount++ }
+                    selectedPaths = emptySet()
+                    Toast.makeText(activity, "$okCount item dipindah ke ${targetDir.name}", Toast.LENGTH_SHORT).show()
+                    reloadAll()
+                }
+            }
+        )
+
+        // Fullscreen Viewer with HorizontalPager swipe left/right!
+        viewerItems?.let { list ->
             ViewerScreen(
-                item = item,
-                isFavorite = item.path in settings.favorites,
+                items = list,
+                initialIndex = viewerInitialIndex,
+                favorites = settings.favorites,
                 liquidGlassEnabled = settings.liquidGlassEnabled,
                 reduceDynamicBlur = settings.reduceDynamicBlur,
-                onClose = { activeItem = null },
-                onToggleFavorite = { scope.launch { prefs.toggleFavorite(item.path) } },
-                onMoveToTrash = {
-                    scope.launch {
-                        val ok = TrashManager.moveToTrash(activity, item)
-                        Toast.makeText(
-                            activity,
-                            if (ok) "Dipindah ke framr_trash (15 hari)" else "Gagal memindah ke trash",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                        activeItem = null
-                        reloadAll()
-                    }
-                },
                 folders = targetFolders,
-                onMoveToFolder = { targetDir ->
+                onClose = { viewerItems = null },
+                onToggleFavorite = { item -> scope.launch { prefs.toggleFavorite(item.path) } },
+                onMoveToFolder = { item, targetDir ->
                     scope.launch {
                         val ok = MediaRepository.moveMediaToFolder(activity, item, targetDir)
                         Toast.makeText(
@@ -392,12 +564,26 @@ private fun FramrRoot(
                             Toast.LENGTH_SHORT
                         ).show()
                         if (ok) {
-                            activeItem = null
+                            viewerItems = null
                             reloadAll()
                         }
                     }
                 },
-                onHideToVault = {
+                onMoveToTrash = { item ->
+                    scope.launch {
+                        val ok = TrashManager.moveToTrash(activity, item)
+                        Toast.makeText(
+                            activity,
+                            if (ok) "Dipindah ke framr_trash (15 hari)" else "Gagal memindah ke trash",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        if (ok) {
+                            viewerItems = null
+                            reloadAll()
+                        }
+                    }
+                },
+                onHideToVault = { item ->
                     scope.launch {
                         val ok = VaultManager.hideItem(activity, item)
                         Toast.makeText(
@@ -405,8 +591,10 @@ private fun FramrRoot(
                             if (ok) "Dipindah ke Brankas Privat" else "Gagal menyembunyikan",
                             Toast.LENGTH_SHORT
                         ).show()
-                        activeItem = null
-                        reloadAll()
+                        if (ok) {
+                            viewerItems = null
+                            reloadAll()
+                        }
                     }
                 }
             )

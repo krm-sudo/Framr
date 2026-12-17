@@ -1,35 +1,56 @@
 package com.app.framr.ui.components
 
+import android.os.Environment
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DriveFileMove
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderCopy
+import androidx.compose.material.icons.rounded.IosShare
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -40,6 +61,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
@@ -64,13 +86,47 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
+import java.io.File
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
+ * Tactile iOS 26 / BitChord spring-bouncy press modifier.
+ */
+fun Modifier.bouncyClickable(
+    enabled: Boolean = true,
+    pressedScale: Float = 0.91f,
+    hapticTick: Boolean = true,
+    onClick: () -> Unit
+): Modifier = composed {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val haptic = LocalHapticFeedback.current
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && enabled) pressedScale else 1f,
+        animationSpec = spring(dampingRatio = 0.52f, stiffness = 520f),
+        label = "bouncyPress"
+    )
+    this
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+        .clickable(
+            enabled = enabled,
+            interactionSource = interactionSource,
+            indication = null
+        ) {
+            if (hapticTick) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            }
+            onClick()
+        }
+}
+
+/**
  * BitChord / iOS 26 inspired Liquid Glass surface modifier.
- * Uses real-time Haze blur with symmetric specular rim, subtle inner sheen,
- * and crisp outer contour so content shines cleanly through without muddy grey veils.
+ * Real-time Haze blur + crisp symmetric specular rim + luminous refraction clarity.
  */
 @Composable
 fun Modifier.liquidGlass(
@@ -78,39 +134,43 @@ fun Modifier.liquidGlass(
     liquidGlassEnabled: Boolean = true,
     reduceDynamicBlur: Boolean = false,
     shape: Shape = CircleShape,
-    darkOverride: Boolean? = null
+    darkOverride: Boolean? = null,
+    elevatedPopover: Boolean = false
 ): Modifier {
     val isDark = darkOverride ?: (MaterialTheme.colorScheme.background.luminance() < 0.5f)
     val useRealBlur = liquidGlassEnabled && !reduceDynamicBlur
 
-    val baseTint = if (isDark) Color(0xFF0E0E11) else Color(0xFFFFFFFF)
+    val baseTint = if (isDark) Color(0xFF101014) else Color(0xFFFFFFFF)
     val tintAlpha = if (useRealBlur) {
-        if (isDark) 0.34f else 0.46f
+        if (elevatedPopover) {
+            if (isDark) 0.52f else 0.72f
+        } else {
+            if (isDark) 0.28f else 0.42f
+        }
     } else {
-        if (isDark) 0.88f else 0.94f
+        if (isDark) 0.90f else 0.95f
     }
 
-    // Symmetric iOS 26 specular glass rim
     val rimBrush = if (isDark) {
         Brush.verticalGradient(
-            0.0f to Color.White.copy(alpha = 0.48f),
-            0.22f to Color.White.copy(alpha = 0.14f),
+            0.0f to Color.White.copy(alpha = 0.52f),
+            0.22f to Color.White.copy(alpha = 0.16f),
             0.55f to Color.White.copy(alpha = 0.08f),
-            0.85f to Color.White.copy(alpha = 0.18f),
-            1.0f to Color.White.copy(alpha = 0.34f)
+            0.85f to Color.White.copy(alpha = 0.20f),
+            1.0f to Color.White.copy(alpha = 0.36f)
         )
     } else {
         Brush.verticalGradient(
-            0.0f to Color.White.copy(alpha = 0.96f),
-            0.25f to Color.White.copy(alpha = 0.52f),
+            0.0f to Color.White.copy(alpha = 0.98f),
+            0.25f to Color.White.copy(alpha = 0.55f),
             0.65f to Color.Black.copy(alpha = 0.06f),
-            1.0f to Color.White.copy(alpha = 0.78f)
+            1.0f to Color.White.copy(alpha = 0.80f)
         )
     }
 
-    val outerStrokeColor = if (isDark) Color.Black.copy(alpha = 0.45f) else Color.Black.copy(alpha = 0.08f)
+    val outerStroke = if (isDark) Color.Black.copy(alpha = 0.48f) else Color.Black.copy(alpha = 0.08f)
 
-    val blurModifier = if (useRealBlur) {
+    val blurMod = if (useRealBlur) {
         this
             .clip(shape)
             .hazeEffect(
@@ -118,7 +178,7 @@ fun Modifier.liquidGlass(
                 style = HazeStyle(
                     backgroundColor = baseTint,
                     tint = HazeTint(baseTint.copy(alpha = tintAlpha)),
-                    blurRadius = 20.dp,
+                    blurRadius = if (elevatedPopover) 24.dp else 20.dp,
                     noiseFactor = 0f
                 )
             )
@@ -128,13 +188,13 @@ fun Modifier.liquidGlass(
             .background(baseTint.copy(alpha = tintAlpha))
     }
 
-    return blurModifier
+    return blurMod
         .border(width = 0.9.dp, brush = rimBrush, shape = shape)
-        .border(width = 0.35.dp, color = outerStrokeColor, shape = shape)
+        .border(width = 0.35.dp, color = outerStroke, shape = shape)
 }
 
 /**
- * Floating circular Liquid Glass icon button (matches BitChord's top-left back button).
+ * Floating circular Liquid Glass icon button (matches BitChord's top-left back & top-right more buttons).
  */
 @Composable
 fun GlassCircleButton(
@@ -145,12 +205,70 @@ fun GlassCircleButton(
     reduceDynamicBlur: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    size: Dp = 42.dp,
+    size: Dp = 44.dp,
+    iconSize: Dp = 21.dp,
+    darkOverride: Boolean? = null,
+    iconTintOverride: Color? = null
+) {
+    val isDark = darkOverride ?: (MaterialTheme.colorScheme.background.luminance() < 0.5f)
+    val iconTint = iconTintOverride ?: if (isDark) Color.White else Color(0xFF111113)
+
+    val glassMod = if (hazeState != null) {
+        Modifier.liquidGlass(
+            hazeState = hazeState,
+            liquidGlassEnabled = liquidGlassEnabled,
+            reduceDynamicBlur = reduceDynamicBlur,
+            shape = CircleShape,
+            darkOverride = darkOverride
+        )
+    } else {
+        val fill = if (isDark) Color(0xFF1C1C1E).copy(alpha = 0.85f) else Color.White.copy(alpha = 0.90f)
+        val rim = if (isDark) Color.White.copy(alpha = 0.30f) else Color.Black.copy(alpha = 0.08f)
+        Modifier
+            .clip(CircleShape)
+            .background(fill)
+            .border(0.85.dp, rim, CircleShape)
+    }
+
+    Box(
+        modifier = modifier
+            .size(size)
+            .bouncyClickable(pressedScale = 0.88f, onClick = onClick)
+            .shadow(
+                elevation = if (isDark) 12.dp else 7.dp,
+                shape = CircleShape,
+                ambientColor = Color.Black.copy(alpha = 0.38f),
+                spotColor = Color.Black.copy(alpha = 0.38f)
+            )
+            .then(glassMod),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = iconTint,
+            modifier = Modifier.size(iconSize)
+        )
+    }
+}
+
+/**
+ * Floating pill Liquid Glass button with text and optional icon.
+ */
+@Composable
+fun GlassPillButton(
+    text: String,
+    hazeState: HazeState?,
+    liquidGlassEnabled: Boolean,
+    reduceDynamicBlur: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    contentColor: Color? = null,
     darkOverride: Boolean? = null
 ) {
     val isDark = darkOverride ?: (MaterialTheme.colorScheme.background.luminance() < 0.5f)
-    val iconTint = if (isDark) Color.White else Color(0xFF111113)
-    val haptic = LocalHapticFeedback.current
+    val fg = contentColor ?: if (isDark) Color.White else Color(0xFF111113)
 
     val glassMod = if (hazeState != null) {
         Modifier.liquidGlass(
@@ -169,27 +287,342 @@ fun GlassCircleButton(
             .border(0.85.dp, rim, CircleShape)
     }
 
-    Box(
+    Row(
         modifier = modifier
-            .size(size)
+            .height(40.dp)
+            .bouncyClickable(pressedScale = 0.93f, onClick = onClick)
             .shadow(
                 elevation = if (isDark) 10.dp else 6.dp,
                 shape = CircleShape,
-                ambientColor = Color.Black.copy(alpha = 0.35f),
-                spotColor = Color.Black.copy(alpha = 0.35f)
+                ambientColor = Color.Black.copy(alpha = 0.32f)
             )
             .then(glassMod)
-            .clickable {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onClick()
-            },
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(17.dp))
+        }
+        Text(
+            text = text,
+            color = fg,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
+
+/**
+ * Full-screen Liquid Glass modal overlay styled after BitChord's Switch Account popover.
+ * Replaces ugly solid white Material AlertDialogs across the entire app!
+ */
+@Composable
+fun LiquidGlassModalOverlay(
+    visible: Boolean,
+    hazeState: HazeState,
+    liquidGlassEnabled: Boolean,
+    reduceDynamicBlur: Boolean,
+    onDismiss: () -> Unit,
+    darkOverride: Boolean? = null,
+    contentAlignment: Alignment = Alignment.Center,
+    cardPadding: Dp = 20.dp,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(spring(stiffness = 500f)),
+        exit = fadeOut(spring(stiffness = 500f))
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.42f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss
+                )
+                .padding(horizontal = 20.dp, vertical = 28.dp),
+            contentAlignment = contentAlignment
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .shadow(
+                        elevation = 28.dp,
+                        shape = RoundedCornerShape(28.dp),
+                        ambientColor = Color.Black.copy(alpha = 0.55f),
+                        spotColor = Color.Black.copy(alpha = 0.55f)
+                    )
+                    .liquidGlass(
+                        hazeState = hazeState,
+                        liquidGlassEnabled = liquidGlassEnabled,
+                        reduceDynamicBlur = reduceDynamicBlur,
+                        shape = RoundedCornerShape(28.dp),
+                        darkOverride = darkOverride,
+                        elevatedPopover = true
+                    )
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    )
+                    .padding(cardPadding),
+                content = content
+            )
+        }
+    }
+}
+
+/**
+ * Reusable Liquid Glass Move-to-Folder overlay for both Viewer and Multi-Select batch moves.
+ */
+@Composable
+fun LiquidGlassMoveFolderOverlay(
+    visible: Boolean,
+    title: String,
+    currentParentPath: String?,
+    folders: List<Pair<String, File>>,
+    hazeState: HazeState,
+    liquidGlassEnabled: Boolean,
+    reduceDynamicBlur: Boolean,
+    darkOverride: Boolean? = null,
+    onDismiss: () -> Unit,
+    onSelectFolder: (File) -> Unit
+) {
+    val isDark = darkOverride ?: (MaterialTheme.colorScheme.background.luminance() < 0.5f)
+    val fg = if (isDark) Color.White else Color(0xFF111113)
+    val muted = if (isDark) Color.White.copy(alpha = 0.62f) else Color(0xFF636366)
+    val divider = if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f)
+
+    var showNewFolderInput by remember(visible) { mutableStateOf(false) }
+    var newFolderName by remember(visible) { mutableStateOf("") }
+
+    LiquidGlassModalOverlay(
+        visible = visible,
+        hazeState = hazeState,
+        liquidGlassEnabled = liquidGlassEnabled,
+        reduceDynamicBlur = reduceDynamicBlur,
+        darkOverride = darkOverride,
+        onDismiss = onDismiss
+    ) {
+        Text(
+            text = title,
+            color = fg,
+            fontSize = 19.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(Modifier.height(12.dp))
+
+        if (showNewFolderInput) {
+            OutlinedTextField(
+                value = newFolderName,
+                onValueChange = { newFolderName = it },
+                label = { Text("Nama folder baru", color = muted) },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = fg,
+                    unfocusedTextColor = fg,
+                    focusedBorderColor = fg.copy(alpha = 0.7f),
+                    unfocusedBorderColor = divider,
+                    cursorColor = fg
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Batal",
+                    color = muted,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 14.sp,
+                    modifier = Modifier
+                        .bouncyClickable { showNewFolderInput = false }
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(fg)
+                        .bouncyClickable {
+                            val clean = newFolderName.trim()
+                                .filter { it.isLetterOrDigit() || it == ' ' || it == '_' || it == '-' || it == '.' }
+                                .trim()
+                            if (clean.isNotEmpty()) {
+                                val dir = File(
+                                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
+                                    clean
+                                )
+                                onDismiss()
+                                onSelectFolder(dir)
+                            }
+                        }
+                        .padding(horizontal = 16.dp, vertical = 9.dp)
+                ) {
+                    Text(
+                        text = "Buat & Pindah",
+                        color = if (isDark) Color.Black else Color.White,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.5.sp
+                    )
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .bouncyClickable { showNewFolderInput = true }
+                    .padding(horizontal = 6.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Rounded.CreateNewFolder, null, tint = fg, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    text = "Buat Folder Baru",
+                    color = fg,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            HorizontalDivider(thickness = 0.6.dp, color = divider, modifier = Modifier.padding(vertical = 4.dp))
+            LazyColumn(modifier = Modifier.heightIn(max = 300.dp)) {
+                items(folders, key = { it.second.absolutePath }) { (name, dir) ->
+                    val isCurrent = currentParentPath != null && dir.absolutePath == currentParentPath
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .bouncyClickable(enabled = !isCurrent) {
+                                onDismiss()
+                                onSelectFolder(dir)
+                            }
+                            .padding(horizontal = 6.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Rounded.Folder,
+                            null,
+                            tint = if (isCurrent) muted else fg,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = name,
+                                color = if (isCurrent) muted else fg,
+                                fontSize = 15.sp,
+                                fontWeight = if (isCurrent) FontWeight.Normal else FontWeight.Medium
+                            )
+                            if (isCurrent) {
+                                Text(
+                                    text = "Folder saat ini",
+                                    color = muted,
+                                    fontSize = 11.5.sp
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Text(
+                    text = "Tutup",
+                    color = muted,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .bouncyClickable(onClick = onDismiss)
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Floating Liquid Glass bottom action bar for Multi-Select mode (Share, Move Folder, Hide, Trash).
+ */
+@Composable
+fun FloatingSelectionActionBar(
+    hazeState: HazeState,
+    liquidGlassEnabled: Boolean,
+    reduceDynamicBlur: Boolean,
+    onShare: () -> Unit,
+    onMoveFolder: () -> Unit,
+    onHideToVault: () -> Unit,
+    onMoveToTrash: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val fg = if (isDark) Color.White else Color(0xFF111113)
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 24.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = iconTint,
-            modifier = Modifier.size(21.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(64.dp)
+                .shadow(
+                    elevation = if (isDark) 22.dp else 12.dp,
+                    shape = CircleShape,
+                    ambientColor = Color.Black.copy(alpha = 0.50f)
+                )
+                .liquidGlass(
+                    hazeState = hazeState,
+                    liquidGlassEnabled = liquidGlassEnabled,
+                    reduceDynamicBlur = reduceDynamicBlur,
+                    shape = CircleShape
+                )
+                .padding(horizontal = 10.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            SelectionActionItem(Icons.Rounded.IosShare, "Bagikan", fg, onShare)
+            SelectionActionItem(Icons.Rounded.DriveFileMove, "Pindah", fg, onMoveFolder)
+            SelectionActionItem(Icons.Rounded.Lock, "Brankas", fg, onHideToVault)
+            SelectionActionItem(Icons.Rounded.DeleteOutline, "Hapus", Color(0xFFFF453A), onMoveToTrash)
+        }
+    }
+}
+
+@Composable
+private fun SelectionActionItem(
+    icon: ImageVector,
+    label: String,
+    tint: Color,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .clip(CircleShape)
+            .bouncyClickable(pressedScale = 0.88f, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(22.dp))
+        Text(
+            text = label,
+            color = tint,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1
         )
     }
 }
@@ -285,7 +718,6 @@ fun FloatingGlassDock(
             val slotWidthDp = maxWidth / tabs.size
             val slotWidthPx = innerWidthPx / tabs.size
 
-            // Resting translucent capsule vs. lifted refracting liquid lens while dragging
             val pillBrush = if (isDark) {
                 Brush.verticalGradient(
                     listOf(
@@ -304,26 +736,24 @@ fun FloatingGlassDock(
                 )
             }
 
-            // Subtle chromatic cool-white / warm-white edge shimmer when sliding (iOS 26 lens)
             val lensRimBrush = if (isDragging) {
                 Brush.linearGradient(
                     listOf(
                         Color(0xFF9BE7FF).copy(alpha = 0.58f * lensGlowAlpha + 0.25f),
-                        Color.White.copy(alpha = 0.86f),
+                        Color.White.copy(alpha = 0.88f),
                         Color(0xFFFFDFC4).copy(alpha = 0.45f * lensGlowAlpha + 0.18f)
                     )
                 )
             } else {
                 Brush.verticalGradient(
                     listOf(
-                        if (isDark) Color.White.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.95f),
+                        if (isDark) Color.White.copy(alpha = 0.44f) else Color.White.copy(alpha = 0.96f),
                         if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.06f),
                         if (isDark) Color.White.copy(alpha = 0.26f) else Color.White.copy(alpha = 0.85f)
                     )
                 )
             }
 
-            // Sliding Liquid Glass Lens Bubble
             Box(
                 modifier = Modifier
                     .offset {
@@ -338,11 +768,10 @@ fun FloatingGlassDock(
                     .clip(CircleShape)
                     .background(pillBrush)
                     .drawBehind {
-                        // Subtle inner specular highlight arc at top of the lens
                         if (isDragging) {
                             drawRoundRect(
                                 brush = Brush.verticalGradient(
-                                    0.0f to Color.White.copy(alpha = if (isDark) 0.32f else 0.65f),
+                                    0.0f to Color.White.copy(alpha = if (isDark) 0.34f else 0.65f),
                                     0.45f to Color.Transparent
                                 ),
                                 cornerRadius = CornerRadius(size.height / 2f, size.height / 2f)
@@ -364,7 +793,6 @@ fun FloatingGlassDock(
                     )
             )
 
-            // Interactive Tab Row — drag scrubs ONLY the lens bubble, release switches the page!
             Row(
                 modifier = Modifier
                     .fillMaxSize()
@@ -390,7 +818,6 @@ fun FloatingGlassDock(
                                 if (idx != lastHapticIdx) {
                                     lastHapticIdx = idx
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    // Intentionally NOT calling onSelect here — wait until finger release!
                                 }
                             },
                             onDragEnd = {
@@ -413,11 +840,7 @@ fun FloatingGlassDock(
                     val proximity = (1f - abs(indicatorFraction - idx)).coerceIn(0f, 1f)
                     val activeTint = MaterialTheme.colorScheme.onBackground
                     val tint = activeTint.copy(
-                        alpha = if (isDark) {
-                            0.55f + (0.45f * proximity)
-                        } else {
-                            0.48f + (0.52f * proximity)
-                        }
+                        alpha = if (isDark) 0.55f + (0.45f * proximity) else 0.48f + (0.52f * proximity)
                     )
                     val magnify = if (isDragging) 1f + (0.14f * proximity) else 0.96f + (0.06f * proximity)
                     Column(
@@ -425,11 +848,7 @@ fun FloatingGlassDock(
                             .weight(1f)
                             .fillMaxHeight()
                             .clip(CircleShape)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            .bouncyClickable(pressedScale = 0.92f) {
                                 onSelect(tab)
                             },
                         horizontalAlignment = Alignment.CenterHorizontally,
