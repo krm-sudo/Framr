@@ -2,7 +2,13 @@ package com.app.framr.ui.screens
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -40,7 +46,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -228,14 +233,7 @@ fun LibraryGrid(
                                 color = MaterialTheme.colorScheme.onBackground
                             )
                         }
-                        if (isLoading && items.isEmpty()) {
-                            Text(
-                                text = "Memuat galeri...",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 2.dp)
-                            )
-                        }
+
                     }
                 } else if (!inSelectionMode) {
                     Column(
@@ -260,17 +258,17 @@ fun LibraryGrid(
             }
 
             if (isLoading && items.isEmpty()) {
-                item(span = { GridItemSpan(cols) }, contentType = "loading") {
-                    Box(
-                        modifier = Modifier.padding(top = 120.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator(
-                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(28.dp)
-                        )
-                    }
+                item(span = { GridItemSpan(cols) }, contentType = "skeleton_header_1") {
+                    ShimmerPillHeader(widthDp = 92)
+                }
+                items(count = cols * 2, contentType = { "skeleton_tile" }) {
+                    ShimmerGridTile()
+                }
+                item(span = { GridItemSpan(cols) }, contentType = "skeleton_header_2") {
+                    ShimmerPillHeader(widthDp = 74)
+                }
+                items(count = cols * 4, contentType = { "skeleton_tile" }) {
+                    ShimmerGridTile()
                 }
             } else if (items.isEmpty()) {
                 item(span = { GridItemSpan(cols) }, contentType = "empty") {
@@ -549,6 +547,59 @@ fun MediaThumbTile(
             }
         }
     }
+}
+
+
+@Composable
+private fun rememberShimmerBrush(): Brush {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val base = if (isDark) Color(0xFF1C1C1E) else Color(0xFFE5E5EA)
+    val highlight = if (isDark) Color(0xFF323236) else Color(0xFFF6F6FA)
+    val transition = rememberInfiniteTransition(label = "galleryShimmer")
+    val shift by transition.animateFloat(
+        initialValue = -300f,
+        targetValue = 900f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1150, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "shimmerShift"
+    )
+    return Brush.linearGradient(
+        colors = listOf(base, highlight, base),
+        start = Offset(shift, shift * 0.4f),
+        end = Offset(shift + 320f, shift * 0.4f + 220f)
+    )
+}
+
+@Composable
+private fun ShimmerPillHeader(widthDp: Int) {
+    val brush = rememberShimmerBrush()
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 14.dp, top = 14.dp, bottom = 10.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Box(
+            modifier = Modifier
+                .width(widthDp.dp)
+                .height(16.dp)
+                .clip(CircleShape)
+                .background(brush)
+        )
+    }
+}
+
+@Composable
+private fun ShimmerGridTile() {
+    val brush = rememberShimmerBrush()
+    Box(
+        modifier = Modifier
+            .aspectRatio(1f)
+            .clip(RoundedCornerShape(3.dp))
+            .background(brush)
+    )
 }
 
 private fun formatDuration(ms: Long): String {
