@@ -100,6 +100,7 @@ import com.app.framr.ui.components.GlassPillButton
 import com.app.framr.ui.components.bouncyClickable
 import com.app.framr.ui.components.liquidGlass
 import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -152,6 +153,7 @@ fun LibraryGrid(
     val inSelectionMode = selectedPaths.isNotEmpty() || forceSelectionMode
     var showMainMenu by remember { mutableStateOf(false) }
     val gridState = rememberLazyGridState()
+    val gridHazeState = remember { HazeState() }
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
@@ -289,7 +291,10 @@ fun LibraryGrid(
                 fadeIn(tween(240, easing = FastOutSlowInEasing)) togetherWith
                     fadeOut(tween(150, easing = FastOutSlowInEasing))
             },
-            label = "libraryLoadFade"
+            label = "libraryLoadFade",
+            modifier = Modifier
+                .fillMaxSize()
+                .hazeSource(gridHazeState)
         ) { loadingSkeleton ->
             if (loadingSkeleton) {
                 val pulseAlpha = rememberSkeletonPulseAlpha()
@@ -478,9 +483,9 @@ fun LibraryGrid(
                                 modifier = Modifier
                                     .shadow(14.dp, CircleShape, ambientColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.16f))
                                     .let { m ->
-                                        if (hazeState != null) {
+                                        if (true) {
                                             m.liquidGlass(
-                                                hazeState = hazeState,
+                                                hazeState = gridHazeState,
                                                 liquidGlassEnabled = liquidGlassEnabled,
                                                 reduceDynamicBlur = reduceDynamicBlur,
                                                 shape = CircleShape
@@ -512,9 +517,9 @@ fun LibraryGrid(
                                 .size(width = 36.dp, height = thumbHeightDp)
                                 .shadow(14.dp, handleShape, ambientColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.16f))
                                 .let { m ->
-                                    if (hazeState != null) {
+                                    if (true) {
                                         m.liquidGlass(
-                                            hazeState = hazeState,
+                                            hazeState = gridHazeState,
                                             liquidGlassEnabled = liquidGlassEnabled,
                                             reduceDynamicBlur = reduceDynamicBlur,
                                             shape = handleShape
@@ -561,8 +566,8 @@ fun LibraryGrid(
                     }
                     .shadow(14.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.4f))
                     .let { m ->
-                        if (hazeState != null) {
-                            m.liquidGlass(hazeState, liquidGlassEnabled, reduceDynamicBlur, CircleShape)
+                        if (true) {
+                            m.liquidGlass(gridHazeState, liquidGlassEnabled, reduceDynamicBlur, CircleShape)
                         } else {
                             m.clip(CircleShape).background(MaterialTheme.colorScheme.surface)
                         }
@@ -609,7 +614,7 @@ fun LibraryGrid(
             GlassCircleButton(
                 icon = IosIcons.Ellipsis,
                 contentDescription = "Menu",
-                hazeState = hazeState,
+                hazeState = gridHazeState,
                 liquidGlassEnabled = liquidGlassEnabled,
                 reduceDynamicBlur = reduceDynamicBlur,
                 onClick = { showMainMenu = !showMainMenu },
@@ -665,9 +670,9 @@ fun LibraryGrid(
                         spotColor = Color.Black.copy(alpha = 0.45f)
                     )
                     .let { m ->
-                        if (hazeState != null) {
+                        if (true) {
                             m.liquidGlass(
-                                hazeState = hazeState,
+                                hazeState = gridHazeState,
                                 liquidGlassEnabled = liquidGlassEnabled,
                                 reduceDynamicBlur = reduceDynamicBlur,
                                 shape = menuShape,
@@ -752,7 +757,7 @@ fun LibraryGrid(
                     GlassCircleButton(
                         icon = Icons.Rounded.Close,
                         contentDescription = "Batal Pilih",
-                        hazeState = hazeState,
+                        hazeState = gridHazeState,
                         liquidGlassEnabled = liquidGlassEnabled,
                         reduceDynamicBlur = reduceDynamicBlur,
                         onClick = onClearSelection,
@@ -761,7 +766,7 @@ fun LibraryGrid(
                     )
                     GlassPillButton(
                         text = "${selectedPaths.size} dipilih",
-                        hazeState = hazeState,
+                        hazeState = gridHazeState,
                         liquidGlassEnabled = liquidGlassEnabled,
                         reduceDynamicBlur = reduceDynamicBlur,
                         onClick = {}
@@ -770,7 +775,7 @@ fun LibraryGrid(
                 val allSelected = items.isNotEmpty() && selectedPaths.size >= items.size
                 GlassPillButton(
                     text = if (allSelected) "Batal Semua" else "Pilih Semua",
-                    hazeState = hazeState,
+                    hazeState = gridHazeState,
                     liquidGlassEnabled = liquidGlassEnabled,
                     reduceDynamicBlur = reduceDynamicBlur,
                     onClick = onToggleSelectAll
@@ -783,7 +788,7 @@ fun LibraryGrid(
             GlassCircleButton(
                 icon = IosIcons.ChevronLeft,
                 contentDescription = "Kembali",
-                hazeState = hazeState,
+                hazeState = gridHazeState,
                 liquidGlassEnabled = liquidGlassEnabled,
                 reduceDynamicBlur = reduceDynamicBlur,
                 onClick = onBack,
@@ -1179,22 +1184,22 @@ private fun IosMenuRow(
         modifier = Modifier
             .fillMaxWidth()
             .bouncyClickable(pressedScale = 0.96f, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text(
-            text = label,
-            color = labelColor,
-            fontSize = 15.5.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1
-        )
         Icon(
             imageVector = icon,
             contentDescription = label,
             tint = tint,
             modifier = Modifier.size(19.dp)
+        )
+        Text(
+            text = label,
+            color = labelColor,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1
         )
     }
 }
