@@ -164,23 +164,26 @@ fun SettingsScreen(
                         Spacer(Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Kepadatan Grid",
+                                text = "Ukuran Grid",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Medium,
                                 color = onBg
                             )
                             Text(
-                                text = "${settings.gridColumns} kolom foto per baris",
+                                text = "${settings.gridColumns} kolom per baris · bisa dicubit di galeri",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = muted
                             )
                         }
                         Spacer(Modifier.width(8.dp))
                         CompactToggleChip(
-                            label = if (settings.gridColumns == 3) "3 Kolom" else "4 Kolom",
+                            label = "${settings.gridColumns} Kolom",
                             isDark = isDark,
                             onClick = {
-                                onGridColumnsChange(if (settings.gridColumns == 3) 4 else 3)
+                                val steps = listOf(2, 3, 4, 5, 6, 8, 10)
+                                val idx = steps.indexOf(settings.gridColumns)
+                                val next = if (idx < 0 || idx == steps.lastIndex) steps.first() else steps[idx + 1]
+                                onGridColumnsChange(next)
                             }
                         )
                     }
