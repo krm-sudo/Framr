@@ -34,7 +34,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sign
 
 /** How much taller than the dock bar the selection lens inflates while lifted (BitChord exact). */
-internal val PILL_GROW_HEIGHT = 9.dp
+internal val PILL_GROW_HEIGHT = 7.dp
 
 /** Shared spring for the active icon pop (BitChord exact). */
 internal val GlassSpring = spring<Float>(dampingRatio = 0.72f, stiffness = 320f)
@@ -472,6 +472,10 @@ internal fun GlassSelectionPill(
                     }
                 },
                 onDrawSurface = {
+                    val glassTint = (if (isDark) Color(0xFF121212) else Color(0xFFFAFAFA)).copy(alpha = 0.22f * motion.material)
+                    if (glassTint.alpha > 0.002f) {
+                        drawRect(color = glassTint)
+                    }
                     val fadeAlpha = fillColor.alpha * (1f - motion.material)
                     if (fadeAlpha > 0.002f) {
                         drawRect(color = fillColor.copy(alpha = fadeAlpha))

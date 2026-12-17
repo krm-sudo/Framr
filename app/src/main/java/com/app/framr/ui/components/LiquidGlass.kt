@@ -808,12 +808,12 @@ enum class MainTab(val label: String) {
  * - Authentic semi-implicit Euler physics (GlassPillMotion) with acceleration squash & handover.
  * - Pure black/white adaptive contrast tint on glass (0.65 alpha unselected).
  */
+private val DOCK_WIDTH = 276.dp
 private val DOCK_PILL_INSET = 4.dp
-private val DOCK_NAV_GUTTER = 19.dp
-private val DOCK_NAV_LIFT = 6.dp
-private val DOCK_TAB_VERTICAL_PADDING = 6.5.dp
+private val DOCK_NAV_LIFT = 10.dp
+private val DOCK_TAB_VERTICAL_PADDING = 5.5.dp
 private val DOCK_ICON_LABEL_GAP = 1.dp
-private val DOCK_ICON_SIZE = 28.dp
+private val DOCK_ICON_SIZE = 24.dp
 
 @Composable
 fun FloatingGlassDock(
@@ -844,8 +844,9 @@ fun FloatingGlassDock(
     val pill = remember { GlassPillMotion(scope, selectedIndex) }
     pill.reduceMotion = reduceAnimation
 
+    val barGlassBackdrop = rememberLayerBackdrop()
     val tabRowBackdrop = rememberLayerBackdrop()
-    val combinedBackdrop = rememberCombinedBackdrop(backdrop, tabRowBackdrop)
+    val combinedBackdrop = rememberCombinedBackdrop(barGlassBackdrop, tabRowBackdrop)
 
     var rowSize by remember { mutableStateOf(IntSize.Zero) }
     var lastHapticTab by remember { mutableIntStateOf(selectedIndex) }
@@ -889,14 +890,13 @@ fun FloatingGlassDock(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = DOCK_NAV_GUTTER)
             .padding(bottom = DOCK_NAV_LIFT),
         contentAlignment = Alignment.Center
     ) {
         // Outer Box is UNCLIPPED so the lifted GlassSelectionPill inflates past the bar edges!
-        Box(modifier = Modifier.fillMaxWidth()) {
-            val capsuleMod = if (useRealGlass) {
-                Modifier
+        Box(modifier = Modifier.width(DOCK_WIDTH)) {
+            Box(
+                modifier = Modifier
                     .fillMaxWidth()
                     .shadow(
                         elevation = 12.dp,
@@ -904,49 +904,51 @@ fun FloatingGlassDock(
                         ambientColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.14f),
                         spotColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.14f)
                     )
-                    .drawBackdrop(
-                        backdrop = backdrop,
-                        shape = { pillShape },
-                        effects = {
-                            vibrancy()
-                            blur(8.dp.toPx())
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                lens(
-                                    refractionHeight = 24.dp.toPx(),
-                                    refractionAmount = 24.dp.toPx(),
-                                    depthEffect = true,
-                                    chromaticAberration = true
-                                )
+                    .clip(pillShape)
+            ) {
+                // Dedicated blurred glass surface recorded into barGlassBackdrop so the lifted lens
+                // refracts BLURRED background photos (never sharp raw text!) + sharp dock icons.
+                val glassBgMod = if (useRealGlass) {
+                    Modifier
+                        .matchParentSize()
+                        .layerBackdrop(barGlassBackdrop)
+                        .drawBackdrop(
+                            backdrop = backdrop,
+                            shape = { pillShape },
+                            effects = {
+                                vibrancy()
+                                blur(10.dp.toPx())
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    lens(
+                                        refractionHeight = 20.dp.toPx(),
+                                        refractionAmount = 22.dp.toPx(),
+                                        depthEffect = true,
+                                        chromaticAberration = true
+                                    )
+                                }
+                            },
+                            onDrawSurface = {
+                                drawRect(color = surfaceTintColor, size = size)
                             }
-                        },
-                        onDrawSurface = {
-                            drawRect(color = surfaceTintColor, size = size)
-                        }
-                    )
-                    .border(
-                        width = 0.5.dp,
-                        color = Color.White.copy(alpha = if (isDark) 0.18f else 0.55f),
-                        shape = pillShape
-                    )
-                    .padding(DOCK_PILL_INSET)
-            } else {
-                Modifier
-                    .fillMaxWidth()
-                    .shadow(
-                        elevation = if (isDark) 12.dp else 8.dp,
-                        shape = pillShape,
-                        ambientColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.12f)
-                    )
-                    .liquidGlass(
-                        hazeState = hazeState,
-                        liquidGlassEnabled = liquidGlassEnabled,
-                        reduceDynamicBlur = reduceDynamicBlur,
-                        shape = pillShape
-                    )
-                    .padding(DOCK_PILL_INSET)
-            }
+                        )
+                        .border(
+                            width = 0.5.dp,
+                            color = Color.White.copy(alpha = if (isDark) 0.18f else 0.55f),
+                            shape = pillShape
+                        )
+                } else {
+                    Modifier
+                        .matchParentSize()
+                        .liquidGlass(
+                            hazeState = hazeState,
+                            liquidGlassEnabled = liquidGlassEnabled,
+                            reduceDynamicBlur = reduceDynamicBlur,
+                            shape = pillShape
+                        )
+                }
+                Box(modifier = glassBgMod)
 
-            Box(modifier = capsuleMod) {
+                Box(modifier = Modifier.fillMaxWidth().padding(DOCK_PILL_INSET)) {
                 // Flat resting selection pill (visible when settled or when glass is disabled)
                 if (tabWidthPx > 0f && (!useRealGlass || pill.isFlat)) {
                     FlatSelectionPill(
@@ -1057,7 +1059,7 @@ fun FloatingGlassDock(
                                 text = tab.label,
                                 color = tint,
                                 fontSize = 10.sp,
-                                letterSpacing = 0.5.sp,
+                                letterSpacing = 0.3.sp,
                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                                 maxLines = 1,
                                 softWrap = false
@@ -1065,6 +1067,8 @@ fun FloatingGlassDock(
                         }
                     }
                 }
+            }
+
             }
 
             // Lifted Liquid Glass lens rendered ABOVE the clipped bar capsule!
