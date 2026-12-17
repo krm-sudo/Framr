@@ -2,7 +2,8 @@ package com.app.framr.ui.screens
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -188,114 +189,106 @@ fun LibraryGrid(
             .background(bg)
             .nestedScroll(vaultNestedScroll)
     ) {
-        LazyVerticalGrid(
-            state = gridState,
-            columns = GridCells.Fixed(cols),
-            modifier = Modifier
-                .fillMaxSize()
-                .offset { IntOffset(0, (animatedPullPx * 0.48f).roundToInt()) },
-            contentPadding = PaddingValues(
-                start = 2.dp,
-                end = 2.dp,
-                top = if (onBack != null || inSelectionMode) 60.dp else 0.dp,
-                bottom = 126.dp
-            ),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            item(span = { GridItemSpan(cols) }, contentType = "header") {
-                if (isMainLibrary && !inSelectionMode) {
-                    // Clean centered Framr logo + wordmark (adapts to Dark/Light theme!)
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .statusBarsPadding()
-                            .padding(top = 14.dp, bottom = 14.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Image(
-                                painter = painterResource(
-                                    if (isDark) R.drawable.ic_framr_fg_light_ink else R.drawable.ic_framr_fg_dark_ink
-                                ),
-                                contentDescription = "Framr",
-                                modifier = Modifier.size(30.dp)
-                            )
-                            Spacer(Modifier.width(7.dp))
-                            Text(
-                                text = "Framr",
-                                fontSize = 23.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = (-0.5).sp,
-                                color = MaterialTheme.colorScheme.onBackground
-                            )
-                        }
-
-                    }
-                } else if (!inSelectionMode) {
-                    Column(
-                        modifier = Modifier
-                            .statusBarsPadding()
-                            .padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 14.dp)
-                    ) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.displayLarge,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        Text(
-                            text = if (isLoading && items.isEmpty()) "Memuat..." else subtitle,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+        val showSkeleton = isLoading && items.isEmpty()
+        AnimatedContent(
+            targetState = showSkeleton,
+            transitionSpec = {
+                fadeIn(tween(240, easing = FastOutSlowInEasing)) togetherWith
+                    fadeOut(tween(150, easing = FastOutSlowInEasing))
+            },
+            label = "libraryLoadFade"
+        ) { loadingSkeleton ->
+            if (loadingSkeleton) {
+                val pulseAlpha = rememberSkeletonPulseAlpha()
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(cols),
+                    userScrollEnabled = false,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = 2.dp,
+                        end = 2.dp,
+                        top = if (onBack != null || inSelectionMode) 60.dp else 0.dp,
+                        bottom = 126.dp
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    item(span = { GridItemSpan(cols) }, contentType = "header") {
+                        LibraryHeaderContent(
+                            isMainLibrary = isMainLibrary,
+                            inSelectionMode = inSelectionMode,
+                            isDark = isDark,
+                            title = title,
+                            subtitle = "Memuat..."
                         )
                     }
-                } else {
-                    Spacer(Modifier.statusBarsPadding().height(8.dp))
-                }
-            }
-
-            if (isLoading && items.isEmpty()) {
-                item(span = { GridItemSpan(cols) }, contentType = "skeleton_header_1") {
-                    ShimmerPillHeader(widthDp = 92)
-                }
-                items(count = cols * 2, contentType = { "skeleton_tile" }) {
-                    ShimmerGridTile()
-                }
-                item(span = { GridItemSpan(cols) }, contentType = "skeleton_header_2") {
-                    ShimmerPillHeader(widthDp = 74)
-                }
-                items(count = cols * 4, contentType = { "skeleton_tile" }) {
-                    ShimmerGridTile()
-                }
-            } else if (items.isEmpty()) {
-                item(span = { GridItemSpan(cols) }, contentType = "empty") {
-                    Box(
-                        modifier = Modifier.padding(top = 100.dp, start = 24.dp, end = 24.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "Belum ada foto atau video ditemukan.",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodyLarge
-                        )
+                    item(span = { GridItemSpan(cols) }, contentType = "skeleton_header_1") {
+                        SkeletonPillHeader(widthDp = 86, pulseAlpha = pulseAlpha)
+                    }
+                    items(count = cols * 2, contentType = { "skeleton_tile" }) {
+                        SkeletonGridTile(pulseAlpha = pulseAlpha)
+                    }
+                    item(span = { GridItemSpan(cols) }, contentType = "skeleton_header_2") {
+                        SkeletonPillHeader(widthDp = 68, pulseAlpha = pulseAlpha)
+                    }
+                    items(count = cols * 5, contentType = { "skeleton_tile" }) {
+                        SkeletonGridTile(pulseAlpha = pulseAlpha)
                     }
                 }
             } else {
-                items(
-                    items = items,
-                    key = { it.id * 2 + if (it.isVideo) 1 else 0 },
-                    contentType = { if (it.isVideo) "video" else "image" }
-                ) { item ->
-                    MediaThumbTile(
-                        item = item,
-                        inSelectionMode = inSelectionMode,
-                        isSelected = item.path in selectedPaths,
-                        onClick = { onItemClick(item) },
-                        onLongClick = { onItemLongClick(item) }
-                    )
+                LazyVerticalGrid(
+                    state = gridState,
+                    columns = GridCells.Fixed(cols),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .offset { IntOffset(0, (animatedPullPx * 0.48f).roundToInt()) },
+                    contentPadding = PaddingValues(
+                        start = 2.dp,
+                        end = 2.dp,
+                        top = if (onBack != null || inSelectionMode) 60.dp else 0.dp,
+                        bottom = 126.dp
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    item(span = { GridItemSpan(cols) }, contentType = "header") {
+                        LibraryHeaderContent(
+                            isMainLibrary = isMainLibrary,
+                            inSelectionMode = inSelectionMode,
+                            isDark = isDark,
+                            title = title,
+                            subtitle = subtitle
+                        )
+                    }
+
+                    if (items.isEmpty()) {
+                        item(span = { GridItemSpan(cols) }, contentType = "empty") {
+                            Box(
+                                modifier = Modifier.padding(top = 100.dp, start = 24.dp, end = 24.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "Belum ada foto atau video ditemukan.",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.bodyLarge
+                                )
+                            }
+                        }
+                    } else {
+                        items(
+                            items = items,
+                            key = { it.id * 2 + if (it.isVideo) 1 else 0 },
+                            contentType = { if (it.isVideo) "video" else "image" }
+                        ) { item ->
+                            MediaThumbTile(
+                                item = item,
+                                inSelectionMode = inSelectionMode,
+                                isSelected = item.path in selectedPaths,
+                                onClick = { onItemClick(item) },
+                                onLongClick = { onItemLongClick(item) }
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -451,6 +444,7 @@ fun MediaThumbTile(
             .data(item.uri)
             .size(280)
             .precision(Precision.INEXACT)
+            .crossfade(160)
             .memoryCachePolicy(CachePolicy.ENABLED)
             .diskCachePolicy(CachePolicy.ENABLED)
             .build()
@@ -551,30 +545,86 @@ fun MediaThumbTile(
 
 
 @Composable
-private fun rememberShimmerBrush(): Brush {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val base = if (isDark) Color(0xFF1C1C1E) else Color(0xFFE5E5EA)
-    val highlight = if (isDark) Color(0xFF323236) else Color(0xFFF6F6FA)
-    val transition = rememberInfiniteTransition(label = "galleryShimmer")
-    val shift by transition.animateFloat(
-        initialValue = -300f,
-        targetValue = 900f,
+private fun LibraryHeaderContent(
+    isMainLibrary: Boolean,
+    inSelectionMode: Boolean,
+    isDark: Boolean,
+    title: String,
+    subtitle: String
+) {
+    if (isMainLibrary && !inSelectionMode) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(top = 14.dp, bottom = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Image(
+                    painter = painterResource(
+                        if (isDark) R.drawable.ic_framr_fg_light_ink else R.drawable.ic_framr_fg_dark_ink
+                    ),
+                    contentDescription = "Framr",
+                    modifier = Modifier.size(30.dp)
+                )
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    text = "Framr",
+                    fontSize = 23.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.5).sp,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+            }
+        }
+    } else if (!inSelectionMode) {
+        Column(
+            modifier = Modifier
+                .statusBarsPadding()
+                .padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 14.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.displayLarge,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    } else {
+        Spacer(Modifier.statusBarsPadding().height(8.dp))
+    }
+}
+
+/**
+ * Calm, unified breathing opacity shared across all skeleton tiles (zero harsh per-tile spotlights!).
+ */
+@Composable
+private fun rememberSkeletonPulseAlpha(): Float {
+    val transition = rememberInfiniteTransition(label = "gallerySkeletonPulse")
+    val alpha by transition.animateFloat(
+        initialValue = 0.42f,
+        targetValue = 0.84f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1150, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
+            animation = tween(durationMillis = 880, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
         ),
-        label = "shimmerShift"
+        label = "skeletonAlpha"
     )
-    return Brush.linearGradient(
-        colors = listOf(base, highlight, base),
-        start = Offset(shift, shift * 0.4f),
-        end = Offset(shift + 320f, shift * 0.4f + 220f)
-    )
+    return alpha
 }
 
 @Composable
-private fun ShimmerPillHeader(widthDp: Int) {
-    val brush = rememberShimmerBrush()
+private fun SkeletonPillHeader(widthDp: Int, pulseAlpha: Float) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val fill = if (isDark) Color(0xFF1E1E22) else Color(0xFFE6E6EC)
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -584,21 +634,21 @@ private fun ShimmerPillHeader(widthDp: Int) {
         Box(
             modifier = Modifier
                 .width(widthDp.dp)
-                .height(16.dp)
+                .height(15.dp)
                 .clip(CircleShape)
-                .background(brush)
+                .background(fill.copy(alpha = pulseAlpha))
         )
     }
 }
 
 @Composable
-private fun ShimmerGridTile() {
-    val brush = rememberShimmerBrush()
+private fun SkeletonGridTile(pulseAlpha: Float) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val fill = if (isDark) Color(0xFF1A1A1E) else Color(0xFFE8E8EE)
     Box(
         modifier = Modifier
             .aspectRatio(1f)
-            .clip(RoundedCornerShape(3.dp))
-            .background(brush)
+            .background(fill.copy(alpha = pulseAlpha))
     )
 }
 

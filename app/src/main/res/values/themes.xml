@@ -2,5 +2,12 @@
     <style name="Theme.Framr" parent="android:Theme.Material.NoActionBar">
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:windowBackground">#F7F7F9</item>
+    </style>
+
+    <style name="Theme.Framr.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#F7F7F9</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_framr_fg_dark_ink</item>
+        <item name="postSplashScreenTheme">@style/Theme.Framr</item>
     </style>
 </resources>

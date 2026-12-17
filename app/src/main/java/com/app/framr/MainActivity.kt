@@ -17,22 +17,33 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -43,11 +54,22 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.app.framr.data.AlbumFolder
 import com.app.framr.data.AppIconSwitcher
 import com.app.framr.data.AppPreferences
@@ -60,7 +82,10 @@ import com.app.framr.data.VaultItem
 import com.app.framr.data.VaultManager
 import com.app.framr.ui.components.FloatingGlassDock
 import com.app.framr.ui.components.FloatingSelectionActionBar
+import com.app.framr.ui.components.IosIcons
+import com.app.framr.ui.components.LiquidGlassModalOverlay
 import com.app.framr.ui.components.LiquidGlassMoveFolderOverlay
+import com.app.framr.ui.components.bouncyClickable
 import com.app.framr.ui.components.MainTab
 import com.app.framr.ui.screens.AlbumsScreen
 import com.app.framr.ui.screens.AppearanceScreen
@@ -72,6 +97,7 @@ import com.app.framr.ui.screens.ViewerScreen
 import com.app.framr.ui.theme.FramrTheme
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -80,6 +106,7 @@ class MainActivity : FragmentActivity() {
     private lateinit var prefs: AppPreferences
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         prefs = AppPreferences(applicationContext)
@@ -183,56 +210,32 @@ private fun FramrRoot(
         isLoading = false
     }
 
-    LaunchedEffect(permissionGranted) {
-        if (permissionGranted) reloadAll()
+    var showSplashIntro by remember { mutableStateOf(true) }
+    var splashLogoEntered by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        splashLogoEntered = true
+        delay(480L)
+        showSplashIntro = false
     }
 
-    if (!permissionGranted) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(28.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Text("Framr", style = MaterialTheme.typography.displayLarge)
-                Text(
-                    text = "Izinkan akses penyimpanan agar Framr dapat mendeteksi folder foto/video, membuat framr_trash (15 hari), dan mengelola brankas privat.",
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                Button(
-                    shape = RoundedCornerShape(16.dp),
-                    onClick = {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                            val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
-                                data = Uri.parse("package:${activity.packageName}")
-                            }
-                            activity.startActivity(intent)
-                        } else {
-                            legacyPermLauncher.launch(
-                                arrayOf(
-                                    Manifest.permission.READ_EXTERNAL_STORAGE,
-                                    Manifest.permission.WRITE_EXTERNAL_STORAGE
-                                )
-                            )
-                        }
-                    }
-                ) {
-                    Text("Berikan Izin Penyimpanan")
-                }
-                TextButton(onClick = {
-                    permissionGranted = hasFullStoragePermission(activity)
-                }) {
-                    Text("Saya Sudah Mengizinkan")
+    // Automatically re-check storage permission when returning from Android Settings
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val nowGranted = hasFullStoragePermission(activity)
+                if (nowGranted != permissionGranted) {
+                    permissionGranted = nowGranted
                 }
             }
         }
-        return
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(permissionGranted) {
+        if (permissionGranted) reloadAll()
     }
 
     val albums = remember(mediaItems) { MediaRepository.groupByFolder(mediaItems) }
@@ -414,7 +417,7 @@ private fun FramrRoot(
                             items = mediaItems,
                             columns = settings.gridColumns,
                             isMainLibrary = true,
-                            isLoading = isLoading,
+                            isLoading = isLoading || !permissionGranted,
                             selectedPaths = selectedPaths,
                             onItemClick = { item ->
                                 if (selectedPaths.isNotEmpty()) {
@@ -543,6 +546,134 @@ private fun FramrRoot(
                 }
             }
         )
+
+        // Liquid Glass Storage Permission Popup floating directly over the main Gallery!
+        LiquidGlassModalOverlay(
+            visible = !permissionGranted && !showSplashIntro,
+            hazeState = hazeState,
+            liquidGlassEnabled = settings.liquidGlassEnabled,
+            reduceDynamicBlur = settings.reduceDynamicBlur,
+            onDismiss = {}
+        ) {
+            val isDarkModal = MaterialTheme.colorScheme.background.luminance() < 0.5f
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "Akses Penyimpanan",
+                    color = MaterialTheme.colorScheme.onBackground,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Box(
+                    modifier = Modifier
+                        .size(54.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(
+                            if (isDarkModal) Color.White.copy(alpha = 0.08f)
+                            else Color.Black.copy(alpha = 0.05f)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = IosIcons.Photos,
+                        contentDescription = null,
+                        tint = Color(0xFF0A84FF),
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
+                Text(
+                    text = "Izinkan Framr mengakses foto & video di perangkat agar semua album, Trash (15 hari), dan Brankas Privat dapat berfungsi.",
+                    textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 13.5.sp,
+                    lineHeight = 19.sp
+                )
+                Spacer(Modifier.height(2.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(CircleShape)
+                        .background(Color(0xFF0A84FF))
+                        .bouncyClickable(pressedScale = 0.96f) {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                                val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
+                                    data = Uri.parse("package:${activity.packageName}")
+                                }
+                                activity.startActivity(intent)
+                            } else {
+                                legacyPermLauncher.launch(
+                                    arrayOf(
+                                        Manifest.permission.READ_EXTERNAL_STORAGE,
+                                        Manifest.permission.WRITE_EXTERNAL_STORAGE
+                                    )
+                                )
+                            }
+                        }
+                        .padding(vertical = 13.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Izinkan Akses",
+                        color = Color.White,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(CircleShape)
+                        .bouncyClickable(pressedScale = 0.96f) {
+                            permissionGranted = hasFullStoragePermission(activity)
+                        }
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Saya Sudah Mengizinkan",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+        }
+
+        // Brief silky Framr Logo Splash Intro dissolving smoothly into the main Gallery
+        val splashScale by animateFloatAsState(
+            targetValue = if (splashLogoEntered) 1f else 0.86f,
+            animationSpec = spring(dampingRatio = 0.72f, stiffness = 360f),
+            label = "splashLogoScale"
+        )
+        AnimatedVisibility(
+            visible = showSplashIntro,
+            enter = fadeIn(tween(120)),
+            exit = fadeOut(tween(260, easing = FastOutSlowInEasing))
+        ) {
+            val isDarkSplash = MaterialTheme.colorScheme.background.luminance() < 0.5f
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    painter = painterResource(
+                        if (isDarkSplash) R.drawable.ic_framr_fg_light_ink else R.drawable.ic_framr_fg_dark_ink
+                    ),
+                    contentDescription = "Framr",
+                    modifier = Modifier
+                        .size(84.dp)
+                        .graphicsLayer {
+                            scaleX = splashScale
+                            scaleY = splashScale
+                        }
+                )
+            }
+        }
 
         // Fullscreen Viewer with HorizontalPager swipe left/right!
         viewerItems?.let { list ->

@@ -13,7 +13,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -60,6 +61,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -88,10 +90,12 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Android 13+ (API 33+) AGSL RuntimeShader for real iOS 26 Liquid Glass edge refraction
- * and subtle chromatic dispersion on capsule glass surfaces.
+ * Android 13+ (API 33+) AGSL RuntimeShader for the iOS 26 / BitChord dock capsule:
+ * - Rec.709 color vibrancy boost (1.28x) so photos & colors behind the glass glow vividly
+ * - Smooth capsule-SDF edge refraction along the outer 15px glass rim
+ * - Subtle 45-degree top-left / bottom-right directional specular catchlight
  */
-private const val LIQUID_GLASS_AGSL = """
+private const val LIQUID_DOCK_AGSL = """
     uniform shader inputShader;
     uniform float2 resolution;
 
@@ -101,18 +105,22 @@ private const val LIQUID_GLASS_AGSL = """
         return length(max(q, float2(0.0))) + min(max(q.x, q.y), 0.0) - r;
     }
 
+    half3 boostVibrancy(half3 c, float sat) {
+        half luma = dot(c, half3(0.2126, 0.7152, 0.0722));
+        return clamp(mix(half3(luma), c, half(sat)), half3(0.0), half3(1.0));
+    }
+
     half4 main(float2 fragCoord) {
         float2 halfSize = resolution * 0.5;
         float2 p = fragCoord - halfSize;
         float d = sdCapsule(p, halfSize);
 
-        // Refract near the glass rim (outer 16px band)
-        float rimBand = clamp(1.0 - (-d / 16.0), 0.0, 1.0);
+        float rimBand = clamp(1.0 - (-d / 15.0), 0.0, 1.0);
         float refractCurve = rimBand * rimBand;
 
         float2 dir = length(p) > 0.001 ? normalize(p) : float2(0.0);
-        float2 shift = dir * (refractCurve * 7.5);
-        float2 chroma = dir * (refractCurve * 1.8);
+        float2 shift = dir * (refractCurve * 8.0);
+        float2 chroma = dir * (refractCurve * 1.4);
 
         float2 cR = clamp(fragCoord - shift - chroma, float2(0.0), resolution - float2(1.0));
         float2 cG = clamp(fragCoord - shift,          float2(0.0), resolution - float2(1.0));
@@ -123,9 +131,72 @@ private const val LIQUID_GLASS_AGSL = """
         half b = inputShader.eval(cB).b;
         half a = inputShader.eval(cG).a;
 
-        // Subtle luminous rim lift
-        float lift = refractCurve * 0.08;
-        return half4(clamp(r + lift, 0.0, 1.0), clamp(g + lift, 0.0, 1.0), clamp(b + lift, 0.0, 1.0), a);
+        half3 rgb = boostVibrancy(half3(r, g, b), 1.28);
+
+        // 45-degree directional light catchlight on curved glass rim
+        float2 lightDir = normalize(float2(-0.7, -0.7));
+        float spec = pow(max(dot(dir, lightDir), 0.0), 2.0) * 0.14 +
+                     pow(max(dot(dir, -lightDir), 0.0), 2.5) * 0.09;
+        float lift = refractCurve * (0.05 + spec);
+        return half4(clamp(rgb + half3(lift), half3(0.0), half3(1.0)), a);
+    }
+"""
+
+/**
+ * Android 13+ (API 33+) AGSL RuntimeShader for the active iOS 26 Liquid Glass water-drop lens:
+ * - Convex magnification (1.09x) in the crystal-clear center
+ * - Strong Snell-like meniscus refraction along the outer 22px curved edge
+ * - Real RGB chromatic dispersion (cyan/amber prismatic fringe at the droplet rim)
+ * - 45-degree specular rim highlight
+ */
+private const val LIQUID_LENS_DROPLET_AGSL = """
+    uniform shader inputShader;
+    uniform float2 resolution;
+
+    float sdCapsule(float2 p, float2 halfSize) {
+        float r = min(halfSize.x, halfSize.y);
+        float2 q = abs(p) - (halfSize - float2(r));
+        return length(max(q, float2(0.0))) + min(max(q.x, q.y), 0.0) - r;
+    }
+
+    half3 boostVibrancy(half3 c, float sat) {
+        half luma = dot(c, half3(0.2126, 0.7152, 0.0722));
+        return clamp(mix(half3(luma), c, half(sat)), half3(0.0), half3(1.0));
+    }
+
+    half4 main(float2 fragCoord) {
+        float2 halfSize = resolution * 0.5;
+        float2 p = fragCoord - halfSize;
+        float d = sdCapsule(p, halfSize);
+
+        // Gentle convex magnification at the center + strong curved meniscus at the outer 22px rim
+        float rimBand = clamp(1.0 - (-d / 22.0), 0.0, 1.0);
+        float refractCurve = rimBand * rimBand * rimBand;
+
+        float2 dir = length(p) > 0.001 ? normalize(p) : float2(0.0);
+        // Magnify inward toward center (1.09x) + refract strongly at curved meniscus
+        float2 magCoord = halfSize + p * 0.915;
+        float2 shift = dir * (refractCurve * 15.5);
+        float2 chroma = dir * (refractCurve * 3.8);
+
+        float2 cR = clamp(magCoord - shift - chroma, float2(0.0), resolution - float2(1.0));
+        float2 cG = clamp(magCoord - shift,          float2(0.0), resolution - float2(1.0));
+        float2 cB = clamp(magCoord - shift + chroma, float2(0.0), resolution - float2(1.0));
+
+        half r = inputShader.eval(cR).r;
+        half g = inputShader.eval(cG).g;
+        half b = inputShader.eval(cB).b;
+        half a = inputShader.eval(cG).a;
+
+        half3 rgb = boostVibrancy(half3(r, g, b), 1.34);
+
+        // Crisp 45-degree specular rim on the water-drop lens
+        float2 lightDir = normalize(float2(-0.72, -0.69));
+        float specTopLeft = pow(max(dot(dir, lightDir), 0.0), 2.2) * 0.34;
+        float specBotRight = pow(max(dot(dir, -lightDir), 0.0), 2.6) * 0.22;
+        float lift = refractCurve * (0.10 + specTopLeft + specBotRight) + 0.03;
+
+        return half4(clamp(rgb + half3(lift), half3(0.0), half3(1.0)), a);
     }
 """
 
@@ -166,13 +237,16 @@ fun Modifier.bouncyClickable(
 }
 
 /**
- * Applies real GPU AGSL capsule edge refraction on Android 13+ (API 33+) when Liquid Glass is active.
+ * Applies real GPU AGSL refraction shader on Android 13+ (API 33+) when Liquid Glass is active.
  */
 @Composable
-fun Modifier.glassRefraction(enabled: Boolean): Modifier {
+fun Modifier.glassRefraction(
+    enabled: Boolean,
+    shaderSource: String = LIQUID_DOCK_AGSL
+): Modifier {
     if (!enabled || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return this
     var size by remember { mutableStateOf(IntSize.Zero) }
-    val shader = remember { runCatching { RuntimeShader(LIQUID_GLASS_AGSL) }.getOrNull() }
+    val shader = remember(shaderSource) { runCatching { RuntimeShader(shaderSource) }.getOrNull() }
     return this
         .onSizeChanged { size = it }
         .graphicsLayer {
@@ -189,7 +263,8 @@ fun Modifier.glassRefraction(enabled: Boolean): Modifier {
 
 /**
  * Crystal-clear iOS 26 / BitChord Liquid Glass surface modifier.
- * Low-haze optical clarity so colors & photos underneath shine vividly through the glass!
+ * Low-haze optical clarity (6dp on floating glass controls, 20dp on elevated modals)
+ * with 45-degree directional specular rim lighting.
  */
 @Composable
 fun Modifier.liquidGlass(
@@ -203,35 +278,40 @@ fun Modifier.liquidGlass(
     val isDark = darkOverride ?: (MaterialTheme.colorScheme.background.luminance() < 0.5f)
     val useRealBlur = liquidGlassEnabled && !reduceDynamicBlur
 
-    val baseTint = if (isDark) Color(0xFF0C0C10) else Color(0xFFFFFFFF)
+    val baseTint = if (isDark) Color(0xFF0A0A0E) else Color(0xFFFFFFFF)
     val tintAlpha = if (useRealBlur) {
         if (elevatedPopover) {
-            if (isDark) 0.46f else 0.68f
+            if (isDark) 0.48f else 0.72f
         } else {
-            if (isDark) 0.17f else 0.28f
+            if (isDark) 0.12f else 0.22f
         }
     } else {
         if (isDark) 0.88f else 0.94f
     }
 
+    // 45-degree iOS 26 directional specular rim (bright top-left & bottom-right catchlights)
     val rimBrush = if (isDark) {
-        Brush.verticalGradient(
-            0.0f to Color.White.copy(alpha = 0.58f),
-            0.20f to Color.White.copy(alpha = 0.18f),
-            0.55f to Color.White.copy(alpha = 0.08f),
-            0.86f to Color.White.copy(alpha = 0.22f),
-            1.0f to Color.White.copy(alpha = 0.42f)
+        Brush.linearGradient(
+            0.0f to Color.White.copy(alpha = 0.52f),
+            0.22f to Color.White.copy(alpha = 0.16f),
+            0.50f to Color.White.copy(alpha = 0.06f),
+            0.78f to Color.White.copy(alpha = 0.18f),
+            1.0f to Color.White.copy(alpha = 0.38f),
+            start = Offset(0f, 0f),
+            end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
         )
     } else {
-        Brush.verticalGradient(
+        Brush.linearGradient(
             0.0f to Color.White.copy(alpha = 0.98f),
-            0.25f to Color.White.copy(alpha = 0.60f),
-            0.65f to Color.Black.copy(alpha = 0.05f),
-            1.0f to Color.White.copy(alpha = 0.85f)
+            0.30f to Color.White.copy(alpha = 0.55f),
+            0.65f to Color.Black.copy(alpha = 0.06f),
+            1.0f to Color.White.copy(alpha = 0.85f),
+            start = Offset(0f, 0f),
+            end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
         )
     }
 
-    val outerStroke = if (isDark) Color.Black.copy(alpha = 0.42f) else Color.Black.copy(alpha = 0.08f)
+    val outerStroke = if (isDark) Color.Black.copy(alpha = 0.36f) else Color.Black.copy(alpha = 0.07f)
 
     val blurMod = if (useRealBlur) {
         this
@@ -241,7 +321,7 @@ fun Modifier.liquidGlass(
                 style = HazeStyle(
                     backgroundColor = baseTint,
                     tint = HazeTint(baseTint.copy(alpha = tintAlpha)),
-                    blurRadius = if (elevatedPopover) 20.dp else 11.dp,
+                    blurRadius = if (elevatedPopover) 20.dp else 6.dp,
                     noiseFactor = 0f
                 )
             )
@@ -252,12 +332,13 @@ fun Modifier.liquidGlass(
     }
 
     return blurMod
-        .border(width = 0.95.dp, brush = rimBrush, shape = shape)
+        .border(width = 0.85.dp, brush = rimBrush, shape = shape)
         .border(width = 0.35.dp, color = outerStroke, shape = shape)
 }
 
 /**
  * Floating circular Liquid Glass icon button (matches BitChord's top-left back & top-right more buttons).
+ * Generous 44dp circle with bold, optically dead-center 23dp SF-style icon.
  */
 @Composable
 fun GlassCircleButton(
@@ -269,7 +350,7 @@ fun GlassCircleButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     size: Dp = 44.dp,
-    iconSize: Dp = 20.dp,
+    iconSize: Dp = 23.dp,
     darkOverride: Boolean? = null,
     iconTintOverride: Color? = null
 ) {
@@ -703,11 +784,12 @@ enum class MainTab(val label: String) {
 }
 
 /**
- * Compact iOS 26 / BitChord Floating Liquid Glass Dock.
- * - Compact centered capsule (276dp) instead of stretched full-width bar.
- * - Real GPU AGSL edge refraction on the blurred glass backdrop (Android 13+).
- * - Crystal-clear refracting water-drop lens that lifts above the dock on slide
- *   without clipping, and only switches pages smoothly when the finger releases!
+ * Authentic iOS 26 / BitChord Floating Liquid Glass Dock.
+ * - Crystal-clear low-haze capsule (6dp blur) with AGSL Rec.709 vibrancy & edge refraction.
+ * - Idle state: clean, borderless translucent active pill (zero muddy gray box).
+ * - Touch-down & drag: instant unclipped water-drop magnifying lens with real AGSL
+ *   convex refraction + RGB chromatic dispersion + velocity-driven jelly stretch!
+ * - Pages switch cleanly ONLY when the finger lifts (zero mid-slide flicker).
  */
 @Composable
 fun FloatingGlassDock(
@@ -725,40 +807,40 @@ fun FloatingGlassDock(
     val tabs = MainTab.entries
     val selectedIndex = tabs.indexOf(selectedTab).toFloat()
 
-    var isDragging by remember { mutableStateOf(false) }
+    var isTouching by remember { mutableStateOf(false) }
     var dragFraction by remember { mutableFloatStateOf(selectedIndex) }
     var lastHapticIdx by remember { mutableIntStateOf(tabs.indexOf(selectedTab)) }
-    var dragVelocityBoost by remember { mutableFloatStateOf(0f) }
+    var velocityStretch by remember { mutableFloatStateOf(0f) }
 
-    val targetFraction = if (isDragging) dragFraction else selectedIndex
+    val targetFraction = if (isTouching) dragFraction else selectedIndex
     val indicatorFraction by animateFloatAsState(
         targetValue = targetFraction,
         animationSpec = if (reduceAnimation) {
             spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessHigh)
         } else {
             spring(
-                dampingRatio = if (isDragging) Spring.DampingRatioNoBouncy else 0.60f,
-                stiffness = if (isDragging) Spring.StiffnessHigh else 380f
+                dampingRatio = if (isTouching) 0.82f else 0.58f,
+                stiffness = if (isTouching) 880f else 360f
             )
         },
         label = "dockSlide"
     )
 
-    // Water-drop lens expands past the dock height when sliding (unclipped!)
+    // Unclipped water-drop lens swells above & below the dock the instant the finger touches!
     val lensScaleX by animateFloatAsState(
-        targetValue = if (isDragging && !reduceAnimation) (1.14f + dragVelocityBoost.coerceIn(0f, 0.10f)) else 1f,
-        animationSpec = spring(dampingRatio = 0.52f, stiffness = 440f),
+        targetValue = if (isTouching && !reduceAnimation) (1.13f + velocityStretch.coerceIn(0f, 0.14f)) else 1f,
+        animationSpec = spring(dampingRatio = 0.50f, stiffness = 460f),
         label = "lensStretchX"
     )
     val lensScaleY by animateFloatAsState(
-        targetValue = if (isDragging && !reduceAnimation) 1.26f else 1f,
-        animationSpec = spring(dampingRatio = 0.52f, stiffness = 440f),
+        targetValue = if (isTouching && !reduceAnimation) (1.25f - velocityStretch.coerceIn(0f, 0.06f)) else 1f,
+        animationSpec = spring(dampingRatio = 0.50f, stiffness = 460f),
         label = "lensLiftY"
     )
-    val lensGlowAlpha by animateFloatAsState(
-        targetValue = if (isDragging) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 360f),
-        label = "lensGlow"
+    val dropletProgress by animateFloatAsState(
+        targetValue = if (isTouching) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
+        label = "dropletProgress"
     )
 
     Box(
@@ -768,23 +850,26 @@ fun FloatingGlassDock(
             .padding(bottom = 14.dp),
         contentAlignment = Alignment.Center
     ) {
-        // Outer container is UNCLIPPED so the dragged liquid lens can swell slightly beyond 62dp height!
+        // Outer container is UNCLIPPED so the crystal water-drop lens swells organically outside 64dp!
         Box(
             modifier = Modifier
-                .width(276.dp)
-                .height(62.dp)
+                .width(272.dp)
+                .height(64.dp)
         ) {
-            // Layer 1: Refracting crystal-clear Liquid Glass capsule backdrop (separated so icons stay razor-sharp!)
+            // Layer 1: Vibrant crystal-clear Liquid Glass capsule backdrop (separated so icons stay crisp)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .shadow(
-                        elevation = if (isDark) 24.dp else 14.dp,
+                        elevation = if (isDark) 26.dp else 14.dp,
                         shape = CircleShape,
-                        ambientColor = Color.Black.copy(alpha = if (isDark) 0.58f else 0.18f),
-                        spotColor = Color.Black.copy(alpha = if (isDark) 0.58f else 0.18f)
+                        ambientColor = Color.Black.copy(alpha = if (isDark) 0.56f else 0.16f),
+                        spotColor = Color.Black.copy(alpha = if (isDark) 0.56f else 0.16f)
                     )
-                    .glassRefraction(enabled = liquidGlassEnabled && !reduceDynamicBlur)
+                    .glassRefraction(
+                        enabled = liquidGlassEnabled && !reduceDynamicBlur,
+                        shaderSource = LIQUID_DOCK_AGSL
+                    )
                     .liquidGlass(
                         hazeState = hazeState,
                         liquidGlassEnabled = liquidGlassEnabled,
@@ -793,7 +878,7 @@ fun FloatingGlassDock(
                     )
             )
 
-            // Layer 2: Unclipped sliding crystal lens + interactive SF-style tab icons
+            // Layer 2: Active Pill (idle) -> Real Refracting Crystal Water-Drop Lens (touched/sliding)
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
@@ -802,53 +887,50 @@ fun FloatingGlassDock(
                 val innerWidthPx = with(density) { maxWidth.toPx() }
                 val slotWidthDp = maxWidth / tabs.size
                 val slotWidthPx = innerWidthPx / tabs.size
+                val useRealBlur = liquidGlassEnabled && !reduceDynamicBlur
 
-                // Resting soft glass pill vs. crystal-clear water-drop lens while sliding!
-                val pillFill = if (isDragging) {
-                    Brush.verticalGradient(
-                        0.0f to Color.White.copy(alpha = if (isDark) 0.22f else 0.55f),
-                        0.38f to Color.White.copy(alpha = if (isDark) 0.04f else 0.12f),
-                        0.78f to Color.White.copy(alpha = if (isDark) 0.06f else 0.18f),
-                        1.0f to Color.White.copy(alpha = if (isDark) 0.18f else 0.48f)
-                    )
+                // Idle pill: clean, airy, borderless translucent highlight (matches BitChord & iOS 26!)
+                val idleFillColor = if (isDark) {
+                    Color.White.copy(alpha = 0.14f * (1f - dropletProgress))
                 } else {
-                    if (isDark) {
-                        Brush.verticalGradient(
-                            listOf(
-                                Color.White.copy(alpha = 0.16f),
-                                Color.White.copy(alpha = 0.09f)
-                            )
-                        )
-                    } else {
-                        Brush.verticalGradient(
-                            listOf(
-                                Color.White.copy(alpha = 0.78f),
-                                Color.White.copy(alpha = 0.52f)
-                            )
-                        )
-                    }
+                    Color.Black.copy(alpha = 0.08f * (1f - dropletProgress))
                 }
 
-                // Prismatic specular rim (iOS 26 liquid droplet edge)
-                val lensRim = if (isDragging) {
-                    Brush.linearGradient(
-                        listOf(
-                            Color(0xFF7AD7FF).copy(alpha = 0.72f * lensGlowAlpha + 0.2f),
-                            Color.White.copy(alpha = 0.96f),
-                            Color(0xFFFFD6B8).copy(alpha = 0.58f * lensGlowAlpha + 0.18f)
+                // Active water-drop meniscus specular rim (visible smoothly when touching/dragging)
+                val dropletRim = Brush.linearGradient(
+                    0.0f to Color.White.copy(alpha = 0.96f * dropletProgress),
+                    0.22f to Color(0xFF7AD7FF).copy(alpha = 0.68f * dropletProgress),
+                    0.50f to Color.White.copy(alpha = 0.18f * dropletProgress),
+                    0.78f to Color(0xFFFFD4B0).copy(alpha = 0.55f * dropletProgress),
+                    1.0f to Color.White.copy(alpha = 0.88f * dropletProgress),
+                    start = Offset(0f, 0f),
+                    end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+                )
+
+                val dropletBackdropMod = if (useRealBlur && dropletProgress > 0.05f) {
+                    Modifier
+                        .glassRefraction(
+                            enabled = true,
+                            shaderSource = LIQUID_LENS_DROPLET_AGSL
                         )
-                    )
+                        .clip(CircleShape)
+                        .hazeEffect(
+                            state = hazeState,
+                            style = HazeStyle(
+                                backgroundColor = Color.Transparent,
+                                tint = HazeTint(
+                                    (if (isDark) Color.White else Color.White)
+                                        .copy(alpha = (if (isDark) 0.05f else 0.14f) * dropletProgress)
+                                ),
+                                blurRadius = 1.5.dp,
+                                noiseFactor = 0f
+                            )
+                        )
                 } else {
-                    Brush.verticalGradient(
-                        listOf(
-                            if (isDark) Color.White.copy(alpha = 0.34f) else Color.White.copy(alpha = 0.95f),
-                            if (isDark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.05f),
-                            if (isDark) Color.White.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.80f)
-                        )
-                    )
+                    Modifier.clip(CircleShape)
                 }
 
-                // Sliding Liquid Lens Droplet
+                // Sliding Indicator / Magnifying Water-Drop Lens
                 Box(
                     modifier = Modifier
                         .offset {
@@ -860,96 +942,110 @@ fun FloatingGlassDock(
                             scaleX = lensScaleX
                             scaleY = lensScaleY
                         }
-                        .clip(CircleShape)
-                        .background(pillFill)
+                        .shadow(
+                            elevation = (14f * dropletProgress).dp,
+                            shape = CircleShape,
+                            ambientColor = Color.Black.copy(alpha = 0.35f * dropletProgress),
+                            spotColor = Color.Black.copy(alpha = 0.35f * dropletProgress)
+                        )
+                        .then(dropletBackdropMod)
+                        .background(idleFillColor)
                         .drawBehind {
-                            if (isDragging) {
-                                // Top curved specular sheen inside the droplet
+                            if (dropletProgress > 0.05f) {
+                                // Subtle curved top specular arc inside the water droplet
                                 drawRoundRect(
                                     brush = Brush.verticalGradient(
-                                        0.0f to Color.White.copy(alpha = if (isDark) 0.36f else 0.68f),
-                                        0.42f to Color.Transparent
+                                        0.0f to Color.White.copy(alpha = (if (isDark) 0.30f else 0.58f) * dropletProgress),
+                                        0.36f to Color.Transparent
                                     ),
                                     cornerRadius = CornerRadius(size.height / 2f, size.height / 2f)
                                 )
                                 drawRoundRect(
                                     brush = Brush.verticalGradient(
-                                        0.62f to Color.Transparent,
-                                        1.0f to Color.White.copy(alpha = if (isDark) 0.22f else 0.45f)
+                                        0.68f to Color.Transparent,
+                                        1.0f to Color.White.copy(alpha = (if (isDark) 0.16f else 0.38f) * dropletProgress)
                                     ),
                                     cornerRadius = CornerRadius(size.height / 2f, size.height / 2f),
-                                    style = Stroke(width = 1.8.dp.toPx())
+                                    style = Stroke(width = 1.4.dp.toPx())
                                 )
                             }
                         }
-                        .border(
-                            width = if (isDragging) 1.35.dp else 0.8.dp,
-                            brush = lensRim,
-                            shape = CircleShape
+                        .then(
+                            if (dropletProgress > 0.05f) {
+                                Modifier.border(
+                                    width = (1.25f * dropletProgress).dp,
+                                    brush = dropletRim,
+                                    shape = CircleShape
+                                )
+                            } else {
+                                Modifier
+                            }
                         )
                 )
 
-                // Interactive Tab Row — drag scrubs ONLY the lens, release switches the page!
+                // Unified instant-touch + liquid-drag gesture handler (pages switch ONLY on finger release!)
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
-                        .pointerInput(tabs.size, slotWidthPx) {
-                            detectHorizontalDragGestures(
-                                onDragStart = { offset ->
-                                    isDragging = true
-                                    val f = ((offset.x / slotWidthPx) - 0.5f)
+                        .pointerInput(tabs.size, slotWidthPx, selectedTab) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                isTouching = true
+                                var currentF = ((down.position.x / slotWidthPx) - 0.5f)
+                                    .coerceIn(0f, (tabs.size - 1).toFloat())
+                                dragFraction = currentF
+                                velocityStretch = 0.03f
+                                val startIdx = currentF.roundToInt().coerceIn(0, tabs.lastIndex)
+                                lastHapticIdx = startIdx
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+
+                                var lastX = down.position.x
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    if (!change.pressed) {
+                                        val finalIdx = dragFraction.roundToInt().coerceIn(0, tabs.lastIndex)
+                                        isTouching = false
+                                        velocityStretch = 0f
+                                        if (tabs[finalIdx] != selectedTab) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            onSelect(tabs[finalIdx])
+                                        }
+                                        break
+                                    }
+                                    val dx = change.position.x - lastX
+                                    lastX = change.position.x
+                                    currentF = ((change.position.x / slotWidthPx) - 0.5f)
                                         .coerceIn(0f, (tabs.size - 1).toFloat())
-                                    dragFraction = f
-                                    dragVelocityBoost = 0.04f
-                                    val idx = f.roundToInt().coerceIn(0, tabs.lastIndex)
-                                    lastHapticIdx = idx
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                },
-                                onHorizontalDrag = { change, dragAmount ->
-                                    change.consume()
-                                    val f = ((change.position.x / slotWidthPx) - 0.5f)
-                                        .coerceIn(0f, (tabs.size - 1).toFloat())
-                                    dragFraction = f
-                                    dragVelocityBoost = (abs(dragAmount) / 24f).coerceIn(0f, 0.10f)
-                                    val idx = f.roundToInt().coerceIn(0, tabs.lastIndex)
+                                    dragFraction = currentF
+                                    velocityStretch = (abs(dx) / 18f).coerceIn(0f, 0.14f)
+
+                                    val idx = currentF.roundToInt().coerceIn(0, tabs.lastIndex)
                                     if (idx != lastHapticIdx) {
                                         lastHapticIdx = idx
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     }
-                                },
-                                onDragEnd = {
-                                    val finalIdx = dragFraction.roundToInt().coerceIn(0, tabs.lastIndex)
-                                    isDragging = false
-                                    dragVelocityBoost = 0f
-                                    if (tabs[finalIdx] != selectedTab) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        onSelect(tabs[finalIdx])
-                                    }
-                                },
-                                onDragCancel = {
-                                    isDragging = false
-                                    dragVelocityBoost = 0f
+                                    change.consume()
                                 }
-                            )
+                                isTouching = false
+                                velocityStretch = 0f
+                            }
                         }
                 ) {
                     tabs.forEachIndexed { idx, tab ->
                         val proximity = (1f - abs(indicatorFraction - idx)).coerceIn(0f, 1f)
                         val isHighlighted = proximity > 0.52f
                         val inactiveColor = MaterialTheme.colorScheme.onBackground.copy(
-                            alpha = if (isDark) 0.78f else 0.65f
+                            alpha = if (isDark) 0.80f else 0.66f
                         )
                         val tint = if (isHighlighted) IosAccentBlue else inactiveColor
-                        val magnify = if (isDragging) 1f + (0.16f * proximity) else 0.96f + (0.06f * proximity)
+                        val iconMagnify = 1f + (0.16f * proximity * dropletProgress) + (0.04f * proximity)
+                        val labelMagnify = 1f + (0.07f * proximity * dropletProgress)
 
                         Column(
                             modifier = Modifier
                                 .weight(1f)
-                                .fillMaxHeight()
-                                .clip(CircleShape)
-                                .bouncyClickable(pressedScale = 0.92f) {
-                                    onSelect(tab)
-                                },
+                                .fillMaxHeight(),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
@@ -958,12 +1054,13 @@ fun FloatingGlassDock(
                                 contentDescription = tab.label,
                                 tint = tint,
                                 modifier = Modifier
-                                    .size(22.dp)
+                                    .size(23.dp)
                                     .graphicsLayer {
-                                        scaleX = magnify
-                                        scaleY = magnify
+                                        scaleX = iconMagnify
+                                        scaleY = iconMagnify
                                     }
                             )
+                            Spacer(Modifier.height(2.dp))
                             Text(
                                 text = tab.label,
                                 color = tint,
@@ -973,9 +1070,8 @@ fun FloatingGlassDock(
                                 maxLines = 1,
                                 softWrap = false,
                                 modifier = Modifier.graphicsLayer {
-                                    val ts = if (isDragging) 1f + (0.06f * proximity) else 1f
-                                    scaleX = ts
-                                    scaleY = ts
+                                    scaleX = labelMagnify
+                                    scaleY = labelMagnify
                                 }
                             )
                         }

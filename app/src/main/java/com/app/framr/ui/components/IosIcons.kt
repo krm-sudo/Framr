@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathBuilder
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 
@@ -24,6 +25,13 @@ object IosIcons {
             viewportWidth = 24f,
             viewportHeight = 24f
         ).apply(block).build()
+    }
+
+    private fun PathBuilder.circle(cx: Float, cy: Float, r: Float) {
+        moveTo(cx - r, cy)
+        arcTo(r, r, 0f, true, true, cx + r, cy)
+        arcTo(r, r, 0f, true, true, cx - r, cy)
+        close()
     }
 
     /** SF `photo.on.rectangle.angled` — Galeri */
@@ -76,11 +84,9 @@ object IosIcons {
                 curveTo(15.1f, 13.3f, 15.9f, 13.4f, 16.3f, 13.9f)
                 lineTo(18.2f, 16.4f)
             }
-            // Sun dot
+            // Sun dot (dead-center)
             path(fill = Ink) {
-                moveTo(14.5f, 10.8f)
-                arcTo(1.15f, 1.15f, 0f, true, true, 14.5f, 10.79f)
-                close()
+                circle(14.5f, 11.2f, 1.25f)
             }
         }
     }
@@ -136,9 +142,7 @@ object IosIcons {
                 moveTo(12.5f, 6.5f); lineTo(20.5f, 6.5f)
             }
             path(stroke = Ink, strokeLineWidth = 1.85f) {
-                moveTo(10f, 4.3f)
-                arcTo(2.2f, 2.2f, 0f, true, true, 9.99f, 4.3f)
-                close()
+                circle(10f, 6.5f, 2.2f)
             }
             // Row 2
             path(stroke = Ink, strokeLineWidth = 1.85f, strokeLineCap = StrokeCap.Round) {
@@ -146,9 +150,7 @@ object IosIcons {
                 moveTo(17.5f, 12f); lineTo(20.5f, 12f)
             }
             path(stroke = Ink, strokeLineWidth = 1.85f) {
-                moveTo(15f, 9.8f)
-                arcTo(2.2f, 2.2f, 0f, true, true, 14.99f, 9.8f)
-                close()
+                circle(15f, 12f, 2.2f)
             }
             // Row 3
             path(stroke = Ink, strokeLineWidth = 1.85f, strokeLineCap = StrokeCap.Round) {
@@ -156,36 +158,34 @@ object IosIcons {
                 moveTo(11.5f, 17.5f); lineTo(20.5f, 17.5f)
             }
             path(stroke = Ink, strokeLineWidth = 1.85f) {
-                moveTo(9f, 15.3f)
-                arcTo(2.2f, 2.2f, 0f, true, true, 8.99f, 15.3f)
-                close()
+                circle(9f, 17.5f, 2.2f)
             }
         }
     }
 
-    /** SF `chevron.left` — Back */
+    /** SF `chevron.left` — Back (bold & optically centered in glass circle) */
     val ChevronLeft: ImageVector by lazy {
         icon("IosChevronLeft") {
             path(
                 stroke = Ink,
-                strokeLineWidth = 2.15f,
+                strokeLineWidth = 2.4f,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round
             ) {
-                moveTo(14.8f, 5.2f)
-                lineTo(8.2f, 12f)
-                lineTo(14.8f, 18.8f)
+                moveTo(15.2f, 4.2f)
+                lineTo(7.4f, 12f)
+                lineTo(15.2f, 19.8f)
             }
         }
     }
 
-    /** SF `ellipsis` — More (...) */
+    /** SF `ellipsis` — More (...) dead-center crisp iOS 26 dots */
     val Ellipsis: ImageVector by lazy {
         icon("IosEllipsis") {
             path(fill = Ink) {
-                moveTo(6.2f, 12f); arcTo(1.55f, 1.55f, 0f, true, true, 6.2f, 11.99f); close()
-                moveTo(12f, 12f); arcTo(1.55f, 1.55f, 0f, true, true, 12f, 11.99f); close()
-                moveTo(17.8f, 12f); arcTo(1.55f, 1.55f, 0f, true, true, 17.8f, 11.99f); close()
+                circle(5.4f, 12f, 2.0f)
+                circle(12f, 12f, 2.0f)
+                circle(18.6f, 12f, 2.0f)
             }
         }
     }
