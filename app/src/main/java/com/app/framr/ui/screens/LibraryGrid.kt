@@ -710,7 +710,7 @@ private fun SmartCategoryStrip(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(5.dp),
                 modifier = Modifier
-                    .width(72.dp)
+                    .width(78.dp)
                     .bouncyClickable(pressedScale = 0.92f) { onSelect(cat) }
             ) {
                 Box(
@@ -729,9 +729,10 @@ private fun SmartCategoryStrip(
                 Text(
                     text = cat.name,
                     color = MaterialTheme.colorScheme.onBackground,
-                    fontSize = 11.5.sp,
+                    fontSize = 10.5.sp,
                     fontWeight = FontWeight.SemiBold,
-                    maxLines = 1
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
         }

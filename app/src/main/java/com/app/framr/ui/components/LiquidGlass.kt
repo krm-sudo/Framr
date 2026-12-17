@@ -797,12 +797,11 @@ enum class MainTab(val label: String) {
 }
 
 /**
- * Authentic, crystal-clear Floating Liquid Glass Dock powered by io.github.kyant0:backdrop!
- * - Always-mounted GPU Backdrop lens (no shader teardown/rebuild hitch on touch!).
- * - Zero layout pass during drag: moves via pure GPU translationX inside graphicsLayer.
- * - Crystal-clear optical calibration: gentle blur & refraction so icons/text stay sharp &
- *   readable inside the droplet instead of turning into a warped dark smudge.
- * - Balanced wider capsule proportions matching the clean floating dock aesthetic.
+ * Authentic BitChord-calibrated Liquid Glass Dock powered by io.github.kyant0:backdrop!
+ * - CRITICAL: Uses layout Modifier.offset { IntOffset(...) } (NOT graphicsLayer translationX) so
+ *   Backdrop's sampling matrix tracks the lens accurately across every tab pixel!
+ * - Compact capsule (292dp x 64dp) with rounded juicy water-drop lens proportions.
+ * - True fluid liquid bounce & velocity-driven jelly stretch on slide and release.
  */
 @Composable
 fun FloatingGlassDock(
@@ -829,7 +828,6 @@ fun FloatingGlassDock(
 
     var isTouching by remember { mutableStateOf(false) }
     var highlightedIdx by remember { mutableIntStateOf(selectedIndex) }
-    // Direct float state read ONLY in draw/graphicsLayer phase for zero-jitter drag tracking!
     var liveDragFraction by remember { mutableFloatStateOf(selectedIndex.toFloat()) }
 
     LaunchedEffect(selectedIndex, isTouching) {
@@ -840,7 +838,7 @@ fun FloatingGlassDock(
                 animationSpec = if (reduceAnimation) {
                     spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessHigh)
                 } else {
-                    spring(dampingRatio = 0.72f, stiffness = 460f)
+                    spring(dampingRatio = 0.56f, stiffness = 360f)
                 }
             )
             liveDragFraction = indicatorAnim.value
@@ -855,56 +853,55 @@ fun FloatingGlassDock(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(start = 24.dp, end = 24.dp, bottom = 14.dp),
+            .padding(bottom = 14.dp),
         contentAlignment = Alignment.Center
     ) {
-        // Outer container is UNCLIPPED so the water-drop lens swells organically outside 64dp!
+        // Compact centered capsule matching BitChord's balanced floating dock proportions
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 360.dp)
+                .width(292.dp)
                 .height(64.dp)
         ) {
-            // Layer 1: Crystal-clear Liquid Glass Dock Capsule (gentle blur = vivid colors!)
+            // Layer 1: Crystal-clear Liquid Glass Dock Capsule
             val capsuleMod = if (useRealGlass) {
                 Modifier
                     .fillMaxSize()
                     .shadow(
-                        elevation = if (isDark) 20.dp else 12.dp,
+                        elevation = if (isDark) 22.dp else 12.dp,
                         shape = CircleShape,
-                        ambientColor = Color.Black.copy(alpha = if (isDark) 0.48f else 0.14f),
-                        spotColor = Color.Black.copy(alpha = if (isDark) 0.48f else 0.14f)
+                        ambientColor = Color.Black.copy(alpha = if (isDark) 0.50f else 0.14f),
+                        spotColor = Color.Black.copy(alpha = if (isDark) 0.50f else 0.14f)
                     )
                     .drawBackdrop(
                         backdrop = backdrop,
                         shape = { CircleShape },
                         effects = {
                             vibrancy()
-                            blur(4.dp.toPx())
+                            blur(5.dp.toPx())
                             lens(
-                                refractionHeight = 12.dp.toPx(),
-                                refractionAmount = 16.dp.toPx(),
+                                refractionHeight = 14.dp.toPx(),
+                                refractionAmount = 20.dp.toPx(),
                                 chromaticAberration = false
                             )
                         },
                         onDrawSurface = {
                             drawRect(
-                                if (isDark) Color(0xFF141418).copy(alpha = 0.16f)
-                                else Color.White.copy(alpha = 0.28f)
+                                if (isDark) Color(0xFF141418).copy(alpha = 0.18f)
+                                else Color.White.copy(alpha = 0.30f)
                             )
                         }
                     )
                     .border(
-                        width = 0.8.dp,
+                        width = 0.85.dp,
                         brush = Brush.verticalGradient(
                             if (isDark) listOf(
-                                Color.White.copy(alpha = 0.42f),
+                                Color.White.copy(alpha = 0.44f),
                                 Color.White.copy(alpha = 0.10f),
-                                Color.White.copy(alpha = 0.26f)
+                                Color.White.copy(alpha = 0.28f)
                             ) else listOf(
-                                Color.White.copy(alpha = 0.90f),
+                                Color.White.copy(alpha = 0.92f),
                                 Color.Black.copy(alpha = 0.06f),
-                                Color.White.copy(alpha = 0.72f)
+                                Color.White.copy(alpha = 0.74f)
                             )
                         ),
                         shape = CircleShape
@@ -926,13 +923,14 @@ fun FloatingGlassDock(
             }
             Box(modifier = capsuleMod)
 
-            // Layer 2 & 3: Tab Slots (captured once into tabsBackdrop) + Always-mounted Water-Drop Lens
+            // Layer 2 & 3: Tab Slots (captured into tabsBackdrop) + Accurate Offset Water-Drop Lens
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(4.dp)
             ) {
                 val innerWidthPx = with(density) { maxWidth.toPx() }
+                val innerHeightPx = with(density) { maxHeight.toPx() }
                 val slotWidthDp = maxWidth / tabs.size
                 val slotWidthPx = innerWidthPx / tabs.size
 
@@ -942,19 +940,21 @@ fun FloatingGlassDock(
                         .fillMaxSize()
                         .layerBackdrop(tabsBackdrop)
                 ) {
-                    // Clean, airy, borderless active pill while idle (pure GPU translationX!)
+                    // Clean, airy, borderless active pill while idle
                     Box(
                         modifier = Modifier
+                            .offset {
+                                val f = if (isTouching) liveDragFraction else indicatorAnim.value
+                                IntOffset((f * slotWidthPx).roundToInt(), 0)
+                            }
                             .width(slotWidthDp)
                             .fillMaxHeight()
                             .graphicsLayer {
-                                val f = if (isTouching) liveDragFraction else indicatorAnim.value
-                                translationX = f * slotWidthPx
                                 alpha = (1f - dropletAnim.value).coerceIn(0f, 1f)
                             }
                             .clip(CircleShape)
                             .background(
-                                if (isDark) Color.White.copy(alpha = 0.15f)
+                                if (isDark) Color.White.copy(alpha = 0.16f)
                                 else Color.Black.copy(alpha = 0.08f)
                             )
                     )
@@ -963,7 +963,7 @@ fun FloatingGlassDock(
                         tabs.forEachIndexed { idx, tab ->
                             val isHighlighted = idx == highlightedIdx
                             val inactiveColor = MaterialTheme.colorScheme.onBackground.copy(
-                                alpha = if (isDark) 0.84f else 0.68f
+                                alpha = if (isDark) 0.86f else 0.68f
                             )
                             val tint = if (isHighlighted) IosAccentBlue else inactiveColor
 
@@ -995,69 +995,92 @@ fun FloatingGlassDock(
                     }
                 }
 
-                // Sibling B: ALWAYS-MOUNTED crystal-clear Water-Drop Lens (zero shader rebuild stutter!)
+                // Sibling B: REAL Kyant0 Backdrop Water-Drop Lens using LAYOUT offset so sampling
+                // matches the exact icon & photo directly underneath the lens!
+                val lensWidthDp = (slotWidthDp - 8.dp).coerceAtLeast(68.dp)
+                val lensBaseInsetPx = with(density) { ((slotWidthDp - lensWidthDp) / 2f).toPx() }
+                val lensWidthPx = with(density) { lensWidthDp.toPx() }
+
                 val dropletMod = if (useRealGlass) {
                     Modifier
-                        .width(slotWidthDp)
-                        .fillMaxHeight()
-                        .graphicsLayer {
+                        .offset {
                             val f = if (isTouching) liveDragFraction else indicatorAnim.value
-                            translationX = f * slotWidthPx
-                            scaleX = scaleXAnim.value
-                            scaleY = scaleYAnim.value
-                            alpha = dropletAnim.value.coerceIn(0f, 1f)
+                            val sx = scaleXAnim.value
+                            val sy = scaleYAnim.value
+                            val centerX = f * slotWidthPx + lensBaseInsetPx
+                            // Center-pivot compensation for scale so droplet swells evenly in all directions
+                            val compX = (1f - sx) * lensWidthPx * 0.5f
+                            val compY = (1f - sy) * innerHeightPx * 0.5f
+                            IntOffset(
+                                (centerX + compX).roundToInt(),
+                                compY.roundToInt()
+                            )
                         }
+                        .width(lensWidthDp)
+                        .fillMaxHeight()
                         .drawBackdrop(
                             backdrop = combinedBackdrop,
                             shape = { CircleShape },
                             effects = {
-                                // Crystal-clear optical lens: sharp readable icons + subtle chromatic rim!
                                 vibrancy()
-                                blur(0.4.dp.toPx())
+                                blur(0.dp.toPx())
                                 lens(
-                                    refractionHeight = 7.dp.toPx(),
-                                    refractionAmount = 12.dp.toPx(),
-                                    depthEffect = false,
+                                    refractionHeight = 10.dp.toPx(),
+                                    refractionAmount = 16.dp.toPx(),
+                                    depthEffect = true,
                                     chromaticAberration = true
                                 )
+                            },
+                            layerBlock = {
+                                scaleX = scaleXAnim.value
+                                scaleY = scaleYAnim.value
+                                alpha = dropletAnim.value.coerceIn(0f, 1f)
                             },
                             onDrawSurface = {
                                 drawRect(
                                     Color.White.copy(
-                                        alpha = if (isDark) 0.09f else 0.18f
+                                        alpha = (if (isDark) 0.10f else 0.20f)
                                     )
                                 )
                             }
                         )
+                        .graphicsLayer {
+                            // Sync specular rim outline with droplet scale & visibility
+                            scaleX = scaleXAnim.value
+                            scaleY = scaleYAnim.value
+                            alpha = dropletAnim.value.coerceIn(0f, 1f)
+                        }
                         .border(
-                            width = 1.dp,
+                            width = 1.1.dp,
                             brush = Brush.verticalGradient(
                                 listOf(
-                                    Color.White.copy(alpha = 0.78f),
-                                    Color.White.copy(alpha = 0.18f),
-                                    Color.White.copy(alpha = 0.52f)
+                                    Color.White.copy(alpha = 0.88f),
+                                    Color.White.copy(alpha = 0.22f),
+                                    Color.White.copy(alpha = 0.62f)
                                 )
                             ),
                             shape = CircleShape
                         )
                 } else {
                     Modifier
-                        .width(slotWidthDp)
+                        .offset {
+                            val f = if (isTouching) liveDragFraction else indicatorAnim.value
+                            IntOffset((f * slotWidthPx + lensBaseInsetPx).roundToInt(), 0)
+                        }
+                        .width(lensWidthDp)
                         .fillMaxHeight()
                         .graphicsLayer {
-                            val f = if (isTouching) liveDragFraction else indicatorAnim.value
-                            translationX = f * slotWidthPx
                             scaleX = scaleXAnim.value
                             scaleY = scaleYAnim.value
                             alpha = dropletAnim.value.coerceIn(0f, 1f)
                         }
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.20f))
-                        .border(1.dp, Color.White.copy(alpha = 0.55f), CircleShape)
+                        .background(Color.White.copy(alpha = 0.22f))
+                        .border(1.dp, Color.White.copy(alpha = 0.58f), CircleShape)
                 }
                 Box(modifier = dropletMod)
 
-                // Sibling C: Zero-jitter direct-tracking gesture overlay (switches ONLY on finger lift!)
+                // Sibling C: Fluid instant-touch & bounce gesture overlay (switches ONLY on release!)
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -1068,22 +1091,22 @@ fun FloatingGlassDock(
                                 var currentF = ((down.position.x / slotWidthPx) - 0.5f)
                                     .coerceIn(0f, (tabs.size - 1).toFloat())
                                 liveDragFraction = currentF
-                                val startIdx = currentF.roundToInt().coerceIn(0, tabs.lastIndex)
-                                highlightedIdx = startIdx
+                                highlightedIdx = currentF.roundToInt().coerceIn(0, tabs.lastIndex)
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
 
                                 scope.launch {
-                                    dropletAnim.animateTo(1f, spring(dampingRatio = 0.80f, stiffness = 560f))
+                                    dropletAnim.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 500f))
                                 }
                                 if (!reduceAnimation) {
                                     scope.launch {
-                                        scaleXAnim.animateTo(1.08f, spring(dampingRatio = 0.65f, stiffness = 500f))
+                                        scaleXAnim.animateTo(1.12f, spring(dampingRatio = 0.48f, stiffness = 420f))
                                     }
                                     scope.launch {
-                                        scaleYAnim.animateTo(1.18f, spring(dampingRatio = 0.65f, stiffness = 500f))
+                                        scaleYAnim.animateTo(1.26f, spring(dampingRatio = 0.48f, stiffness = 420f))
                                     }
                                 }
 
+                                var lastX = down.position.x
                                 while (true) {
                                     val event = awaitPointerEvent()
                                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
@@ -1092,18 +1115,18 @@ fun FloatingGlassDock(
                                         scope.launch { indicatorAnim.snapTo(currentF) }
                                         isTouching = false
                                         scope.launch {
-                                            dropletAnim.animateTo(0f, spring(dampingRatio = 0.82f, stiffness = 520f))
+                                            dropletAnim.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = 460f))
                                         }
                                         scope.launch {
-                                            scaleXAnim.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 500f))
+                                            scaleXAnim.animateTo(1f, spring(dampingRatio = 0.50f, stiffness = 380f))
                                         }
                                         scope.launch {
-                                            scaleYAnim.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 500f))
+                                            scaleYAnim.animateTo(1f, spring(dampingRatio = 0.50f, stiffness = 380f))
                                         }
                                         scope.launch {
                                             indicatorAnim.animateTo(
                                                 finalIdx.toFloat(),
-                                                spring(dampingRatio = 0.72f, stiffness = 460f)
+                                                spring(dampingRatio = 0.56f, stiffness = 360f)
                                             )
                                         }
                                         if (tabs[finalIdx] != selectedTab) {
@@ -1112,10 +1135,21 @@ fun FloatingGlassDock(
                                         }
                                         break
                                     }
-                                    // Direct synchronous state write — zero coroutine lag per pixel!
+                                    val dx = change.position.x - lastX
+                                    lastX = change.position.x
                                     currentF = ((change.position.x / slotWidthPx) - 0.5f)
                                         .coerceIn(0f, (tabs.size - 1).toFloat())
                                     liveDragFraction = currentF
+
+                                    if (!reduceAnimation) {
+                                        val stretch = (abs(dx) / 14f).coerceIn(0f, 0.16f)
+                                        scope.launch {
+                                            scaleXAnim.animateTo(1.12f + stretch, spring(dampingRatio = 0.52f, stiffness = 540f))
+                                        }
+                                        scope.launch {
+                                            scaleYAnim.animateTo(1.26f - (stretch * 0.35f), spring(dampingRatio = 0.52f, stiffness = 540f))
+                                        }
+                                    }
 
                                     val idx = currentF.roundToInt().coerceIn(0, tabs.lastIndex)
                                     if (idx != highlightedIdx) {
