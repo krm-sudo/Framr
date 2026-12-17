@@ -1,4 +1,4 @@
-package com.fathan.framr.data
+package com.app.framr.data
 
 import android.content.ComponentName
 import android.content.Context

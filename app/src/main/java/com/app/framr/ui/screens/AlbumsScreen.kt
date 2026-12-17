@@ -1,4 +1,4 @@
-package com.fathan.framr.ui.screens
+package com.app.framr.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -19,15 +19,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import com.fathan.framr.data.AlbumFolder
+import coil.request.CachePolicy
+import coil.request.ImageRequest
+import coil.size.Precision
+import com.app.framr.data.AlbumFolder
 
 @Composable
 fun AlbumsScreen(
@@ -35,16 +40,17 @@ fun AlbumsScreen(
     onAlbumClick: (AlbumFolder) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 112.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        item(span = { GridItemSpan(2) }) {
+        item(span = { GridItemSpan(2) }, contentType = "header") {
             Column(
                 modifier = Modifier
                     .statusBarsPadding()
@@ -52,9 +58,9 @@ fun AlbumsScreen(
             ) {
                 Text(
                     text = "Album",
-                    fontSize = 32.sp,
+                    fontSize = 30.sp,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.8).sp,
+                    letterSpacing = (-0.6).sp,
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
@@ -65,7 +71,16 @@ fun AlbumsScreen(
             }
         }
 
-        items(albums, key = { it.name }) { album ->
+        items(albums, key = { it.name }, contentType = { "album" }) { album ->
+            val req = remember(album.coverItem.uri) {
+                ImageRequest.Builder(context)
+                    .data(album.coverItem.uri)
+                    .size(360)
+                    .precision(Precision.INEXACT)
+                    .memoryCachePolicy(CachePolicy.ENABLED)
+                    .diskCachePolicy(CachePolicy.ENABLED)
+                    .build()
+            }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -79,7 +94,7 @@ fun AlbumsScreen(
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                 ) {
                     AsyncImage(
-                        model = album.coverItem.uri,
+                        model = req,
                         contentDescription = album.name,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()

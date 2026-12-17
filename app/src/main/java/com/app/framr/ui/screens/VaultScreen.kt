@@ -1,4 +1,4 @@
-package com.fathan.framr.ui.screens
+package com.app.framr.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -31,7 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import com.fathan.framr.data.VaultItem
+import com.app.framr.data.VaultItem
 import java.io.File
 
 @Composable
@@ -53,10 +53,20 @@ fun VaultScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) {
-                Icon(Icons.Rounded.ArrowBackIosNew, "Kembali", modifier = Modifier.size(18.dp))
+                Icon(
+                    Icons.Rounded.ArrowBackIosNew,
+                    "Kembali",
+                    tint = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.size(18.dp)
+                )
             }
             Column {
-                Text("Brankas Privat", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "Brankas Privat",
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
                 Text(
                     "Tersembunyi dari galeri & aplikasi lain",
                     fontSize = 12.sp,
@@ -79,7 +89,7 @@ fun VaultScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                            .background(MaterialTheme.colorScheme.surface)
                             .padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -95,14 +105,19 @@ fun VaultScreen(
                             item.displayName,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Medium,
                             fontSize = 14.sp,
+                            color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier
                                 .weight(1f)
                                 .padding(horizontal = 12.dp)
                         )
                         IconButton(onClick = { onUnhide(item) }) {
-                            Icon(Icons.Rounded.LockOpen, "Tampilkan Kembali")
+                            Icon(
+                                Icons.Rounded.LockOpen,
+                                "Tampilkan Kembali",
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
                         }
                     }
                 }

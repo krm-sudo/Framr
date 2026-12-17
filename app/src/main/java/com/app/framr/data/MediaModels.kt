@@ -1,7 +1,9 @@
-package com.fathan.framr.data
+package com.app.framr.data
 
 import android.net.Uri
+import androidx.compose.runtime.Immutable
 
+@Immutable
 data class MediaItem(
     val id: Long,
     val uri: Uri,
@@ -17,6 +19,7 @@ data class MediaItem(
     val dateModifiedSec: Long
 )
 
+@Immutable
 data class AlbumFolder(
     val name: String,
     val coverItem: MediaItem,
@@ -24,6 +27,7 @@ data class AlbumFolder(
     val items: List<MediaItem>
 )
 
+@Immutable
 data class TrashedItem(
     val trashPath: String,
     val originalPath: String,
@@ -37,6 +41,7 @@ data class TrashedItem(
     }
 }
 
+@Immutable
 data class VaultItem(
     val vaultPath: String,
     val originalPath: String,

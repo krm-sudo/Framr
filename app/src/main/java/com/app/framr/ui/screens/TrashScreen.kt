@@ -1,4 +1,4 @@
-package com.fathan.framr.ui.screens
+package com.app.framr.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -34,7 +34,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import com.fathan.framr.data.TrashedItem
+import com.app.framr.data.TrashedItem
 import java.io.File
 
 @Composable
@@ -60,12 +60,22 @@ fun TrashScreen(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.Rounded.ArrowBackIosNew, "Kembali", modifier = Modifier.size(18.dp))
+                    Icon(
+                        Icons.Rounded.ArrowBackIosNew,
+                        "Kembali",
+                        tint = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
                 Column {
-                    Text("Trash", fontSize = 22.sp, fontWeight = FontWeight.Bold)
                     Text(
-                        "Disimpan di framr_trash (15 hari)",
+                        "Trash",
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Text(
+                        "Folder framr_trash · 15 hari",
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -92,7 +102,7 @@ fun TrashScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                            .background(MaterialTheme.colorScheme.surface)
                             .padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -113,8 +123,9 @@ fun TrashScreen(
                                 item.displayName,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 14.sp
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 14.sp,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 "Sisa ${item.daysLeft()} hari",
@@ -123,7 +134,11 @@ fun TrashScreen(
                             )
                         }
                         IconButton(onClick = { onRestore(item) }) {
-                            Icon(Icons.Rounded.RestoreFromTrash, "Restore")
+                            Icon(
+                                Icons.Rounded.RestoreFromTrash,
+                                "Restore",
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
                         }
                         IconButton(onClick = { onDeleteForever(item) }) {
                             Icon(Icons.Rounded.DeleteForever, "Hapus Permanen", tint = Color(0xFFFF453A))

@@ -1,10 +1,12 @@
-package com.fathan.framr.ui.screens
+package com.app.framr.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -17,20 +19,26 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import com.fathan.framr.data.MediaItem
+import coil.request.CachePolicy
+import coil.request.ImageRequest
+import coil.size.Precision
+import com.app.framr.data.MediaItem
 import java.util.Locale
 
 @Composable
@@ -38,6 +46,7 @@ fun LibraryGrid(
     title: String,
     subtitle: String,
     items: List<MediaItem>,
+    isLoading: Boolean = false,
     onItemClick: (MediaItem) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -46,37 +55,48 @@ fun LibraryGrid(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(start = 2.dp, end = 2.dp, bottom = 112.dp),
+        contentPadding = PaddingValues(start = 2.dp, end = 2.dp, bottom = 116.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        item(span = { GridItemSpan(3) }) {
-            Box(
+        item(span = { GridItemSpan(3) }, contentType = "header") {
+            Column(
                 modifier = Modifier
                     .statusBarsPadding()
                     .padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 14.dp)
             ) {
-                androidx.compose.foundation.layout.Column {
-                    Text(
-                        text = title,
-                        fontSize = 32.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.8).sp,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Text(
-                        text = subtitle,
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(
+                    text = title,
+                    fontSize = 30.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.6).sp,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Text(
+                    text = if (isLoading && items.isEmpty()) "Memuat galeri..." else subtitle,
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
 
-        if (items.isEmpty()) {
-            item(span = { GridItemSpan(3) }) {
+        if (isLoading && items.isEmpty()) {
+            item(span = { GridItemSpan(3) }, contentType = "loading") {
                 Box(
-                    modifier = Modifier.padding(top = 80.dp, start = 24.dp, end = 24.dp),
+                    modifier = Modifier.padding(top = 120.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(
+                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
+            }
+        } else if (items.isEmpty()) {
+            item(span = { GridItemSpan(3) }, contentType = "empty") {
+                Box(
+                    modifier = Modifier.padding(top = 100.dp, start = 24.dp, end = 24.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -87,7 +107,11 @@ fun LibraryGrid(
                 }
             }
         } else {
-            items(items, key = { it.path }) { item ->
+            items(
+                items = items,
+                key = { it.id * 2 + if (it.isVideo) 1 else 0 },
+                contentType = { if (it.isVideo) "video" else "image" }
+            ) { item ->
                 MediaThumbTile(item = item, onClick = { onItemClick(item) })
             }
         }
@@ -99,6 +123,16 @@ fun MediaThumbTile(
     item: MediaItem,
     onClick: () -> Unit
 ) {
+    val context = LocalContext.current
+    val request = remember(item.uri) {
+        ImageRequest.Builder(context)
+            .data(item.uri)
+            .size(280)
+            .precision(Precision.INEXACT)
+            .memoryCachePolicy(CachePolicy.ENABLED)
+            .diskCachePolicy(CachePolicy.ENABLED)
+            .build()
+    }
     Box(
         modifier = Modifier
             .aspectRatio(1f)
@@ -107,7 +141,7 @@ fun MediaThumbTile(
             .clickable(onClick = onClick)
     ) {
         AsyncImage(
-            model = item.uri,
+            model = request,
             contentDescription = item.displayName,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()
@@ -118,10 +152,10 @@ fun MediaThumbTile(
                     .align(Alignment.BottomEnd)
                     .padding(5.dp)
                     .clip(RoundedCornerShape(6.dp))
-                    .background(Color.Black.copy(alpha = 0.55f))
+                    .background(Color.Black.copy(alpha = 0.6f))
                     .padding(horizontal = 5.dp, vertical = 2.dp)
             ) {
-                androidx.compose.foundation.layout.Row(
+                Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {

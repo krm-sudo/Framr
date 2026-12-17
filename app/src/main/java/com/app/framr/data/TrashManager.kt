@@ -1,4 +1,4 @@
-package com.fathan.framr.data
+package com.app.framr.data
 
 import android.content.Context
 import android.os.Environment
@@ -69,8 +69,7 @@ object TrashManager {
         if (!src.exists()) return@withContext false
         val trashDir = getTrashDir()
         val dest = File(trashDir, "${System.currentTimeMillis()}_${src.name}")
-        val moved = moveFileSafely(src, dest)
-        if (!moved) return@withContext false
+        if (!moveFileSafely(src, dest)) return@withContext false
 
         val current = loadTrashedItems(context).toMutableList()
         current.add(

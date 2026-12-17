@@ -5,15 +5,15 @@ plugins {
 }
 
 android {
-    namespace = "com.fathan.framr"
+    namespace = "com.app.framr"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.fathan.framr"
+        applicationId = "com.app.framr"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -54,7 +54,6 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.fragment:fragment-ktx:1.8.5")
 
-    // Jetpack Compose + Material 3
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.ui:ui-tooling-preview")
@@ -63,18 +62,18 @@ dependencies {
     implementation("androidx.compose.animation:animation")
     implementation("androidx.compose.foundation:foundation")
 
-    // Liquid Glass blur engine (Haze)
+    // Real-time Liquid Glass blur (Haze)
     implementation("dev.chrisbanes.haze:haze:1.3.1")
 
-    // Image & Video thumbnails (Coil)
+    // Fast cached image & video thumbnails (Coil)
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("io.coil-kt:coil-video:2.7.0")
 
-    // Video player (Media3 ExoPlayer)
+    // Smooth video playback (Media3 ExoPlayer)
     implementation("androidx.media3:media3-exoplayer:1.5.0")
     implementation("androidx.media3:media3-ui:1.5.0")
 
-    // Vault lock (Fingerprint + Screen Lock PIN/Pattern/Password)
+    // Vault lock (Fingerprint / Face / Screen lock PIN/Pattern/Password)
     implementation("androidx.biometric:biometric:1.1.0")
 
     // 15-day trash auto cleanup (WorkManager)

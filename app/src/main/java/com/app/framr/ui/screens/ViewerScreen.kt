@@ -1,4 +1,4 @@
-package com.fathan.framr.ui.screens
+package com.app.framr.ui.screens
 
 import android.app.WallpaperManager
 import android.content.Intent
@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -65,9 +66,9 @@ import androidx.media3.common.MediaItem as ExoMediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
-import com.fathan.framr.data.GlassStyle
-import com.fathan.framr.data.MediaItem
-import com.fathan.framr.ui.components.liquidGlass
+import com.app.framr.data.GlassStyle
+import com.app.framr.data.MediaItem
+import com.app.framr.ui.components.liquidGlass
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.Dispatchers
@@ -112,7 +113,6 @@ fun ViewerScreen(
             .fillMaxSize()
             .background(Color.Black.copy(alpha = (1f - (dragOffsetY.coerceAtLeast(0f) / 900f)).coerceIn(0.3f, 1f)))
     ) {
-        // Content layer behind Liquid Glass controls
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -156,7 +156,6 @@ fun ViewerScreen(
             }
         }
 
-        // Top Liquid Glass Bar
         AnimatedVisibility(
             visible = chromeVisible,
             enter = fadeIn(),
@@ -179,8 +178,8 @@ fun ViewerScreen(
                 ) {
                     IconButton(onClick = onClose) {
                         Icon(
-                            imageVector = Icons.Rounded.ArrowBackIosNew,
-                            contentDescription = "Kembali",
+                            Icons.Rounded.ArrowBackIosNew,
+                            "Kembali",
                             tint = Color.White,
                             modifier = Modifier.size(18.dp)
                         )
@@ -194,8 +193,8 @@ fun ViewerScreen(
                 ) {
                     IconButton(onClick = { showInfo = true }) {
                         Icon(
-                            imageVector = Icons.Rounded.Info,
-                            contentDescription = "Info",
+                            Icons.Rounded.Info,
+                            "Info",
                             tint = Color.White,
                             modifier = Modifier.size(20.dp)
                         )
@@ -204,7 +203,6 @@ fun ViewerScreen(
             }
         }
 
-        // Bottom Liquid Glass Action Pill
         AnimatedVisibility(
             visible = chromeVisible,
             enter = fadeIn(),
@@ -269,6 +267,9 @@ fun ViewerScreen(
         val sizeMb = String.format(Locale.US, "%.2f MB", item.sizeBytes / 1_048_576.0)
         AlertDialog(
             onDismissRequest = { showInfo = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            textContentColor = MaterialTheme.colorScheme.onSurface,
             shape = RoundedCornerShape(24.dp),
             title = { Text(item.displayName, fontWeight = FontWeight.SemiBold, fontSize = 16.sp) },
             text = {
@@ -277,7 +278,7 @@ fun ViewerScreen(
                     Text("Resolusi: ${item.width} × ${item.height}", fontSize = 13.sp)
                     Text("Ukuran: $sizeMb", fontSize = 13.sp)
                     Text("Tanggal: $dateStr", fontSize = 13.sp)
-                    Text("Lokasi: ${item.path}", fontSize = 11.sp, color = Color.Gray)
+                    Text("Lokasi: ${item.path}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             },
             confirmButton = {
@@ -289,6 +290,9 @@ fun ViewerScreen(
     if (showWallpaperDialog) {
         AlertDialog(
             onDismissRequest = { showWallpaperDialog = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            textContentColor = MaterialTheme.colorScheme.onSurface,
             shape = RoundedCornerShape(24.dp),
             title = { Text("Jadikan Wallpaper", fontWeight = FontWeight.SemiBold) },
             text = {

@@ -1,6 +1,7 @@
-package com.fathan.framr.data
+package com.app.framr.data
 
 import android.content.Context
+import androidx.compose.runtime.Immutable
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
@@ -28,6 +29,7 @@ enum class AppIconVariant(val aliasSuffix: String, val label: String) {
     STONE(".IconStone", "Stone")
 }
 
+@Immutable
 data class FramrSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val glassStyle: GlassStyle = GlassStyle.BALANCED,

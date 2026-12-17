@@ -1,4 +1,4 @@
-package com.fathan.framr
+package com.app.framr
 
 import android.Manifest
 import android.content.Intent
@@ -16,10 +16,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,7 +28,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -45,25 +47,25 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
-import com.fathan.framr.data.AlbumFolder
-import com.fathan.framr.data.AppIconSwitcher
-import com.fathan.framr.data.AppPreferences
-import com.fathan.framr.data.FramrSettings
-import com.fathan.framr.data.MediaItem
-import com.fathan.framr.data.MediaRepository
-import com.fathan.framr.data.TrashManager
-import com.fathan.framr.data.TrashedItem
-import com.fathan.framr.data.VaultItem
-import com.fathan.framr.data.VaultManager
-import com.fathan.framr.ui.components.FloatingGlassDock
-import com.fathan.framr.ui.components.MainTab
-import com.fathan.framr.ui.screens.AlbumsScreen
-import com.fathan.framr.ui.screens.LibraryGrid
-import com.fathan.framr.ui.screens.SettingsScreen
-import com.fathan.framr.ui.screens.TrashScreen
-import com.fathan.framr.ui.screens.VaultScreen
-import com.fathan.framr.ui.screens.ViewerScreen
-import com.fathan.framr.ui.theme.FramrTheme
+import com.app.framr.data.AlbumFolder
+import com.app.framr.data.AppIconSwitcher
+import com.app.framr.data.AppPreferences
+import com.app.framr.data.FramrSettings
+import com.app.framr.data.MediaItem
+import com.app.framr.data.MediaRepository
+import com.app.framr.data.TrashManager
+import com.app.framr.data.TrashedItem
+import com.app.framr.data.VaultItem
+import com.app.framr.data.VaultManager
+import com.app.framr.ui.components.FloatingGlassDock
+import com.app.framr.ui.components.MainTab
+import com.app.framr.ui.screens.AlbumsScreen
+import com.app.framr.ui.screens.LibraryGrid
+import com.app.framr.ui.screens.SettingsScreen
+import com.app.framr.ui.screens.TrashScreen
+import com.app.framr.ui.screens.VaultScreen
+import com.app.framr.ui.screens.ViewerScreen
+import com.app.framr.ui.theme.FramrTheme
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.launch
@@ -81,11 +83,17 @@ class MainActivity : FragmentActivity() {
         setContent {
             val settings by prefs.settingsFlow.collectAsState(initial = FramrSettings())
             FramrTheme(themeMode = settings.themeMode) {
-                FramrRoot(
-                    activity = this,
-                    prefs = prefs,
-                    settings = settings
-                )
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background,
+                    contentColor = MaterialTheme.colorScheme.onBackground
+                ) {
+                    FramrRoot(
+                        activity = this,
+                        prefs = prefs,
+                        settings = settings
+                    )
+                }
             }
         }
     }
@@ -95,7 +103,7 @@ class MainActivity : FragmentActivity() {
         val authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG or
             BiometricManager.Authenticators.DEVICE_CREDENTIAL
         if (manager.canAuthenticate(authenticators) != BiometricManager.BIOMETRIC_SUCCESS) {
-            Toast.makeText(this, "Aktifkan kunci layar HP terlebih dulu untuk mengunci Brankas", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Aktifkan kunci layar HP terlebih dulu", Toast.LENGTH_LONG).show()
             onSuccess()
             return
         }
@@ -143,7 +151,8 @@ private fun FramrRoot(
 
     var permissionGranted by remember { mutableStateOf(hasFullStoragePermission(activity)) }
     var selectedTab by remember { mutableStateOf(MainTab.LIBRARY) }
-    var mediaItems by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
+    var mediaItems by remember { mutableStateOf(MediaRepository.getCachedMedia()) }
+    var isLoading by remember { mutableStateOf(mediaItems.isEmpty()) }
     var trashItems by remember { mutableStateOf<List<TrashedItem>>(emptyList()) }
     var vaultItems by remember { mutableStateOf<List<VaultItem>>(emptyList()) }
 
@@ -157,9 +166,11 @@ private fun FramrRoot(
     ) { permissionGranted = hasFullStoragePermission(activity) }
 
     suspend fun reloadAll() {
+        isLoading = mediaItems.isEmpty()
         mediaItems = MediaRepository.loadAllMedia(activity)
         trashItems = TrashManager.loadTrashedItems(activity)
         vaultItems = VaultManager.loadVaultItems(activity)
+        isLoading = false
     }
 
     LaunchedEffect(permissionGranted) {
@@ -170,7 +181,6 @@ private fun FramrRoot(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
                 .padding(28.dp),
             contentAlignment = Alignment.Center
         ) {
@@ -205,7 +215,7 @@ private fun FramrRoot(
                 ) {
                     Text("Berikan Izin Penyimpanan")
                 }
-                androidx.compose.material3.TextButton(onClick = {
+                TextButton(onClick = {
                     permissionGranted = hasFullStoragePermission(activity)
                 }) {
                     Text("Saya Sudah Mengizinkan")
@@ -218,7 +228,6 @@ private fun FramrRoot(
     val albums = remember(mediaItems) { MediaRepository.groupByFolder(mediaItems) }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Primary scrollable content (marked as hazeSource for Liquid Glass dock)
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -265,13 +274,16 @@ private fun FramrRoot(
                         title = album.name,
                         subtitle = "${album.count} item · ketuk tab Album untuk kembali",
                         items = album.items,
+                        isLoading = false,
                         onItemClick = { activeItem = it }
                     )
                 }
 
                 else -> AnimatedContent(
                     targetState = selectedTab,
-                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                    transitionSpec = {
+                        fadeIn(animationSpec = tween(160)) togetherWith fadeOut(animationSpec = tween(120))
+                    },
                     label = "tabSwitch"
                 ) { tab ->
                     when (tab) {
@@ -279,6 +291,7 @@ private fun FramrRoot(
                             title = "Framr",
                             subtitle = "${mediaItems.size} foto & video",
                             items = mediaItems,
+                            isLoading = isLoading,
                             onItemClick = { activeItem = it }
                         )
 
@@ -314,7 +327,6 @@ private fun FramrRoot(
             }
         }
 
-        // Selective Floating Liquid Glass Dock
         if (!showTrash && !showVault && activeItem == null) {
             FloatingGlassDock(
                 selectedTab = selectedTab,
@@ -328,7 +340,6 @@ private fun FramrRoot(
             )
         }
 
-        // Fullscreen Viewer overlay
         activeItem?.let { item ->
             ViewerScreen(
                 item = item,
