@@ -109,6 +109,8 @@ import com.app.framr.ui.screens.SwipeCleanerScreen
 import com.app.framr.ui.screens.TrashScreen
 import com.app.framr.ui.screens.VaultScreen
 import com.app.framr.ui.screens.ViewerScreen
+import com.app.framr.ui.screens.VideoEditorScreen
+import com.app.framr.ui.screens.PhotoEditorScreen
 import com.app.framr.ui.theme.FramrTheme
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -241,6 +243,7 @@ private fun FramrRoot(
     var activeAlbumName by remember { mutableStateOf<String?>(null) }
     var activeSmartCategoryId by remember { mutableStateOf<String?>(null) }
     var viewerItems by remember { mutableStateOf<List<MediaItem>?>(null) }
+    var editingItem by remember { mutableStateOf<MediaItem?>(null) }
     var viewerInitialIndex by remember { mutableIntStateOf(0) }
     var selectedPaths by remember { mutableStateOf<Set<String>>(emptySet()) }
     var forceSelectionMode by remember { mutableStateOf(false) }
@@ -708,6 +711,9 @@ private fun FramrRoot(
                             onScrollDateModeChange = { mode ->
                                 scope.launch { prefs.setScrollDateMode(mode) }
                             },
+                            onVideoSeekSecondsChange = { sec ->
+                                scope.launch { prefs.setVideoSeekSeconds(sec) }
+                            },
                             onOpenAppearance = { showAppearance = true },
                             onOpenTrash = { showTrash = true },
                             onResetDefaults = { showResetSettingsConfirm = true }
@@ -1107,6 +1113,7 @@ private fun FramrRoot(
                 favorites = settings.favorites,
                 liquidGlassEnabled = settings.liquidGlassEnabled,
                 reduceDynamicBlur = settings.reduceDynamicBlur,
+                videoSeekSeconds = settings.videoSeekSeconds,
                 albums = albums,
                 onClose = {
                     viewerItems = null
@@ -1157,8 +1164,39 @@ private fun FramrRoot(
                             reloadAll()
                         }
                     }
-                }
+                },
+                onEditItem = { item -> editingItem = item },
+                onMediaCreated = { scope.launch { reloadAll() } }
             )
+        }
+
+        // Built-in iPhone-style Photo Editor & Lossless Video Trimmer overlay
+        editingItem?.let { target ->
+            if (target.isVideo) {
+                VideoEditorScreen(
+                    item = target,
+                    liquidGlassEnabled = settings.liquidGlassEnabled,
+                    reduceDynamicBlur = settings.reduceDynamicBlur,
+                    onClose = { editingItem = null },
+                    onSaved = {
+                        editingItem = null
+                        viewerItems = null
+                        scope.launch { reloadAll() }
+                    }
+                )
+            } else {
+                PhotoEditorScreen(
+                    item = target,
+                    liquidGlassEnabled = settings.liquidGlassEnabled,
+                    reduceDynamicBlur = settings.reduceDynamicBlur,
+                    onClose = { editingItem = null },
+                    onSaved = {
+                        editingItem = null
+                        viewerItems = null
+                        scope.launch { reloadAll() }
+                    }
+                )
+            }
         }
     }
 }

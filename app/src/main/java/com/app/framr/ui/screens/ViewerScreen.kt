@@ -122,6 +122,7 @@ import com.app.framr.data.MediaItem
 import com.app.framr.data.PrivacyShareHelper
 import com.app.framr.ui.components.GlassCircleButton
 import com.app.framr.ui.components.VideoLiquidGlassOrb
+import com.app.framr.ui.components.VideoSeekLiquidGlassOrb
 import com.app.framr.ui.components.IosIcons
 import com.app.framr.ui.components.LiquidGlassConfirmOverlay
 import com.app.framr.ui.components.LiquidGlassModalOverlay
@@ -149,12 +150,15 @@ fun ViewerScreen(
     favorites: Set<String>,
     liquidGlassEnabled: Boolean,
     reduceDynamicBlur: Boolean,
+    videoSeekSeconds: Int = 10,
     albums: List<AlbumFolder>,
     onClose: () -> Unit,
     onToggleFavorite: (MediaItem) -> Unit,
     onMoveToFolder: (MediaItem, File) -> Unit,
     onMoveToTrash: (MediaItem) -> Unit,
-    onHideToVault: (MediaItem) -> Unit
+    onHideToVault: (MediaItem) -> Unit,
+    onEditItem: (MediaItem) -> Unit = {},
+    onMediaCreated: () -> Unit = {}
 ) {
     if (items.isEmpty()) {
         onClose()
@@ -217,7 +221,7 @@ fun ViewerScreen(
 
     var activeVideoHasPlayed by remember(pagerState.currentPage) { mutableStateOf(false) }
     var activeVideoIsPlaying by remember(pagerState.currentPage) { mutableStateOf(false) }
-    var activeVideoPositionMs by remember(pagerState.currentPage) { mutableLongStateOf(0L) }
+    val activeVideoPositionMsRef = remember(pagerState.currentPage) { LongArray(1) }
     var captureFlashTarget by remember { mutableFloatStateOf(0f) }
     var isCapturingFrame by remember { mutableStateOf(false) }
     val captureFlashAlpha by animateFloatAsState(
@@ -247,6 +251,7 @@ fun ViewerScreen(
                     item = media,
                     isActivePage = isActivePage,
                     playbackSpeed = if (isActivePage) playbackSpeed else 1f,
+                    videoSeekSeconds = videoSeekSeconds,
                     chromeVisible = chromeVisible,
                     hazeState = hazeState,
                     liquidGlassEnabled = liquidGlassEnabled,
@@ -254,9 +259,13 @@ fun ViewerScreen(
                     onToggleChrome = { chromeVisible = !chromeVisible },
                     onPlaybackStateChange = { playing, posMs ->
                         if (isActivePage) {
-                            activeVideoIsPlaying = playing
-                            activeVideoPositionMs = posMs
-                            if (playing) activeVideoHasPlayed = true
+                            activeVideoPositionMsRef[0] = posMs
+                            if (activeVideoIsPlaying != playing) {
+                                activeVideoIsPlaying = playing
+                            }
+                            if (playing && !activeVideoHasPlayed) {
+                                activeVideoHasPlayed = true
+                            }
                         }
                     }
                 )
@@ -484,6 +493,9 @@ fun ViewerScreen(
                         ViewerDockIcon(IosIcons.InfoCircle, "Info Media", Color.White) {
                             showInfo = true
                         }
+                        ViewerDockIcon(IosIcons.Settings, if (currentItem.isVideo) "Potong Video" else "Edit Foto", Color.White) {
+                            onEditItem(currentItem)
+                        }
                         ViewerDockIcon(IosIcons.FolderMove, "Pindah Folder", Color.White) {
                             showMoveDialog = true
                         }
@@ -514,11 +526,12 @@ fun ViewerScreen(
                                         val savedSize = captureVideoFrameToGallery(
                                             context = context,
                                             videoUri = currentItem.uri,
-                                            positionMs = activeVideoPositionMs
+                                            positionMs = activeVideoPositionMsRef[0]
                                         )
                                         delay(95L)
                                         captureFlashTarget = 0f
                                         if (savedSize != null) {
+                                            onMediaCreated()
                                             Toast.makeText(
                                                 context,
                                                 "Frame tersimpan (${savedSize.first}×${savedSize.second})",
@@ -946,6 +959,7 @@ private fun CustomGlassVideoPlayer(
     item: MediaItem,
     isActivePage: Boolean,
     playbackSpeed: Float,
+    videoSeekSeconds: Int,
     chromeVisible: Boolean,
     hazeState: HazeState,
     liquidGlassEnabled: Boolean,
@@ -1022,18 +1036,20 @@ private fun CustomGlassVideoPlayer(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .pointerInput(item.uri, durationMs) {
+            .pointerInput(item.uri, durationMs, videoSeekSeconds) {
+                val safeSeekSec = videoSeekSeconds.coerceIn(3, 30)
+                val seekDeltaMs = safeSeekSec * 1000L
                 detectTapGestures(
                     onTap = { onToggleChrome() },
                     onDoubleTap = { tapOffset ->
-                        val isLeft = tapOffset.x < size.width * 0.45f
-                        val isRight = tapOffset.x > size.width * 0.55f
+                        val isLeft = tapOffset.x < size.width * 0.42f
+                        val isRight = tapOffset.x > size.width * 0.58f
                         if (isLeft || isRight) {
-                            val delta = if (isLeft) -10_000L else 10_000L
+                            val delta = if (isLeft) -seekDeltaMs else seekDeltaMs
                             val target = (player.currentPosition + delta).coerceIn(0L, durationMs)
                             player.seekTo(target)
                             positionMs = target
-                            seekFeedbackLabel = if (isLeft) "−10 dtk" else "+10 dtk"
+                            seekFeedbackLabel = if (isLeft) "−$safeSeekSec dtk" else "+$safeSeekSec dtk"
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         } else {
                             if (player.isPlaying) {
@@ -1062,9 +1078,12 @@ private fun CustomGlassVideoPlayer(
                 .hazeSource(videoHazeState)
         )
 
-        // iOS 26 Liquid Glass Center Video Controls: [-10s] [Play / Pause] [+10s]
+        // iOS 26 Liquid Glass Center Video Controls: [-Ns] [Play / Pause] [+Ns]
+        // Clean Mode hides all center orbs as well (even when paused), reappearing on tap!
+        val safeSeekSec = videoSeekSeconds.coerceIn(3, 30)
+        val seekDeltaMs = safeSeekSec * 1000L
         AnimatedVisibility(
-            visible = (chromeVisible || !isPlaying) && !isScrubbing,
+            visible = chromeVisible && !isScrubbing,
             enter = fadeIn(tween(160)) + scaleIn(
                 initialScale = 0.84f,
                 animationSpec = spring(dampingRatio = 0.68f, stiffness = 420f)
@@ -1079,20 +1098,21 @@ private fun CustomGlassVideoPlayer(
                 horizontalArrangement = Arrangement.spacedBy(26.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                VideoLiquidGlassOrb(
-                    icon = Icons.Rounded.Replay10,
-                    contentDescription = "Mundur 10 detik",
+                VideoSeekLiquidGlassOrb(
+                    seconds = safeSeekSec,
+                    forward = false,
+                    contentDescription = "Mundur $safeSeekSec detik",
                     backdrop = videoBackdrop,
                     hazeState = videoHazeState,
                     liquidGlassEnabled = liquidGlassEnabled,
                     reduceDynamicBlur = reduceDynamicBlur,
                     size = 56.dp,
-                    iconSize = 27.dp,
                     onClick = {
-                        val target = (player.currentPosition - 10_000L).coerceAtLeast(0L)
+                        val target = (player.currentPosition - seekDeltaMs).coerceAtLeast(0L)
                         player.seekTo(target)
                         positionMs = target
-                        seekFeedbackLabel = "−10 dtk"
+                        seekFeedbackLabel = "−$safeSeekSec dtk"
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     }
                 )
 
@@ -1117,20 +1137,21 @@ private fun CustomGlassVideoPlayer(
                     }
                 )
 
-                VideoLiquidGlassOrb(
-                    icon = Icons.Rounded.Forward10,
-                    contentDescription = "Maju 10 detik",
+                VideoSeekLiquidGlassOrb(
+                    seconds = safeSeekSec,
+                    forward = true,
+                    contentDescription = "Maju $safeSeekSec detik",
                     backdrop = videoBackdrop,
                     hazeState = videoHazeState,
                     liquidGlassEnabled = liquidGlassEnabled,
                     reduceDynamicBlur = reduceDynamicBlur,
                     size = 56.dp,
-                    iconSize = 27.dp,
                     onClick = {
-                        val target = (player.currentPosition + 10_000L).coerceAtMost(durationMs)
+                        val target = (player.currentPosition + seekDeltaMs).coerceAtMost(durationMs)
                         player.seekTo(target)
                         positionMs = target
-                        seekFeedbackLabel = "+10 dtk"
+                        seekFeedbackLabel = "+$safeSeekSec dtk"
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     }
                 )
             }
@@ -1480,9 +1501,12 @@ private suspend fun captureVideoFrameToGallery(
     try {
         retriever.setDataSource(context, videoUri)
         val timeUs = (positionMs * 1000L).coerceAtLeast(0L)
-        val bitmap = retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST)
+        val rawBitmap = retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST)
             ?: retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
             ?: return@withContext null
+
+        val bitmap = trimBlackBars(rawBitmap)
+        if (bitmap !== rawBitmap) rawBitmap.recycle()
 
         val width = bitmap.width
         val height = bitmap.height
@@ -1534,4 +1558,75 @@ private suspend fun captureVideoFrameToGallery(
     } finally {
         runCatching { retriever.release() }
     }
+}
+
+
+/**
+ * Automatically detects and crops baked-in black letterbox (top/bottom) or pillarbox (left/right)
+ * bars from extracted video frames so screenshots are 100% borderless without manual cropping.
+ * Safeguarded so dark/night scenes (>65% dark) are never over-cropped.
+ */
+private fun trimBlackBars(src: Bitmap): Bitmap {
+    val w = src.width
+    val h = src.height
+    if (w < 64 || h < 64) return src
+
+    fun isDarkPixel(px: Int): Boolean {
+        val r = (px shr 16) and 0xFF
+        val g = (px shr 8) and 0xFF
+        val b = px and 0xFF
+        val maxC = maxOf(r, maxOf(g, b))
+        val luma = (r * 299 + g * 587 + b * 114) / 1000
+        return luma <= 18 && maxC <= 28
+    }
+
+    fun isDarkRow(y: Int): Boolean {
+        val samples = 28
+        var dark = 0
+        for (i in 0 until samples) {
+            val x = ((i + 0.5f) * w / samples).toInt().coerceIn(0, w - 1)
+            if (isDarkPixel(src.getPixel(x, y))) dark++
+        }
+        return dark >= (samples * 0.92f).toInt()
+    }
+
+    fun isDarkCol(x: Int, topY: Int, bottomY: Int): Boolean {
+        val span = (bottomY - topY).coerceAtLeast(1)
+        val samples = 28
+        var dark = 0
+        for (i in 0 until samples) {
+            val y = (topY + (i + 0.5f) * span / samples).toInt().coerceIn(topY, bottomY)
+            if (isDarkPixel(src.getPixel(x, y))) dark++
+        }
+        return dark >= (samples * 0.92f).toInt()
+    }
+
+    var top = 0
+    while (top < h / 2 && isDarkRow(top)) top++
+    var bottom = h - 1
+    while (bottom > top && isDarkRow(bottom)) bottom--
+
+    var left = 0
+    while (left < w / 2 && isDarkCol(left, top, bottom)) left++
+    var right = w - 1
+    while (right > left && isDarkCol(right, top, bottom)) right--
+
+    // Add tiny 1px inward safety shave on trimmed edges to remove JPEG compression fringe
+    if (top > 4) top = (top + 1).coerceAtMost(bottom)
+    if (bottom < h - 5) bottom = (bottom - 1).coerceAtLeast(top)
+    if (left > 4) left = (left + 1).coerceAtMost(right)
+    if (right < w - 5) right = (right - 1).coerceAtLeast(left)
+
+    val cropW = right - left + 1
+    val cropH = bottom - top + 1
+
+    // Only apply if real bars were detected (>= 4px) AND content remains >= 35% of frame
+    val trimmedAnything = top > 3 || bottom < h - 4 || left > 3 || right < w - 4
+    if (!trimmedAnything || cropW < (w * 0.35f).toInt() || cropH < (h * 0.35f).toInt()) {
+        return src
+    }
+
+    return runCatching {
+        Bitmap.createBitmap(src, left, top, cropW, cropH)
+    }.getOrDefault(src)
 }

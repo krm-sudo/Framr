@@ -137,6 +137,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import com.app.framr.data.ScrollDateMode
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -305,15 +306,21 @@ fun LibraryGrid(
         }
     }
 
-    LaunchedEffect(gridState.isScrollInProgress, isDraggingScrollbar, canFastScroll) {
+    LaunchedEffect(gridState, canFastScroll) {
         if (!canFastScroll) {
             showScrollbar = false
-        } else if (gridState.isScrollInProgress || isDraggingScrollbar) {
-            showScrollbar = true
-        } else {
-            delay(1300L)
-            showScrollbar = false
+            return@LaunchedEffect
         }
+        snapshotFlow { gridState.isScrollInProgress || isDraggingScrollbar }
+            .distinctUntilChanged()
+            .collectLatest { scrolling ->
+                if (scrolling) {
+                    showScrollbar = true
+                } else {
+                    delay(1300L)
+                    showScrollbar = false
+                }
+            }
     }
 
     // Pull-down-to-unlock Private Vault state (active only on main gallery when not selecting)
@@ -1249,7 +1256,6 @@ fun MediaThumbTile(
     onLongClick: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    val haptic = LocalHapticFeedback.current
     val tileScale = if (inSelectionMode) {
         animateFloatAsState(
             targetValue = if (isSelected) 0.90f else 1f,

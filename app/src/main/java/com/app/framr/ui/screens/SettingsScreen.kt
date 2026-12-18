@@ -50,6 +50,7 @@ import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.FastForward
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material3.HorizontalDivider
@@ -102,6 +103,7 @@ fun SettingsScreen(
     trashCount: Int,
     onGridColumnsChange: (Int) -> Unit,
     onScrollDateModeChange: (ScrollDateMode) -> Unit,
+    onVideoSeekSecondsChange: (Int) -> Unit = {},
     onOpenAppearance: () -> Unit,
     onOpenTrash: () -> Unit,
     onResetDefaults: () -> Unit
@@ -299,6 +301,110 @@ fun SettingsScreen(
                                 onScrollDateModeChange(next)
                             }
                         )
+                    }
+                    SettingsHairline()
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        var seekSliderPos by remember {
+                            mutableFloatStateOf(((settings.videoSeekSeconds.coerceIn(3, 30) - 3) / 27f))
+                        }
+                        LaunchedEffect(settings.videoSeekSeconds) {
+                            seekSliderPos = (settings.videoSeekSeconds.coerceIn(3, 30) - 3) / 27f
+                        }
+                        val previewSec = (3 + (seekSliderPos * 27f).roundToInt()).coerceIn(3, 30)
+                        val seekHaptic = LocalHapticFeedback.current
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.FastForward,
+                                contentDescription = null,
+                                tint = onBg,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(Modifier.width(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Loncat Video",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    color = onBg
+                                )
+                                Text(
+                                    text = "Tap 2× sisi kiri/kanan & tombol lompat",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = muted
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = "$previewSec dtk",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = onBg,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+
+                        LiquidGlassSlider(
+                            value = seekSliderPos,
+                            onValueChange = { v ->
+                                seekSliderPos = v
+                                val snapped = (3 + (v * 27f).roundToInt()).coerceIn(3, 30)
+                                if (snapped != settings.videoSeekSeconds) {
+                                    seekHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onVideoSeekSecondsChange(snapped)
+                                }
+                            },
+                            onValueChangeFinished = {
+                                val snapped = (3 + (seekSliderPos * 27f).roundToInt()).coerceIn(3, 30)
+                                seekSliderPos = (snapped - 3) / 27f
+                                onVideoSeekSecondsChange(snapped)
+                            },
+                            liquidGlassEnabled = settings.liquidGlassEnabled,
+                            reduceDynamicBlur = settings.reduceDynamicBlur,
+                            reduceAnimation = settings.reduceAnimation,
+                            activeColor = if (isDark) Color.White else Color(0xFF111113),
+                            trackColor = if (isDark) Color.White.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.12f),
+                            surfaceColor = MaterialTheme.colorScheme.surface,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            listOf(5, 10, 15, 30).forEach { presetSec ->
+                                val isCurrent = previewSec == presetSec
+                                Text(
+                                    text = "${presetSec} dtk",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isCurrent) onBg else muted,
+                                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            seekHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            seekSliderPos = (presetSec - 3) / 27f
+                                            onVideoSeekSecondsChange(presetSec)
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }

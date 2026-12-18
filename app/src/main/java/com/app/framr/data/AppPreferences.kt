@@ -42,6 +42,7 @@ data class FramrSettings(
     val gridColumns: Int = 3,
     val iconVariant: AppIconVariant = AppIconVariant.LIGHT,
     val scrollDateMode: ScrollDateMode = ScrollDateMode.MONTH_YEAR,
+    val videoSeekSeconds: Int = 10,
     val favorites: Set<String> = emptySet(),
     val pinnedAlbums: Set<String> = emptySet()
 )
@@ -56,6 +57,7 @@ class AppPreferences(private val context: Context) {
         val GRID_COLUMNS = intPreferencesKey("grid_columns")
         val ICON = stringPreferencesKey("icon_variant")
         val SCROLL_DATE_MODE = stringPreferencesKey("scroll_date_mode")
+        val VIDEO_SEEK_SECONDS = intPreferencesKey("video_seek_seconds")
         val FAVORITES = stringSetPreferencesKey("favorites")
         val PINNED_ALBUMS = stringSetPreferencesKey("pinned_albums")
     }
@@ -70,6 +72,7 @@ class AppPreferences(private val context: Context) {
             gridColumns = (prefs[Keys.GRID_COLUMNS] ?: 3).coerceIn(2, 6),
             iconVariant = prefs[Keys.ICON]?.let { runCatching { AppIconVariant.valueOf(it) }.getOrNull() } ?: AppIconVariant.LIGHT,
             scrollDateMode = prefs[Keys.SCROLL_DATE_MODE]?.let { runCatching { ScrollDateMode.valueOf(it) }.getOrNull() } ?: ScrollDateMode.MONTH_YEAR,
+            videoSeekSeconds = (prefs[Keys.VIDEO_SEEK_SECONDS] ?: 10).coerceIn(3, 30),
             favorites = prefs[Keys.FAVORITES] ?: emptySet(),
             pinnedAlbums = prefs[Keys.PINNED_ALBUMS] ?: emptySet()
         )
@@ -105,6 +108,10 @@ class AppPreferences(private val context: Context) {
 
     suspend fun setScrollDateMode(mode: ScrollDateMode) {
         context.dataStore.edit { it[Keys.SCROLL_DATE_MODE] = mode.name }
+    }
+
+    suspend fun setVideoSeekSeconds(seconds: Int) {
+        context.dataStore.edit { it[Keys.VIDEO_SEEK_SECONDS] = seconds.coerceIn(3, 30) }
     }
 
     suspend fun toggleFavorite(path: String) {
@@ -157,6 +164,7 @@ class AppPreferences(private val context: Context) {
             prefs.remove(Keys.GRID_COLUMNS)
             prefs.remove(Keys.ICON)
             prefs.remove(Keys.SCROLL_DATE_MODE)
+            prefs.remove(Keys.VIDEO_SEEK_SECONDS)
         }
     }
 }

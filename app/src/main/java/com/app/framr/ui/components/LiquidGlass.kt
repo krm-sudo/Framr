@@ -90,6 +90,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asComposeRenderEffect
@@ -1979,6 +1983,130 @@ fun VideoLiquidGlassOrb(
             contentDescription = contentDescription,
             tint = Color.White,
             modifier = Modifier.size(iconSize)
+        )
+    }
+}
+
+
+/**
+ * Dynamic iOS 26 / BitChord Liquid Glass seek orb (-Ns / +Ns) with custom curved arrow + live digits.
+ * Displays any user-selected seek duration (3..30s) cleanly inside the refractive glass circle.
+ */
+@Composable
+fun VideoSeekLiquidGlassOrb(
+    seconds: Int,
+    forward: Boolean,
+    contentDescription: String,
+    backdrop: Backdrop,
+    hazeState: HazeState,
+    liquidGlassEnabled: Boolean,
+    reduceDynamicBlur: Boolean,
+    size: Dp = 56.dp,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val useRealGlass = liquidGlassEnabled && !reduceDynamicBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    val surfaceTint = Color(0xFF141418).copy(alpha = 0.16f)
+
+    val outerMod = modifier
+        .size(size)
+        .bouncyClickable(pressedScale = 0.85f, onClick = onClick)
+        .shadow(
+            elevation = 16.dp,
+            shape = CircleShape,
+            ambientColor = Color.Black.copy(alpha = 0.42f),
+            spotColor = Color.Black.copy(alpha = 0.42f)
+        )
+
+    val glassMod = if (useRealGlass) {
+        outerMod
+            .clip(CircleShape)
+            .drawBackdrop(
+                backdrop = backdrop,
+                shape = { CircleShape },
+                effects = {
+                    vibrancy()
+                    blur(8.dp.toPx())
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        lens(
+                            refractionHeight = 20.dp.toPx(),
+                            refractionAmount = 24.dp.toPx(),
+                            depthEffect = true,
+                            chromaticAberration = true
+                        )
+                    }
+                },
+                onDrawSurface = {
+                    drawRect(color = surfaceTint, size = this.size)
+                }
+            )
+            .bitChordDockHighlight(isDark = true)
+            .border(
+                width = 0.8.dp,
+                brush = Brush.linearGradient(
+                    0.0f to Color.White.copy(alpha = 0.58f),
+                    0.35f to Color.White.copy(alpha = 0.14f),
+                    0.70f to Color.White.copy(alpha = 0.10f),
+                    1.0f to Color.White.copy(alpha = 0.42f)
+                ),
+                shape = CircleShape
+            )
+    } else {
+        outerMod.liquidGlass(
+            hazeState = hazeState,
+            liquidGlassEnabled = liquidGlassEnabled,
+            reduceDynamicBlur = reduceDynamicBlur,
+            shape = CircleShape,
+            darkOverride = true,
+            elevatedPopover = false
+        )
+    }
+
+    Box(
+        modifier = glassMod,
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.size(28.dp)) {
+            val strokePx = 2.0.dp.toPx()
+            val inset = 3.2.dp.toPx()
+            val arcSize = Size(this.size.width - inset * 2f, this.size.height - inset * 2f)
+            val topLeft = Offset(inset, inset + 1.0.dp.toPx())
+            val startAngle = if (forward) -90f else -90f
+            val sweepAngle = if (forward) 275f else -275f
+
+            drawArc(
+                color = Color.White,
+                startAngle = startAngle,
+                sweepAngle = sweepAngle,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            )
+
+            // Crisp arrowhead at the top of the arc pointing in seek direction
+            val cx = this.size.width / 2f
+            val tipY = topLeft.y
+            val dir = if (forward) 1f else -1f
+            val arrowLen = 4.2.dp.toPx()
+            val arrowPath = Path().apply {
+                moveTo(cx - dir * arrowLen * 0.55f, tipY - arrowLen * 0.68f)
+                lineTo(cx + dir * arrowLen * 0.58f, tipY)
+                lineTo(cx - dir * arrowLen * 0.55f, tipY + arrowLen * 0.68f)
+            }
+            drawPath(
+                path = arrowPath,
+                color = Color.White,
+                style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            )
+        }
+        Text(
+            text = seconds.toString(),
+            color = Color.White,
+            fontSize = if (seconds >= 10) 10.sp else 11.sp,
+            fontWeight = FontWeight.Bold,
+            lineHeight = 11.sp,
+            modifier = Modifier.padding(top = 2.5.dp)
         )
     }
 }
