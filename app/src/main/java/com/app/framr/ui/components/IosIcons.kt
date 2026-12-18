@@ -1,577 +1,402 @@
 package com.app.framr.ui.components
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.PathBuilder
+import androidx.compose.ui.graphics.vector.VectorGroup
+import androidx.compose.ui.graphics.vector.VectorPath
+import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
+import com.composables.sfsymbols.SfSymbols
+import com.composables.sfsymbols.monochrome.SFChevronBackward
+import com.composables.sfsymbols.monochrome.SFFolder
+import com.composables.sfsymbols.monochrome.SFHeart
+import com.composables.sfsymbols.monochrome.SFHeartFill
+import com.composables.sfsymbols.monochrome.SFInfoCircle
+import com.composables.sfsymbols.monochrome.SFLock
+import com.composables.sfsymbols.monochrome.SFSliderHorizontal3
+import com.composables.sfsymbols.monochrome.SFSpeakerSlash
+import com.composables.sfsymbols.monochrome.SFSpeakerWave2
+import com.composables.sfsymbols.monochrome.SFSquareAndArrowUp
+import com.composables.sfsymbols.monochrome.SFTrash
 
 /**
- * Custom SF-Symbols-inspired vector icon set for Framr (iOS 26 aesthetic).
- * Uniform optical stroke weight, generous rounded corners, clean proportions.
+ * Authentic Apple SF Symbols icon set for Framr (iOS 26 Photos style).
+ * Uses genuine SF Symbols Compose vectors normalized on a shared 31-unit optical canvas
+ * with crisp iOS Semibold/Bold stroke weight, plus exact 512-unit SF font glyph outlines
+ * for dock tabs (Library, Collections, Search).
  */
 object IosIcons {
+    private val Fill = SolidColor(Color.White)
+    private const val CANVAS = 31f
+    private const val BOLD_STROKE = 0.85f
 
-    private val Ink = SolidColor(Color.Black)
-
-    private fun icon(name: String, block: ImageVector.Builder.() -> Unit): ImageVector {
+    private inline fun sfCanvas(
+        name: String,
+        width: Float,
+        height: Float,
+        autoMirror: Boolean = false,
+        content: ImageVector.Builder.() -> Unit,
+    ): ImageVector {
+        val fit = minOf(1f, CANVAS / width, CANVAS / height)
         return ImageVector.Builder(
             name = name,
             defaultWidth = 24.dp,
             defaultHeight = 24.dp,
-            viewportWidth = 24f,
-            viewportHeight = 24f
-        ).apply(block).build()
+            viewportWidth = CANVAS,
+            viewportHeight = CANVAS,
+            autoMirror = autoMirror,
+        ).apply {
+            addGroup(
+                translationX = (CANVAS - width * fit) / 2f,
+                translationY = (CANVAS - height * fit) / 2f,
+                scaleX = fit,
+                scaleY = fit,
+            )
+            content()
+            clearGroup()
+        }.build()
     }
 
-    private fun PathBuilder.circle(cx: Float, cy: Float, r: Float) {
-        moveTo(cx - r, cy)
-        arcTo(r, r, 0f, true, true, cx + r, cy)
-        arcTo(r, r, 0f, true, true, cx - r, cy)
-        close()
+    private fun bold(regular: ImageVector, extraStroke: Float = BOLD_STROKE): ImageVector {
+        val pad = extraStroke / 2f
+        return sfCanvas(
+            name = regular.name + ".bold",
+            width = regular.viewportWidth + pad * 2f,
+            height = regular.viewportHeight + pad * 2f,
+            autoMirror = regular.autoMirror,
+        ) {
+            addGroup(translationX = pad, translationY = pad)
+            copyInto(this, regular.root, extraStroke)
+            clearGroup()
+        }
     }
 
-    /** SF `photo.on.rectangle.angled` — Galeri */
+    private fun copyInto(builder: ImageVector.Builder, group: VectorGroup, extraStroke: Float) {
+        for (node in group) {
+            when (node) {
+                is VectorGroup -> {
+                    builder.addGroup(
+                        name = node.name,
+                        rotate = node.rotation,
+                        pivotX = node.pivotX,
+                        pivotY = node.pivotY,
+                        scaleX = node.scaleX,
+                        scaleY = node.scaleY,
+                        translationX = node.translationX,
+                        translationY = node.translationY,
+                        clipPathData = node.clipPathData,
+                    )
+                    copyInto(builder, node, extraStroke)
+                    builder.clearGroup()
+                }
+                is VectorPath -> builder.addPath(
+                    pathData = node.pathData,
+                    pathFillType = node.pathFillType,
+                    name = node.name,
+                    fill = node.fill,
+                    fillAlpha = 1f,
+                    stroke = if (extraStroke > 0f) (node.stroke ?: node.fill) else node.stroke,
+                    strokeAlpha = 1f,
+                    strokeLineWidth = if (extraStroke > 0f) node.strokeLineWidth + extraStroke else node.strokeLineWidth,
+                    strokeLineCap = node.strokeLineCap,
+                    strokeLineJoin = StrokeJoin.Round,
+                    strokeLineMiter = node.strokeLineMiter,
+                )
+            }
+        }
+    }
+
+    private fun fontGlyph(name: String, pathData: String): ImageVector =
+        ImageVector.Builder(
+            name = name,
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 512f,
+            viewportHeight = 512f,
+        ).addPath(
+            pathData = addPathNodes(pathData),
+            fill = Fill,
+            pathFillType = PathFillType.EvenOdd,
+        ).build()
+
+    // 1. Library tab — authentic Apple SF Symbol `photo.fill.on.rectangle.fill`
+    // Filled rounded back card peeking top-left + filled rounded front card bottom-right
+    // with negative-space sun & dual-peak mountain cutout matching iOS 26 Photos.
     val Photos: ImageVector by lazy {
-        icon("IosPhotos") {
-            // Back tilted frame edge
-            path(
-                stroke = Ink,
-                strokeLineWidth = 1.75f,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round
-            ) {
-                moveTo(5.5f, 7.2f)
-                lineTo(6.2f, 4.9f)
-                curveTo(6.5f, 3.9f, 7.5f, 3.3f, 8.5f, 3.6f)
-                lineTo(18.8f, 6.2f)
-                curveTo(19.8f, 6.5f, 20.4f, 7.5f, 20.1f, 8.5f)
-                lineTo(19.7f, 10.2f)
-            }
-            // Front rounded photo rectangle
-            path(
-                stroke = Ink,
-                strokeLineWidth = 1.85f,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round
-            ) {
-                moveTo(5.5f, 7.5f)
-                lineTo(16.5f, 7.5f)
-                curveTo(17.9f, 7.5f, 19f, 8.6f, 19f, 10f)
-                lineTo(19f, 17.5f)
-                curveTo(19f, 18.9f, 17.9f, 20f, 16.5f, 20f)
-                lineTo(5.5f, 20f)
-                curveTo(4.1f, 20f, 3f, 18.9f, 3f, 17.5f)
-                lineTo(3f, 10f)
-                curveTo(3f, 8.6f, 4.1f, 7.5f, 5.5f, 7.5f)
+        ImageVector.Builder(
+            name = "sf_photo_fill_on_rectangle_fill",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 26f,
+            viewportHeight = 26f,
+        ).apply {
+            // Back card L-strip peeking behind top-left (separated by crisp 1.3u gap)
+            path(fill = Fill) {
+                moveTo(5.1f, 3.6f)
+                horizontalLineTo(17.9f)
+                curveTo(19.3f, 3.6f, 20.1f, 4.4f, 20.1f, 5.75f)
+                verticalLineTo(6.35f)
+                horizontalLineTo(8.3f)
+                curveTo(6.55f, 6.35f, 5.55f, 7.35f, 5.55f, 9.1f)
+                verticalLineTo(18.0f)
+                horizontalLineTo(5.1f)
+                curveTo(3.7f, 18.0f, 2.8f, 17.1f, 2.8f, 15.7f)
+                verticalLineTo(5.9f)
+                curveTo(2.8f, 4.5f, 3.7f, 3.6f, 5.1f, 3.6f)
                 close()
             }
-            // Soft mountain ridge inside frame
-            path(
-                stroke = Ink,
-                strokeLineWidth = 1.7f,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round
-            ) {
-                moveTo(4.4f, 18.2f)
-                lineTo(8.8f, 13.6f)
-                curveTo(9.3f, 13.1f, 10.1f, 13.1f, 10.6f, 13.6f)
-                lineTo(12.6f, 15.6f)
-                lineTo(14.6f, 13.8f)
-                curveTo(15.1f, 13.3f, 15.9f, 13.4f, 16.3f, 13.9f)
-                lineTo(18.2f, 16.4f)
+            // Front photo card with crisp EvenOdd negative-space sun + mountain cutout
+            path(fill = Fill, pathFillType = PathFillType.EvenOdd) {
+                // Outer rounded rectangle
+                moveTo(9.2f, 7.8f)
+                horizontalLineTo(21.1f)
+                curveTo(22.5f, 7.8f, 23.4f, 8.7f, 23.4f, 10.1f)
+                verticalLineTo(19.7f)
+                curveTo(23.4f, 21.1f, 22.5f, 22.0f, 21.1f, 22.0f)
+                horizontalLineTo(9.2f)
+                curveTo(7.8f, 22.0f, 6.9f, 21.1f, 6.9f, 19.7f)
+                verticalLineTo(10.1f)
+                curveTo(6.9f, 8.7f, 7.8f, 7.8f, 9.2f, 7.8f)
+                close()
+
+                // Negative-space sun dot (top-left inside front card)
+                moveTo(11.35f, 11.45f)
+                arcTo(1.55f, 1.55f, 0f, isMoreThanHalf = true, isPositiveArc = true, 11.34f, 11.45f)
+                close()
+
+                // Negative-space Apple Photos dual mountain silhouette
+                moveTo(8.55f, 19.8f)
+                curveTo(8.25f, 19.8f, 8.15f, 19.45f, 8.35f, 19.18f)
+                lineTo(10.55f, 16.55f)
+                curveTo(10.95f, 16.08f, 11.55f, 16.08f, 11.95f, 16.55f)
+                lineTo(13.15f, 17.95f)
+                lineTo(16.65f, 13.75f)
+                curveTo(17.08f, 13.22f, 17.78f, 13.22f, 18.22f, 13.75f)
+                lineTo(21.85f, 19.18f)
+                curveTo(22.05f, 19.48f, 21.9f, 19.8f, 21.55f, 19.8f)
+                close()
             }
-            // Sun dot (dead-center)
-            path(fill = Ink) {
-                circle(14.5f, 11.2f, 1.25f)
-            }
-        }
+        }.build()
     }
 
-    /** SF `rectangle.stack` — Album */
+    // 2. Collections tab — exact 512-unit SF Symbol `rectangle.stack.fill` (identical to BitChord Library & iOS 26 Collections)
     val Albums: ImageVector by lazy {
-        icon("IosAlbums") {
-            // Top bar 1
-            path(
-                stroke = Ink,
-                strokeLineWidth = 1.75f,
-                strokeLineCap = StrokeCap.Round
-            ) {
-                moveTo(7.2f, 4.2f)
-                lineTo(16.8f, 4.2f)
-            }
-            // Middle bar 2
-            path(
-                stroke = Ink,
-                strokeLineWidth = 1.75f,
-                strokeLineCap = StrokeCap.Round
-            ) {
-                moveTo(5.2f, 7.4f)
-                lineTo(18.8f, 7.4f)
-            }
-            // Main front rounded card
-            path(
-                stroke = Ink,
-                strokeLineWidth = 1.85f,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round
-            ) {
-                moveTo(5.8f, 10.6f)
-                lineTo(18.2f, 10.6f)
-                curveTo(19.6f, 10.6f, 20.8f, 11.8f, 20.8f, 13.2f)
-                lineTo(20.8f, 17.4f)
-                curveTo(20.8f, 18.8f, 19.6f, 20f, 18.2f, 20f)
-                lineTo(5.8f, 20f)
-                curveTo(4.4f, 20f, 3.2f, 18.8f, 3.2f, 17.4f)
-                lineTo(3.2f, 13.2f)
-                curveTo(3.2f, 11.8f, 4.4f, 10.6f, 5.8f, 10.6f)
-                close()
-            }
-        }
+        fontGlyph(
+            "sf_rectangle_stack_fill",
+            "M154 27.24Q156 0.24 185 0.24H322Q352 0.24 353 27.24Z" +
+                "M116 87.24Q121 56.24 150 56.24H356Q385 56.24 390 87.24Z" +
+                "M133 500.24Q66 500.24 66 434.24V187.24Q66 121.24 133 121.24H378Q446 121.24 446 187.24V434.24Q446 500.24 385 500.24Z",
+        )
     }
 
-    /** SF `slider.horizontal.3` — Setelan (sleek iOS sliders icon, zero clunky Android gear!) */
-    val Settings: ImageVector by lazy {
-        icon("IosSettings") {
-            // Row 1
-            path(stroke = Ink, strokeLineWidth = 1.85f, strokeLineCap = StrokeCap.Round) {
-                moveTo(3.5f, 6.5f); lineTo(7.5f, 6.5f)
-                moveTo(12.5f, 6.5f); lineTo(20.5f, 6.5f)
-            }
-            path(stroke = Ink, strokeLineWidth = 1.85f) {
-                circle(10f, 6.5f, 2.2f)
-            }
-            // Row 2
-            path(stroke = Ink, strokeLineWidth = 1.85f, strokeLineCap = StrokeCap.Round) {
-                moveTo(3.5f, 12f); lineTo(12.5f, 12f)
-                moveTo(17.5f, 12f); lineTo(20.5f, 12f)
-            }
-            path(stroke = Ink, strokeLineWidth = 1.85f) {
-                circle(15f, 12f, 2.2f)
-            }
-            // Row 3
-            path(stroke = Ink, strokeLineWidth = 1.85f, strokeLineCap = StrokeCap.Round) {
-                moveTo(3.5f, 17.5f); lineTo(6.5f, 17.5f)
-                moveTo(11.5f, 17.5f); lineTo(20.5f, 17.5f)
-            }
-            path(stroke = Ink, strokeLineWidth = 1.85f) {
-                circle(9f, 17.5f, 2.2f)
-            }
-        }
-    }
+    // 3. Settings / Viewer Edit Sliders — genuine SF Symbol `slider.horizontal.3`
+    val Settings: ImageVector by lazy { bold(SfSymbols.Monochrome.SFSliderHorizontal3, extraStroke = 0.7f) }
 
-    /** SF `chevron.left` — Back (bold & optically centered in glass circle) */
-    val ChevronLeft: ImageVector by lazy {
-        icon("IosChevronLeft") {
-            path(
-                stroke = Ink,
-                strokeLineWidth = 2.0f,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round
-            ) {
-                moveTo(15.6f, 3.6f)
-                lineTo(7.2f, 12f)
-                lineTo(15.6f, 20.4f)
-            }
-        }
-    }
+    // 4. Viewer Top-Left Back — genuine SF Symbol `chevron.backward`
+    val ChevronLeft: ImageVector by lazy { bold(SfSymbols.Monochrome.SFChevronBackward, extraStroke = 0.9f) }
 
-    /** SF `ellipsis` — More (...) dead-center crisp iOS 26 dots */
+    // 5. Viewer Top-Right More — authentic SF Symbol `ellipsis` (3 balanced solid dots)
     val Ellipsis: ImageVector by lazy {
-        icon("IosEllipsis") {
-            path(fill = Ink) {
-                circle(4.6f, 12f, 1.9f)
-                circle(12f, 12f, 1.9f)
-                circle(19.4f, 12f, 1.9f)
-            }
-        }
-    }
-
-    /** SF `square.and.arrow.up` — Share */
-    val Share: ImageVector by lazy {
-        icon("IosShare") {
-            path(
-                stroke = Ink,
-                strokeLineWidth = 1.68f,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round
-            ) {
-                moveTo(12f, 3.2f)
-                lineTo(12f, 14.2f)
-                moveTo(8.4f, 6.8f)
-                lineTo(12f, 3.2f)
-                lineTo(15.6f, 6.8f)
-            }
-            path(
-                stroke = Ink,
-                strokeLineWidth = 1.85f,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round
-            ) {
-                moveTo(8.2f, 10.2f)
-                lineTo(6.5f, 10.2f)
-                curveTo(5.3f, 10.2f, 4.4f, 11.1f, 4.4f, 12.3f)
-                lineTo(4.4f, 18.5f)
-                curveTo(4.4f, 19.7f, 5.3f, 20.6f, 6.5f, 20.6f)
-                lineTo(17.5f, 20.6f)
-                curveTo(18.7f, 20.6f, 19.6f, 19.7f, 19.6f, 18.5f)
-                lineTo(19.6f, 12.3f)
-                curveTo(19.6f, 11.1f, 18.7f, 10.2f, 17.5f, 10.2f)
-                lineTo(15.8f, 10.2f)
-            }
-        }
-    }
-
-    /** SF `heart` (outline) */
-    val Heart: ImageVector by lazy {
-        icon("IosHeart") {
-            path(
-                stroke = Ink,
-                strokeLineWidth = 1.68f,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round
-            ) {
-                moveTo(12f, 20f)
-                curveTo(12f, 20f, 3.8f, 14.9f, 3.8f, 9.2f)
-                curveTo(3.8f, 6.4f, 5.9f, 4.4f, 8.4f, 4.4f)
-                curveTo(10.1f, 4.4f, 11.3f, 5.3f, 12f, 6.5f)
-                curveTo(12.7f, 5.3f, 13.9f, 4.4f, 15.6f, 4.4f)
-                curveTo(18.1f, 4.4f, 20.2f, 6.4f, 20.2f, 9.2f)
-                curveTo(20.2f, 14.9f, 12f, 20f, 12f, 20f)
+        ImageVector.Builder(
+            name = "sf_ellipsis",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply {
+            path(fill = Fill) {
+                moveTo(5.6f, 12f)
+                arcTo(1.7f, 1.7f, 0f, true, true, 5.59f, 12f)
+                close()
+                moveTo(12f, 12f)
+                arcTo(1.7f, 1.7f, 0f, true, true, 11.99f, 12f)
+                close()
+                moveTo(18.4f, 12f)
+                arcTo(1.7f, 1.7f, 0f, true, true, 18.39f, 12f)
                 close()
             }
-        }
+        }.build()
     }
 
-    /** SF `heart.fill` */
-    val HeartFilled: ImageVector by lazy {
-        icon("IosHeartFilled") {
-            path(fill = Ink) {
-                moveTo(12f, 20.3f)
-                curveTo(11.6f, 20.3f, 3.5f, 15.1f, 3.5f, 9.2f)
-                curveTo(3.5f, 6.2f, 5.8f, 4.1f, 8.4f, 4.1f)
-                curveTo(10.2f, 4.1f, 11.4f, 5.1f, 12f, 6.2f)
-                curveTo(12.6f, 5.1f, 13.8f, 4.1f, 15.6f, 4.1f)
-                curveTo(18.2f, 4.1f, 20.5f, 6.2f, 20.5f, 9.2f)
-                curveTo(20.5f, 15.1f, 12.4f, 20.3f, 12f, 20.3f)
-                close()
-            }
-        }
-    }
+    // 6. Viewer Share — genuine SF Symbol `square.and.arrow.up`
+    val Share: ImageVector by lazy { bold(SfSymbols.Monochrome.SFSquareAndArrowUp, extraStroke = 0.7f) }
 
-    /** SF `folder` (Move to folder) */
-    val FolderMove: ImageVector by lazy {
-        icon("IosFolderMove") {
-            path(
-                stroke = Ink,
-                strokeLineWidth = 1.68f,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round
-            ) {
-                moveTo(3.4f, 7.6f)
-                curveTo(3.4f, 6.4f, 4.3f, 5.5f, 5.5f, 5.5f)
-                lineTo(9.4f, 5.5f)
-                lineTo(11.2f, 7.6f)
-                lineTo(18.5f, 7.6f)
-                curveTo(19.7f, 7.6f, 20.6f, 8.5f, 20.6f, 9.7f)
-                lineTo(20.6f, 17.4f)
-                curveTo(20.6f, 18.6f, 19.7f, 19.5f, 18.5f, 19.5f)
-                lineTo(5.5f, 19.5f)
-                curveTo(4.3f, 19.5f, 3.4f, 18.6f, 3.4f, 17.4f)
-                close()
-            }
-            // Subtle right arrow inside folder
-            path(
-                stroke = Ink,
-                strokeLineWidth = 1.75f,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round
-            ) {
-                moveTo(9.2f, 13.6f)
-                lineTo(14.8f, 13.6f)
-                moveTo(12.6f, 11.4f)
-                lineTo(14.8f, 13.6f)
-                lineTo(12.6f, 15.8f)
-            }
-        }
-    }
+    // 7. Viewer Favorite — genuine SF Symbol `heart` & `heart.fill`
+    val Heart: ImageVector by lazy { bold(SfSymbols.Monochrome.SFHeart, extraStroke = 0.7f) }
+    val HeartFilled: ImageVector by lazy { bold(SfSymbols.Monochrome.SFHeartFill, extraStroke = 0.2f) }
 
-    /** SF `lock` (Hide / Vault) */
-    val Lock: ImageVector by lazy {
-        icon("IosLock") {
-            path(
-                stroke = Ink,
-                strokeLineWidth = 1.85f,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round
-            ) {
-                moveTo(8.2f, 10.2f)
-                lineTo(8.2f, 7.6f)
-                curveTo(8.2f, 5.4f, 9.9f, 3.8f, 12f, 3.8f)
-                curveTo(14.1f, 3.8f, 15.8f, 5.4f, 15.8f, 7.6f)
-                lineTo(15.8f, 10.2f)
-            }
-            path(
-                stroke = Ink,
-                strokeLineWidth = 1.85f,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round
-            ) {
-                moveTo(6.6f, 10.2f)
-                lineTo(17.4f, 10.2f)
-                curveTo(18.6f, 10.2f, 19.5f, 11.1f, 19.5f, 12.3f)
-                lineTo(19.5f, 18.1f)
-                curveTo(19.5f, 19.3f, 18.6f, 20.2f, 17.4f, 20.2f)
-                lineTo(6.6f, 20.2f)
-                curveTo(5.4f, 20.2f, 4.5f, 19.3f, 4.5f, 18.1f)
-                lineTo(4.5f, 12.3f)
-                curveTo(4.5f, 11.1f, 5.4f, 10.2f, 6.6f, 10.2f)
-                close()
-            }
-        }
-    }
+    // 8. Viewer Info — genuine SF Symbol `info.circle`
+    val InfoCircle: ImageVector by lazy { bold(SfSymbols.Monochrome.SFInfoCircle, extraStroke = 0.7f) }
 
-    /** SF `lock.open` */
-    val LockOpen: ImageVector by lazy {
-        icon("IosLockOpen") {
-            path(
-                stroke = Ink,
-                strokeLineWidth = 1.85f,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round
-            ) {
-                moveTo(8.2f, 10.2f)
-                lineTo(8.2f, 7.4f)
-                curveTo(8.2f, 5.2f, 9.9f, 3.6f, 12f, 3.6f)
-                curveTo(13.8f, 3.6f, 15.3f, 4.8f, 15.7f, 6.4f)
-            }
-            path(
-                stroke = Ink,
-                strokeLineWidth = 1.85f,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round
-            ) {
-                moveTo(6.6f, 10.2f)
-                lineTo(17.4f, 10.2f)
-                curveTo(18.6f, 10.2f, 19.5f, 11.1f, 19.5f, 12.3f)
-                lineTo(19.5f, 18.1f)
-                curveTo(19.5f, 19.3f, 18.6f, 20.2f, 17.4f, 20.2f)
-                lineTo(6.6f, 20.2f)
-                curveTo(5.4f, 20.2f, 4.5f, 19.3f, 4.5f, 18.1f)
-                lineTo(4.5f, 12.3f)
-                curveTo(4.5f, 11.1f, 5.4f, 10.2f, 6.6f, 10.2f)
-                close()
-            }
-        }
-    }
+    // 9. Viewer Move Folder — genuine SF Symbol `folder`
+    val FolderMove: ImageVector by lazy { bold(SfSymbols.Monochrome.SFFolder, extraStroke = 0.7f) }
 
-    /** SF `trash` */
-    val Trash: ImageVector by lazy {
-        icon("IosTrash") {
-            path(
-                stroke = Ink,
-                strokeLineWidth = 1.85f,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round
-            ) {
-                moveTo(4.2f, 6.6f); lineTo(19.8f, 6.6f)
-                moveTo(9.2f, 6.6f); lineTo(9.6f, 4.5f)
-                curveTo(9.8f, 3.9f, 10.3f, 3.6f, 10.9f, 3.6f)
-                lineTo(13.1f, 3.6f)
-                curveTo(13.7f, 3.6f, 14.2f, 3.9f, 14.4f, 4.5f)
-                lineTo(14.8f, 6.6f)
-            }
-            path(
-                stroke = Ink,
-                strokeLineWidth = 1.85f,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round
-            ) {
-                moveTo(6.2f, 6.6f)
-                lineTo(7.1f, 18.3f)
-                curveTo(7.2f, 19.5f, 8.1f, 20.4f, 9.3f, 20.4f)
-                lineTo(14.7f, 20.4f)
-                curveTo(15.9f, 20.4f, 16.8f, 19.5f, 16.9f, 18.3f)
-                lineTo(17.8f, 6.6f)
-            }
-            path(stroke = Ink, strokeLineWidth = 1.65f, strokeLineCap = StrokeCap.Round) {
-                moveTo(10.2f, 10.5f); lineTo(10.5f, 16.5f)
-                moveTo(13.8f, 10.5f); lineTo(13.5f, 16.5f)
-            }
-        }
-    }
+    // 10. Viewer Trash — genuine SF Symbol `trash`
+    val Trash: ImageVector by lazy { bold(SfSymbols.Monochrome.SFTrash, extraStroke = 0.7f) }
 
-    /** SF `play.fill` — soft rounded Apple play triangle */
-    val PlayFill: ImageVector by lazy {
-        icon("IosPlayFill") {
-            path(fill = Ink) {
-                moveTo(8.2f, 5.4f)
-                curveTo(8.2f, 4.4f, 9.3f, 3.8f, 10.2f, 4.3f)
-                lineTo(18.8f, 10.6f)
-                curveTo(19.6f, 11.2f, 19.6f, 12.4f, 18.8f, 13.0f)
-                lineTo(10.2f, 19.3f)
-                curveTo(9.3f, 19.9f, 8.2f, 19.3f, 8.2f, 18.2f)
-                close()
-            }
-        }
-    }
-
-    /** SF `pause.fill` — soft rounded Apple pause pills */
-    val PauseFill: ImageVector by lazy {
-        icon("IosPauseFill") {
-            path(fill = Ink) {
-                // Left pill
-                moveTo(6.8f, 5.8f)
-                curveTo(6.8f, 4.9f, 7.5f, 4.2f, 8.4f, 4.2f)
-                lineTo(9.4f, 4.2f)
-                curveTo(10.3f, 4.2f, 11.0f, 4.9f, 11.0f, 5.8f)
-                lineTo(11.0f, 18.2f)
-                curveTo(11.0f, 19.1f, 10.3f, 19.8f, 9.4f, 19.8f)
-                lineTo(8.4f, 19.8f)
-                curveTo(7.5f, 19.8f, 6.8f, 19.1f, 6.8f, 18.2f)
-                close()
-                // Right pill
-                moveTo(13.0f, 5.8f)
-                curveTo(13.0f, 4.9f, 13.7f, 4.2f, 14.6f, 4.2f)
-                lineTo(15.6f, 4.2f)
-                curveTo(16.5f, 4.2f, 17.2f, 4.9f, 17.2f, 5.8f)
-                lineTo(17.2f, 18.2f)
-                curveTo(17.2f, 19.1f, 16.5f, 19.8f, 15.6f, 19.8f)
-                lineTo(14.6f, 19.8f)
-                curveTo(13.7f, 19.8f, 13.0f, 19.1f, 13.0f, 18.2f)
-                close()
-            }
-        }
-    }
-
-    /** SF `speaker.wave.2.fill` */
-    val VolumeOn: ImageVector by lazy {
-        icon("IosVolumeOn") {
-            path(fill = Ink) {
-                moveTo(4.2f, 9.4f)
-                lineTo(7.6f, 9.4f)
-                lineTo(12.2f, 5.6f)
-                curveTo(12.8f, 5.1f, 13.6f, 5.5f, 13.6f, 6.3f)
-                lineTo(13.6f, 17.7f)
-                curveTo(13.6f, 18.5f, 12.8f, 18.9f, 12.2f, 18.4f)
-                lineTo(7.6f, 14.6f)
-                lineTo(4.2f, 14.6f)
-                curveTo(3.5f, 14.6f, 3f, 14.1f, 3f, 13.4f)
-                lineTo(3f, 10.6f)
-                curveTo(3f, 9.9f, 3.5f, 9.4f, 4.2f, 9.4f)
-                close()
-            }
-            path(stroke = Ink, strokeLineWidth = 1.85f, strokeLineCap = StrokeCap.Round) {
-                moveTo(16.4f, 9.2f)
-                curveTo(17.4f, 10.7f, 17.4f, 13.3f, 16.4f, 14.8f)
-                moveTo(19.0f, 7.2f)
-                curveTo(20.9f, 9.9f, 20.9f, 14.1f, 19.0f, 16.8f)
-            }
-        }
-    }
-
-    /** SF `speaker.slash.fill` */
-    val VolumeOff: ImageVector by lazy {
-        icon("IosVolumeOff") {
-            path(fill = Ink) {
-                moveTo(4.2f, 9.4f)
-                lineTo(7.6f, 9.4f)
-                lineTo(12.2f, 5.6f)
-                curveTo(12.8f, 5.1f, 13.6f, 5.5f, 13.6f, 6.3f)
-                lineTo(13.6f, 17.7f)
-                curveTo(13.6f, 18.5f, 12.8f, 18.9f, 12.2f, 18.4f)
-                lineTo(7.6f, 14.6f)
-                lineTo(4.2f, 14.6f)
-                curveTo(3.5f, 14.6f, 3f, 14.1f, 3f, 13.4f)
-                lineTo(3f, 10.6f)
-                curveTo(3f, 9.9f, 3.5f, 9.4f, 4.2f, 9.4f)
-                close()
-            }
-            path(stroke = Ink, strokeLineWidth = 1.9f, strokeLineCap = StrokeCap.Round) {
-                moveTo(16.2f, 9.4f); lineTo(20.6f, 13.8f)
-                moveTo(20.6f, 9.4f); lineTo(16.2f, 13.8f)
-            }
-        }
-    }
-
-    /** SF `info.circle` — clean thin-stroke iOS 26 info icon */
-    val InfoCircle: ImageVector by lazy {
-        icon("IosInfoCircle") {
-            path(
-                stroke = Ink,
-                strokeLineWidth = 1.65f,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round
-            ) {
-                circle(12f, 12f, 9.4f)
-            }
-            path(fill = Ink) {
-                circle(12f, 7.8f, 1.1f)
-            }
-            path(
-                stroke = Ink,
-                strokeLineWidth = 1.75f,
-                strokeLineCap = StrokeCap.Round
-            ) {
-                moveTo(12f, 11.1f)
-                lineTo(12f, 16.7f)
-            }
-        }
-    }
-
-    /** SF `magnifyingglass` — crisp iOS 26 Search icon */
+    // 11. Search Orb — exact 512-unit SF Symbol `magnifyingglass`
     val Search: ImageVector by lazy {
-        icon("IosSearch") {
-            path(
-                stroke = Ink,
-                strokeLineWidth = 2.0f,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round
-            ) {
-                circle(10.6f, 10.6f, 6.4f)
-                moveTo(15.4f, 15.4f)
-                lineTo(20.2f, 20.2f)
-            }
-        }
+        fontGlyph(
+            "sf_magnifyingglass",
+            "M219 374.24Q151 374.24 102.5 325.74Q54 277.24 54 209.24Q54 141.24 102.5 92.74Q151 44.24 219 44.24Q287 44.24 335.5 92.74Q384 141.24 384 209.24Q384 264.24 350 309.24L451 410.24Q458 417.24 458 427.24Q458 438.24 451 445.24Q444 452.24 434 452.24Q423 452.24 416 445.24L315 343.24Q271 374.24 219 374.24Z" +
+                "M128 300.24Q166 338.24 219 338.24Q272 338.24 310 300.24Q348 262.24 348 209.24Q348 156.24 310 118.24Q272 80.24 219 80.24Q166 80.24 128 118.24Q90 156.24 90 209.24Q90 262.24 128 300.24Z",
+        )
     }
 
-    /** SF `camera` / frame capture — crisp iOS 26 outline for video frame screenshot */
-    val CameraFrame: ImageVector by lazy {
-        icon("IosCameraFrame") {
+    // 12. Private Vault Lock — genuine SF Symbol `lock`
+    val Lock: ImageVector by lazy { bold(SfSymbols.Monochrome.SFLock, extraStroke = 0.7f) }
+
+    val LockOpen: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "sf_lock_open",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply {
             path(
-                stroke = Ink,
-                strokeLineWidth = 1.68f,
+                stroke = Fill,
+                strokeLineWidth = 1.75f,
                 strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round
+                strokeLineJoin = StrokeJoin.Round,
             ) {
-                moveTo(5.2f, 7.6f)
-                lineTo(7.4f, 7.6f)
-                lineTo(8.8f, 5.4f)
-                curveTo(9.1f, 4.9f, 9.6f, 4.6f, 10.2f, 4.6f)
-                lineTo(13.8f, 4.6f)
-                curveTo(14.4f, 4.6f, 14.9f, 4.9f, 15.2f, 5.4f)
-                lineTo(16.6f, 7.6f)
-                lineTo(18.8f, 7.6f)
-                curveTo(20.1f, 7.6f, 21.1f, 8.6f, 21.1f, 9.9f)
-                lineTo(21.1f, 17.3f)
-                curveTo(21.1f, 18.6f, 20.1f, 19.6f, 18.8f, 19.6f)
-                lineTo(5.2f, 19.6f)
-                curveTo(3.9f, 19.6f, 2.9f, 18.6f, 2.9f, 17.3f)
-                lineTo(2.9f, 9.9f)
-                curveTo(2.9f, 8.6f, 3.9f, 7.6f, 5.2f, 7.6f)
+                moveTo(6.2f, 10.6f)
+                horizontalLineTo(17.8f)
+                curveTo(18.8f, 10.6f, 19.6f, 11.4f, 19.6f, 12.4f)
+                verticalLineTo(18.8f)
+                curveTo(19.6f, 19.8f, 18.8f, 20.6f, 17.8f, 20.6f)
+                horizontalLineTo(6.2f)
+                curveTo(5.2f, 20.6f, 4.4f, 19.8f, 4.4f, 18.8f)
+                verticalLineTo(12.4f)
+                curveTo(4.4f, 11.4f, 5.2f, 10.6f, 6.2f, 10.6f)
+                close()
+                moveTo(8.5f, 10.6f)
+                verticalLineTo(7.4f)
+                curveTo(8.5f, 5.2f, 10.1f, 3.6f, 12.2f, 3.6f)
+                curveTo(13.9f, 3.6f, 15.2f, 4.6f, 15.7f, 6.1f)
+            }
+        }.build()
+    }
+
+    // 13. Video Player Controls — genuine SF Symbols `play.fill`, `pause.fill`, `speaker.wave.2`, `speaker.slash`
+    val PlayFill: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "sf_play_fill",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply {
+            path(fill = Fill) {
+                moveTo(7.2f, 5.15f)
+                curveTo(7.2f, 4.2f, 8.2f, 3.6f, 9.05f, 4.08f)
+                lineTo(19.35f, 10.92f)
+                curveTo(20.12f, 11.42f, 20.12f, 12.58f, 19.35f, 13.08f)
+                lineTo(9.05f, 19.92f)
+                curveTo(8.2f, 20.4f, 7.2f, 19.8f, 7.2f, 18.85f)
                 close()
             }
-            path(
-                stroke = Ink,
-                strokeLineWidth = 1.68f,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round
-            ) {
-                circle(12f, 13.4f, 3.3f)
+        }.build()
+    }
+
+    val PauseFill: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "sf_pause_fill",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply {
+            path(fill = Fill) {
+                moveTo(6.2f, 4.7f)
+                horizontalLineTo(9.1f)
+                curveTo(9.8f, 4.7f, 10.3f, 5.2f, 10.3f, 5.9f)
+                verticalLineTo(18.1f)
+                curveTo(10.3f, 18.8f, 9.8f, 19.3f, 9.1f, 19.3f)
+                horizontalLineTo(6.2f)
+                curveTo(5.5f, 19.3f, 5.0f, 18.8f, 5.0f, 18.1f)
+                verticalLineTo(5.9f)
+                curveTo(5.0f, 5.2f, 5.5f, 4.7f, 6.2f, 4.7f)
+                close()
+                moveTo(14.9f, 4.7f)
+                horizontalLineTo(17.8f)
+                curveTo(18.5f, 4.7f, 19.0f, 5.2f, 19.0f, 5.9f)
+                verticalLineTo(18.1f)
+                curveTo(19.0f, 18.8f, 18.5f, 19.3f, 17.8f, 19.3f)
+                horizontalLineTo(14.9f)
+                curveTo(14.2f, 19.3f, 13.7f, 18.8f, 13.7f, 18.1f)
+                verticalLineTo(5.9f)
+                curveTo(13.7f, 5.2f, 14.2f, 4.7f, 14.9f, 4.7f)
+                close()
             }
-        }
+        }.build()
+    }
+
+    val VolumeOn: ImageVector by lazy { bold(SfSymbols.Monochrome.SFSpeakerWave2, extraStroke = 0.7f) }
+    val VolumeOff: ImageVector by lazy { bold(SfSymbols.Monochrome.SFSpeakerSlash, extraStroke = 0.7f) }
+
+    // 14. Video Frame Screenshot — SF `camera.viewfinder` style
+    val CameraFrame: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "sf_camera_viewfinder",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply {
+            path(
+                stroke = Fill,
+                strokeLineWidth = 1.75f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                // 4 rounded viewfinder corner brackets
+                moveTo(3.5f, 7.6f)
+                verticalLineTo(5.6f)
+                curveTo(3.5f, 4.45f, 4.45f, 3.5f, 5.6f, 3.5f)
+                horizontalLineTo(7.6f)
+
+                moveTo(16.4f, 3.5f)
+                horizontalLineTo(18.4f)
+                curveTo(19.55f, 3.5f, 20.5f, 4.45f, 20.5f, 5.6f)
+                verticalLineTo(7.6f)
+
+                moveTo(20.5f, 16.4f)
+                verticalLineTo(18.4f)
+                curveTo(20.5f, 19.55f, 19.55f, 20.5f, 18.4f, 20.5f)
+                horizontalLineTo(16.4f)
+
+                moveTo(7.6f, 20.5f)
+                horizontalLineTo(5.6f)
+                curveTo(4.45f, 20.5f, 3.5f, 19.55f, 3.5f, 18.4f)
+                verticalLineTo(16.4f)
+
+                // Crisp centered camera body
+                moveTo(8.1f, 9.3f)
+                horizontalLineTo(9.4f)
+                lineTo(10.1f, 8.1f)
+                horizontalLineTo(13.9f)
+                lineTo(14.6f, 9.3f)
+                horizontalLineTo(15.9f)
+                curveTo(16.7f, 9.3f, 17.3f, 9.9f, 17.3f, 10.7f)
+                verticalLineTo(14.9f)
+                curveTo(17.3f, 15.7f, 16.7f, 16.3f, 15.9f, 16.3f)
+                horizontalLineTo(8.1f)
+                curveTo(7.3f, 16.3f, 6.7f, 15.7f, 6.7f, 14.9f)
+                verticalLineTo(10.7f)
+                curveTo(6.7f, 9.9f, 7.3f, 9.3f, 8.1f, 9.3f)
+                close()
+
+                // Lens circle
+                moveTo(12f, 11.15f)
+                arcTo(1.75f, 1.75f, 0f, true, true, 11.99f, 11.15f)
+                close()
+            }
+        }.build()
     }
 }

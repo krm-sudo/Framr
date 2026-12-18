@@ -1135,8 +1135,8 @@ private fun SelectionActionItem(
 }
 
 enum class MainTab(val label: String) {
-    LIBRARY("Galeri"),
-    ALBUMS("Album"),
+    LIBRARY("Library"),
+    ALBUMS("Collections"),
     SETTINGS("Setelan");
 
     val icon: ImageVector

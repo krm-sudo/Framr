@@ -12,8 +12,8 @@ android {
         applicationId = "com.app.framr"
         minSdk = 26
         targetSdk = 35
-        versionCode = 52
-        versionName = "2.6.1"
+        versionCode = 53
+        versionName = "2.6.2"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -65,6 +65,11 @@ dependencies {
 
     // Authentic iOS 26 / BitChord Liquid Glass refraction engine (Kyant0 Backdrop)
     implementation("io.github.kyant0:backdrop:1.0.6")
+
+    // Genuine Apple SF Symbols Compose vectors
+    implementation("com.github.cosmictaserdev-creator.Jetpack_SF_Symbols:sfsymbols-android:1.1.1") {
+        isTransitive = false
+    }
 
     // Real-time glass blur for modals, viewer & sub-screens (Haze)
     implementation("dev.chrisbanes.haze:haze:1.7.2")
