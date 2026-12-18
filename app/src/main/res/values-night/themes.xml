@@ -7,7 +7,7 @@
 
     <style name="Theme.Framr.Splash" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">#000000</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_framr_fg_light_ink</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_framr_splash_light_ink</item>
         <item name="postSplashScreenTheme">@style/Theme.Framr</item>
     </style>
 </resources>

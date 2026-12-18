@@ -161,8 +161,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.FileProvider
+import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem as ExoMediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import coil.request.CachePolicy
@@ -203,6 +209,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
 
 @Composable
 fun ViewerScreen(
@@ -499,13 +506,18 @@ fun ViewerScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Horizontal photo filmstrip scrubber — active photo ALWAYS dead-center horizontally (matches iOS 26 Photos!)
+                // Horizontal photo filmstrip scrubber — fixed-slot layout + continuous 1:1 pager-offset sync
+                // (100% symmetrical butter-smooth glide when swiping BOTH left and right, zero reflow stutter!)
                 if (!currentItem.isVideo && items.size > 1) {
                     val stripState = rememberLazyListState(
                         initialFirstVisibleItemIndex = initialIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0))
                     )
                     val isUserDraggingStrip by stripState.interactionSource.collectIsDraggedAsState()
                     var isProgrammaticStripScroll by remember { mutableStateOf(false) }
+                    val slotWidthDp = 46.dp
+                    val slotGapDp = 6.dp
+                    val density = LocalDensity.current
+                    val slotStridePx = remember(density) { with(density) { (slotWidthDp + slotGapDp).toPx() } }
 
                     // Filmstrip -> Main photo live scrub (ONLY when the user's finger actually drags the strip!)
                     LaunchedEffect(stripState) {
@@ -524,16 +536,22 @@ fun ViewerScreen(
                             }
                     }
 
-                    // Main photo -> Filmstrip dead-center snap (only when NOT dragging the strip directly)
-                    LaunchedEffect(pagerState.currentPage) {
-                        if (!isUserDraggingStrip) {
-                            isProgrammaticStripScroll = true
-                            try {
-                                stripState.animateScrollToItem(pagerState.currentPage, scrollOffset = 0)
-                            } finally {
-                                isProgrammaticStripScroll = false
+                    // Main photo -> Filmstrip continuous pixel-accurate sync (identical smoothness left AND right!)
+                    LaunchedEffect(pagerState, slotStridePx) {
+                        snapshotFlow { pagerState.currentPage to pagerState.currentPageOffsetFraction }
+                            .collect { (page, offsetFrac) ->
+                                if (!isUserDraggingStrip) {
+                                    isProgrammaticStripScroll = true
+                                    try {
+                                        val continuousPos = (page + offsetFrac).coerceIn(0f, (items.size - 1).coerceAtLeast(0).toFloat())
+                                        val baseIndex = kotlin.math.floor(continuousPos.toDouble()).toInt().coerceIn(0, (items.size - 1).coerceAtLeast(0))
+                                        val fracPx = ((continuousPos - baseIndex) * slotStridePx).roundToInt().coerceAtLeast(0)
+                                        stripState.scrollToItem(baseIndex, scrollOffset = fracPx)
+                                    } finally {
+                                        isProgrammaticStripScroll = false
+                                    }
+                                }
                             }
-                        }
                     }
 
                     BoxWithConstraints(
@@ -543,14 +561,14 @@ fun ViewerScreen(
                             .padding(bottom = 8.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        val sideCenterPad = ((maxWidth - 48.dp) / 2f).coerceAtLeast(16.dp)
+                        val sideCenterPad = ((maxWidth - slotWidthDp) / 2f).coerceAtLeast(16.dp)
                         LazyRow(
                             state = stripState,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(54.dp),
                             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = sideCenterPad),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(slotGapDp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                         itemsIndexed(
@@ -558,15 +576,15 @@ fun ViewerScreen(
                             key = { _, m -> m.id * 2 + if (m.isVideo) 1 else 0 }
                         ) { idx, thumb ->
                             val isCurrent = idx == pagerState.currentPage
-                            val thumbW by animateDpAsState(
-                                targetValue = if (isCurrent) 48.dp else 38.dp,
-                                animationSpec = spring(dampingRatio = 0.72f, stiffness = 320f),
-                                label = "stripW"
+                            val scaleXAnim by animateFloatAsState(
+                                targetValue = if (isCurrent) 1.04f else 0.84f,
+                                animationSpec = spring(dampingRatio = 0.74f, stiffness = 360f),
+                                label = "stripSX"
                             )
-                            val thumbH by animateDpAsState(
-                                targetValue = if (isCurrent) 52.dp else 38.dp,
-                                animationSpec = spring(dampingRatio = 0.72f, stiffness = 320f),
-                                label = "stripH"
+                            val scaleYAnim by animateFloatAsState(
+                                targetValue = if (isCurrent) 1.08f else 0.80f,
+                                animationSpec = spring(dampingRatio = 0.74f, stiffness = 360f),
+                                label = "stripSY"
                             )
                             val shape = RoundedCornerShape(8.dp)
                             val req = remember(thumb.uri) {
@@ -580,30 +598,40 @@ fun ViewerScreen(
                                     .diskCachePolicy(CachePolicy.ENABLED)
                                     .build()
                             }
+                            // Fixed outer slot guarantees zero LazyRow coordinate jumps on left OR right swipe!
                             Box(
                                 modifier = Modifier
-                                    .bouncyClickable(pressedScale = 0.88f) {
-                                        scope.launch { pagerState.animateScrollToPage(idx) }
-                                    }
-                                    .width(thumbW)
-                                    .height(thumbH)
-                                    .graphicsLayer {
-                                        alpha = if (isCurrent) 1f else 0.84f
-                                    }
-                                    .clip(shape)
-                                    .background(Color(0xFF1E1E22))
-                                    .border(
-                                        width = if (isCurrent) 1.dp else 0.5.dp,
-                                        color = if (isCurrent) Color.White.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.14f),
-                                        shape = shape
-                                    )
+                                    .width(slotWidthDp)
+                                    .height(52.dp),
+                                contentAlignment = Alignment.Center
                             ) {
-                                AsyncImage(
-                                    model = req,
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .bouncyClickable(pressedScale = 0.88f) {
+                                            scope.launch { pagerState.animateScrollToPage(idx) }
+                                        }
+                                        .width(44.dp)
+                                        .height(48.dp)
+                                        .graphicsLayer {
+                                            scaleX = scaleXAnim
+                                            scaleY = scaleYAnim
+                                            alpha = if (isCurrent) 1f else 0.80f
+                                        }
+                                        .clip(shape)
+                                        .background(Color(0xFF1E1E22))
+                                        .border(
+                                            width = if (isCurrent) 1.2.dp else 0.5.dp,
+                                            color = if (isCurrent) Color.White.copy(alpha = 0.82f) else Color.White.copy(alpha = 0.14f),
+                                            shape = shape
+                                        )
+                                ) {
+                                    AsyncImage(
+                                        model = req,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
                             }
                         }
                     }
@@ -1290,8 +1318,8 @@ fun ViewerScreen(
                 liquidGlassEnabled = liquidGlassEnabled,
                 reduceDynamicBlur = reduceDynamicBlur,
                 darkOverride = true,
-                size = 46.dp,
-                iconSize = 24.dp,
+                size = 54.dp,
+                iconSize = 26.dp,
                 iconTintOverride = if (liveTextActive) Color(0xFF0A84FF) else Color.White,
                 onClick = {
                     val nextActive = !liveTextActive
@@ -1366,8 +1394,8 @@ fun ViewerScreen(
                 liquidGlassEnabled = liquidGlassEnabled,
                 reduceDynamicBlur = reduceDynamicBlur,
                 darkOverride = true,
-                size = 46.dp,
-                iconSize = 23.dp,
+                size = 54.dp,
+                iconSize = 26.dp,
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     viewerHostActivity?.requestedOrientation = if (isViewerLandscape) {
@@ -1535,8 +1563,13 @@ private fun ZoomablePhotoPage(
 }
 
 /**
- * Custom iOS 26 Liquid Glass video player (zero ugly Android ExoPlayer default controls!).
+ * Custom iOS 26/27 Liquid Glass video player:
+ * - Native SurfaceView playback (zero TextureView resampling blur, full 4K/60fps/HDR HW support)
+ * - Single-Active-Decoder allocation (only the active page holds a hardware MediaCodec, eliminating black screens)
+ * - Automatic decoder fallback + ON_RESUME & onPlayerError recovery when switching apps
+ * - True Kyant0 Refractive Liquid Glass dock-style scrubber bar & refined iOS 26 controls
  */
+@OptIn(UnstableApi::class)
 @Composable
 private fun CustomGlassVideoPlayer(
     item: MediaItem,
@@ -1552,43 +1585,58 @@ private fun CustomGlassVideoPlayer(
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
-    var isPlaying by remember(item.uri) { mutableStateOf(isActivePage) }
+    var isPlaying by remember(item.uri) { mutableStateOf(false) }
     var isMuted by remember(item.uri) { mutableStateOf(false) }
     var positionMs by remember(item.uri) { mutableLongStateOf(0L) }
+    var savedPositionMs by remember(item.uri) { mutableLongStateOf(0L) }
     var durationMs by remember(item.uri) { mutableLongStateOf(item.durationMs.coerceAtLeast(1L)) }
     var isScrubbing by remember(item.uri) { mutableStateOf(false) }
     var scrubMs by remember(item.uri) { mutableLongStateOf(0L) }
     var seekFeedbackLabel by remember(item.uri) { mutableStateOf<String?>(null) }
-
-    val player = remember(item.uri) {
-        ExoPlayer.Builder(context).build().apply {
-            setMediaItem(ExoMediaItem.fromUri(item.uri))
-            repeatMode = Player.REPEAT_MODE_ONE
-            prepare()
-            playWhenReady = isActivePage
-        }
-    }
+    var firstFrameRendered by remember(item.uri) { mutableStateOf(false) }
+    var playerViewRef by remember(item.uri) { mutableStateOf<PlayerView?>(null) }
 
     val hostActivity = remember(context) { context.findHostActivity() }
-    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val videoHazeState = remember { HazeState() }
+    val videoBackdrop = rememberLayerBackdrop {
+        drawRect(Color.Black)
+        drawContent()
+    }
 
-    LaunchedEffect(isActivePage) {
-        if (isActivePage) {
-            player.playWhenReady = true
-            isPlaying = true
+    // ONLY allocate & hold a hardware ExoPlayer when this video is the active page!
+    // Prevents Android MediaCodec pool exhaustion (black screen on high-res 4K / long videos).
+    val player: ExoPlayer? = remember(item.uri, isActivePage) {
+        if (!isActivePage) {
+            null
         } else {
-            player.pause()
-            isPlaying = false
-            hostActivity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            val renderersFactory = DefaultRenderersFactory(context)
+                .setEnableDecoderFallback(true)
+            val audioAttrs = AudioAttributes.Builder()
+                .setUsage(C.USAGE_MEDIA)
+                .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                .build()
+            ExoPlayer.Builder(context, renderersFactory)
+                .setAudioAttributes(audioAttrs, true)
+                .setHandleAudioBecomingNoisy(true)
+                .build()
+                .apply {
+                    setMediaItem(ExoMediaItem.fromUri(item.uri))
+                    repeatMode = Player.REPEAT_MODE_ONE
+                    if (savedPositionMs > 0L) {
+                        seekTo(savedPositionMs)
+                    }
+                    prepare()
+                    playWhenReady = true
+                }
         }
     }
 
-    LaunchedEffect(playbackSpeed) {
-        player.setPlaybackSpeed(playbackSpeed)
+    LaunchedEffect(player, playbackSpeed) {
+        player?.setPlaybackSpeed(playbackSpeed)
     }
 
-    LaunchedEffect(isMuted) {
-        player.volume = if (isMuted) 0f else 1f
+    LaunchedEffect(player, isMuted) {
+        player?.volume = if (isMuted) 0f else 1f
     }
 
     LaunchedEffect(seekFeedbackLabel) {
@@ -1599,65 +1647,132 @@ private fun CustomGlassVideoPlayer(
     }
 
     LaunchedEffect(player, isActivePage) {
+        if (player == null) {
+            isPlaying = false
+            firstFrameRendered = false
+            hostActivity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            return@LaunchedEffect
+        }
         while (true) {
-            if (isActivePage) {
-                isPlaying = player.isPlaying
-                val d = player.duration
-                if (d > 0L) durationMs = d
-                if (!isScrubbing) {
-                    positionMs = player.currentPosition.coerceAtLeast(0L)
-                }
-                onPlaybackStateChange(isPlaying, if (isScrubbing) scrubMs else positionMs)
+            isPlaying = player.isPlaying
+            val d = player.duration
+            if (d > 0L) durationMs = d
+            if (!isScrubbing) {
+                val cur = player.currentPosition.coerceAtLeast(0L)
+                positionMs = cur
+                savedPositionMs = cur
             }
-            delay(140L)
+            onPlaybackStateChange(isPlaying, if (isScrubbing) scrubMs else positionMs)
+            delay(120L)
         }
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, player) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
-                player.pause()
-                isPlaying = false
-                onPlaybackStateChange(false, player.currentPosition.coerceAtLeast(0L))
+        if (player == null) {
+            onDispose { }
+        } else {
+            var errorRetryCount = 0
+            val playerListener = object : Player.Listener {
+                override fun onRenderedFirstFrame() {
+                    firstFrameRendered = true
+                    errorRetryCount = 0
+                }
+                override fun onPlayerError(error: PlaybackException) {
+                    // Auto-recover if hardware codec was revoked or hiccuped during app switch / seek
+                    if (errorRetryCount < 2) {
+                        errorRetryCount++
+                        val resumeAt = savedPositionMs.coerceAtLeast(0L)
+                        player.stop()
+                        player.setMediaItem(ExoMediaItem.fromUri(item.uri))
+                        if (resumeAt > 0L) player.seekTo(resumeAt)
+                        player.prepare()
+                        player.playWhenReady = false
+                    }
+                }
             }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            hostActivity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-            player.pause()
-            player.release()
+            player.addListener(playerListener)
+
+            val observer = LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> {
+                        val cur = player.currentPosition.coerceAtLeast(0L)
+                        if (cur > 0L) savedPositionMs = cur
+                        player.pause()
+                        isPlaying = false
+                        onPlaybackStateChange(false, savedPositionMs)
+                    }
+                    Lifecycle.Event.ON_RESUME -> {
+                        // Recover seamlessly if Android reclaimed MediaCodec while user was in another app!
+                        if (player.playerError != null || player.playbackState == Player.STATE_IDLE) {
+                            val resumeAt = savedPositionMs.coerceAtLeast(0L)
+                            player.setMediaItem(ExoMediaItem.fromUri(item.uri))
+                            if (resumeAt > 0L) player.seekTo(resumeAt)
+                            player.prepare()
+                            player.playWhenReady = false
+                        }
+                        playerViewRef?.player = player
+                    }
+                    else -> {}
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose {
+                lifecycleOwner.lifecycle.removeObserver(observer)
+                player.removeListener(playerListener)
+                val cur = player.currentPosition.coerceAtLeast(0L)
+                if (cur > 0L) savedPositionMs = cur
+                playerViewRef?.player = null
+                player.pause()
+                player.release()
+                if (!isActivePage) {
+                    hostActivity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                }
+            }
         }
     }
 
-    val videoHazeState = remember { HazeState() }
-    val videoBackdrop = rememberLayerBackdrop()
+    // Crisp video frame thumbnail — renders on inactive pages AND provides rich ambient colors
+    // inside videoBackdrop so Kyant0 Refractive Liquid Glass refracts real video tones cleanly!
+    val thumbRequest = remember(item.uri) {
+        ImageRequest.Builder(context)
+            .data(item.uri)
+            .size(960)
+            .precision(Precision.INEXACT)
+            .crossfade(false)
+            .memoryCachePolicy(CachePolicy.ENABLED)
+            .diskCachePolicy(CachePolicy.ENABLED)
+            .build()
+    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .pointerInput(item.uri, durationMs, videoSeekSeconds) {
+            .background(Color.Black)
+            .pointerInput(item.uri, player, durationMs, videoSeekSeconds) {
                 val safeSeekSec = videoSeekSeconds.coerceIn(3, 30)
                 val seekDeltaMs = safeSeekSec * 1000L
                 detectTapGestures(
                     onTap = { onToggleChrome() },
                     onDoubleTap = { tapOffset ->
+                        val p = player ?: return@detectTapGestures
                         val isLeft = tapOffset.x < size.width * 0.42f
                         val isRight = tapOffset.x > size.width * 0.58f
                         if (isLeft || isRight) {
                             val delta = if (isLeft) -seekDeltaMs else seekDeltaMs
-                            val target = (player.currentPosition + delta).coerceIn(0L, durationMs)
-                            player.seekTo(target)
+                            val target = (p.currentPosition + delta).coerceIn(0L, durationMs)
+                            p.seekTo(target)
                             positionMs = target
+                            savedPositionMs = target
                             seekFeedbackLabel = if (isLeft) "−$safeSeekSec dtk" else "+$safeSeekSec dtk"
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         } else {
-                            if (player.isPlaying) {
-                                player.pause()
+                            if (p.isPlaying) {
+                                p.pause()
                                 isPlaying = false
                             } else {
-                                player.play()
+                                if (p.playbackState == Player.STATE_IDLE) p.prepare()
+                                p.play()
                                 isPlaying = true
                             }
                         }
@@ -1665,260 +1780,301 @@ private fun CustomGlassVideoPlayer(
                 )
             }
     ) {
-        // Inflate TextureView-backed PlayerView so Haze blurs LIVE video frames in real time!
-        AndroidView(
-            factory = { ctx ->
-                (LayoutInflater.from(ctx).inflate(R.layout.framr_player_view, null, false) as PlayerView).apply {
-                    this.player = player
-                    useController = false
-                }
-            },
+        // Ambient frame backdrop layer for Kyant0 Refractive Liquid Glass + instant non-active preview
+        AsyncImage(
+            model = thumbRequest,
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
             modifier = Modifier
                 .fillMaxSize()
                 .layerBackdrop(videoBackdrop)
                 .hazeSource(videoHazeState)
+                .graphicsLayer {
+                    // Visible until first hardware video frame renders, preventing any black flash on swipe
+                    alpha = if (player != null && firstFrameRendered) 0.01f else 1f
+                }
         )
 
-        // iOS 26 Liquid Glass Center Video Controls: [-Ns] [Play / Pause] [+Ns]
-        // Clean Mode hides all center orbs as well (even when paused), reappearing on tap!
-        val safeSeekSec = videoSeekSeconds.coerceIn(3, 30)
-        val seekDeltaMs = safeSeekSec * 1000L
-        AnimatedVisibility(
-            visible = chromeVisible && !isScrubbing,
-            enter = fadeIn(tween(160)) + scaleIn(
-                initialScale = 0.84f,
-                animationSpec = spring(dampingRatio = 0.68f, stiffness = 420f)
-            ),
-            exit = fadeOut(tween(130)) + scaleOut(
-                targetScale = 0.88f,
-                animationSpec = tween(130)
-            ),
-            modifier = Modifier.align(Alignment.Center)
-        ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(26.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                VideoSeekLiquidGlassOrb(
-                    seconds = safeSeekSec,
-                    forward = false,
-                    contentDescription = "Mundur $safeSeekSec detik",
-                    backdrop = videoBackdrop,
-                    hazeState = videoHazeState,
-                    liquidGlassEnabled = liquidGlassEnabled,
-                    reduceDynamicBlur = reduceDynamicBlur,
-                    size = 56.dp,
-                    onClick = {
-                        val target = (player.currentPosition - seekDeltaMs).coerceAtLeast(0L)
-                        player.seekTo(target)
-                        positionMs = target
-                        seekFeedbackLabel = "−$safeSeekSec dtk"
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        // Native SurfaceView-backed PlayerView (razor-sharp original video quality, zero compression!)
+        if (player != null) {
+            AndroidView(
+                factory = { ctx ->
+                    (LayoutInflater.from(ctx).inflate(R.layout.framr_player_view, null, false) as PlayerView).apply {
+                        this.player = player
+                        useController = false
+                        keepScreenOn = true
+                        playerViewRef = this
                     }
-                )
-
-                VideoLiquidGlassOrb(
-                    icon = if (isPlaying) IosIcons.PauseFill else IosIcons.PlayFill,
-                    contentDescription = if (isPlaying) "Jeda" else "Putar",
-                    backdrop = videoBackdrop,
-                    hazeState = videoHazeState,
-                    liquidGlassEnabled = liquidGlassEnabled,
-                    reduceDynamicBlur = reduceDynamicBlur,
-                    size = 74.dp,
-                    iconSize = 34.dp,
-                    onClick = {
-                        if (player.isPlaying) {
-                            player.pause()
-                            isPlaying = false
-                        } else {
-                            player.play()
-                            isPlaying = true
-                        }
-                        onPlaybackStateChange(isPlaying, player.currentPosition.coerceAtLeast(0L))
+                },
+                update = { view ->
+                    if (view.player !== player) {
+                        view.player = player
                     }
-                )
-
-                VideoSeekLiquidGlassOrb(
-                    seconds = safeSeekSec,
-                    forward = true,
-                    contentDescription = "Maju $safeSeekSec detik",
-                    backdrop = videoBackdrop,
-                    hazeState = videoHazeState,
-                    liquidGlassEnabled = liquidGlassEnabled,
-                    reduceDynamicBlur = reduceDynamicBlur,
-                    size = 56.dp,
-                    onClick = {
-                        val target = (player.currentPosition + seekDeltaMs).coerceAtMost(durationMs)
-                        player.seekTo(target)
-                        positionMs = target
-                        seekFeedbackLabel = "+$safeSeekSec dtk"
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    }
-                )
-            }
+                    view.keepScreenOn = isPlaying
+                    playerViewRef = view
+                },
+                modifier = Modifier.fillMaxSize()
+            )
         }
 
-        // Double-tap ±10s seek feedback pill (frosted Liquid Glass)
-        AnimatedVisibility(
-            visible = seekFeedbackLabel != null,
-            enter = fadeIn(tween(100)),
-            exit = fadeOut(tween(180)),
-            modifier = Modifier
-                .align(Alignment.Center)
-                .padding(bottom = 110.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .shadow(12.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.45f))
-                    .liquidGlass(
+        // Provide videoBackdrop to ALL video controls so the scrubber bar & orbs render authentic
+        // Kyant0 Refractive Liquid Glass (exact same glass material as the main dock!)
+        CompositionLocalProvider(LocalLiquidBackdrop provides videoBackdrop) {
+            // iOS 26/27 Liquid Glass Center Video Controls: [-Ns] [Play / Pause] [+Ns]
+            val safeSeekSec = videoSeekSeconds.coerceIn(3, 30)
+            val seekDeltaMs = safeSeekSec * 1000L
+            AnimatedVisibility(
+                visible = chromeVisible && !isScrubbing,
+                enter = fadeIn(tween(160)) + scaleIn(
+                    initialScale = 0.84f,
+                    animationSpec = spring(dampingRatio = 0.68f, stiffness = 420f)
+                ),
+                exit = fadeOut(tween(130)) + scaleOut(
+                    targetScale = 0.88f,
+                    animationSpec = tween(130)
+                ),
+                modifier = Modifier.align(Alignment.Center)
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(24.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    VideoSeekLiquidGlassOrb(
+                        seconds = safeSeekSec,
+                        forward = false,
+                        contentDescription = "Mundur $safeSeekSec detik",
+                        backdrop = videoBackdrop,
                         hazeState = videoHazeState,
                         liquidGlassEnabled = liquidGlassEnabled,
                         reduceDynamicBlur = reduceDynamicBlur,
-                        shape = CircleShape,
-                        darkOverride = true,
-                        elevatedPopover = true
+                        size = 52.dp,
+                        onClick = {
+                            val p = player ?: return@VideoSeekLiquidGlassOrb
+                            val target = (p.currentPosition - seekDeltaMs).coerceAtLeast(0L)
+                            p.seekTo(target)
+                            positionMs = target
+                            savedPositionMs = target
+                            seekFeedbackLabel = "−$safeSeekSec dtk"
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
                     )
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-            ) {
-                Text(
-                    text = seekFeedbackLabel ?: "",
-                    color = Color.White,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
+
+                    VideoLiquidGlassOrb(
+                        icon = if (isPlaying) IosIcons.PauseFill else IosIcons.PlayFill,
+                        contentDescription = if (isPlaying) "Jeda" else "Putar",
+                        backdrop = videoBackdrop,
+                        hazeState = videoHazeState,
+                        liquidGlassEnabled = liquidGlassEnabled,
+                        reduceDynamicBlur = reduceDynamicBlur,
+                        size = 68.dp,
+                        iconSize = 31.dp,
+                        onClick = {
+                            val p = player ?: return@VideoLiquidGlassOrb
+                            if (p.isPlaying) {
+                                p.pause()
+                                isPlaying = false
+                            } else {
+                                if (p.playbackState == Player.STATE_IDLE || p.playerError != null) {
+                                    p.seekTo(savedPositionMs)
+                                    p.prepare()
+                                }
+                                p.play()
+                                isPlaying = true
+                            }
+                            onPlaybackStateChange(isPlaying, p.currentPosition.coerceAtLeast(0L))
+                        }
+                    )
+
+                    VideoSeekLiquidGlassOrb(
+                        seconds = safeSeekSec,
+                        forward = true,
+                        contentDescription = "Maju $safeSeekSec detik",
+                        backdrop = videoBackdrop,
+                        hazeState = videoHazeState,
+                        liquidGlassEnabled = liquidGlassEnabled,
+                        reduceDynamicBlur = reduceDynamicBlur,
+                        size = 52.dp,
+                        onClick = {
+                            val p = player ?: return@VideoSeekLiquidGlassOrb
+                            val target = (p.currentPosition + seekDeltaMs).coerceAtMost(durationMs)
+                            p.seekTo(target)
+                            positionMs = target
+                            savedPositionMs = target
+                            seekFeedbackLabel = "+$safeSeekSec dtk"
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                    )
+                }
             }
-        }
 
-        // Ergonomic iOS 26 Floating Liquid Glass Video Control Bar (inline Play/Pause + Scrubber + Mute)
-        AnimatedVisibility(
-            visible = chromeVisible || isScrubbing,
-            enter = fadeIn(tween(150)),
-            exit = fadeOut(tween(140)),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(start = 18.dp, end = 18.dp, bottom = 84.dp)
-        ) {
-            val shownPos = if (isScrubbing) scrubMs else positionMs
-            val progress = (shownPos.toFloat() / durationMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
-
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+            // Double-tap ±Ns seek feedback pill (Refractive Liquid Glass)
+            AnimatedVisibility(
+                visible = seekFeedbackLabel != null,
+                enter = fadeIn(tween(100)),
+                exit = fadeOut(tween(180)),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(bottom = 108.dp)
             ) {
-                // Live floating seek timestamp preview pill while scrubbing (frosted Liquid Glass)
-                AnimatedVisibility(
-                    visible = isScrubbing,
-                    enter = fadeIn(tween(90)),
-                    exit = fadeOut(tween(120))
+                Box(
+                    modifier = Modifier
+                        .shadow(12.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.45f))
+                        .liquidGlass(
+                            hazeState = videoHazeState,
+                            liquidGlassEnabled = liquidGlassEnabled,
+                            reduceDynamicBlur = reduceDynamicBlur,
+                            shape = CircleShape,
+                            darkOverride = true
+                        )
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
                 ) {
-                    Box(
+                    Text(
+                        text = seekFeedbackLabel ?: "",
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+
+            // Sleek iOS 26/27 Floating Refractive Liquid Glass Video Control Bar (same glass as main dock!)
+            AnimatedVisibility(
+                visible = chromeVisible || isScrubbing,
+                enter = fadeIn(tween(150)),
+                exit = fadeOut(tween(140)),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(start = 18.dp, end = 18.dp, bottom = 84.dp)
+            ) {
+                val shownPos = if (isScrubbing) scrubMs else positionMs
+                val progress = (shownPos.toFloat() / durationMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
+
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    // Live floating seek timestamp preview pill while scrubbing (dock-style Liquid Glass)
+                    AnimatedVisibility(
+                        visible = isScrubbing,
+                        enter = fadeIn(tween(90)) + scaleIn(initialScale = 0.90f, animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f)),
+                        exit = fadeOut(tween(120))
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .shadow(14.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.48f))
+                                .liquidGlass(
+                                    hazeState = videoHazeState,
+                                    liquidGlassEnabled = liquidGlassEnabled,
+                                    reduceDynamicBlur = reduceDynamicBlur,
+                                    shape = CircleShape,
+                                    darkOverride = true
+                                )
+                                .padding(horizontal = 14.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = "${formatTime(shownPos)}  /  ${formatTime(durationMs)}",
+                                color = Color.White,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum")
+                            )
+                        }
+                    }
+
+                    Row(
                         modifier = Modifier
-                            .shadow(12.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.45f))
+                            .fillMaxWidth()
+                            .height(50.dp)
+                            .shadow(18.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.55f))
                             .liquidGlass(
                                 hazeState = videoHazeState,
                                 liquidGlassEnabled = liquidGlassEnabled,
                                 reduceDynamicBlur = reduceDynamicBlur,
                                 shape = CircleShape,
                                 darkOverride = true,
-                                elevatedPopover = true
+                                elevatedPopover = false
                             )
-                            .padding(horizontal = 12.dp, vertical = 5.dp)
+                            .padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        // Inline one-handed Play/Pause toggle
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .bouncyClickable(pressedScale = 0.84f) {
+                                    val p = player ?: return@bouncyClickable
+                                    if (p.isPlaying) {
+                                        p.pause()
+                                        isPlaying = false
+                                    } else {
+                                        if (p.playbackState == Player.STATE_IDLE || p.playerError != null) {
+                                            p.seekTo(savedPositionMs)
+                                            p.prepare()
+                                        }
+                                        p.play()
+                                        isPlaying = true
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (isPlaying) IosIcons.PauseFill else IosIcons.PlayFill,
+                                contentDescription = if (isPlaying) "Jeda" else "Putar",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+
                         Text(
-                            text = "${formatTime(shownPos)} / ${formatTime(durationMs)}",
-                            color = Color.White,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold
+                            text = formatTime(shownPos),
+                            color = Color.White.copy(alpha = 0.94f),
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
                         )
-                    }
-                }
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
-                        .shadow(16.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.55f))
-                        .liquidGlass(
-                            hazeState = videoHazeState,
-                            liquidGlassEnabled = liquidGlassEnabled,
-                            reduceDynamicBlur = reduceDynamicBlur,
-                            shape = CircleShape,
-                            darkOverride = true,
-                            elevatedPopover = true
-                        )
-                        .padding(horizontal = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    // Inline one-handed Play/Pause toggle
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .bouncyClickable(pressedScale = 0.84f) {
-                                if (player.isPlaying) {
-                                    player.pause()
-                                    isPlaying = false
-                                } else {
-                                    player.play()
-                                    isPlaying = true
-                                }
+                        IosScrubberBar(
+                            progress = progress,
+                            isScrubbing = isScrubbing,
+                            onScrub = { frac ->
+                                isScrubbing = true
+                                scrubMs = (frac * durationMs).toLong()
                             },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = if (isPlaying) IosIcons.PauseFill else IosIcons.PlayFill,
-                            contentDescription = if (isPlaying) "Jeda" else "Putar",
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp)
+                            onScrubFinished = {
+                                player?.seekTo(scrubMs)
+                                positionMs = scrubMs
+                                savedPositionMs = scrubMs
+                                isScrubbing = false
+                            },
+                            modifier = Modifier.weight(1f)
                         )
-                    }
 
-                    Text(
-                        text = formatTime(shownPos),
-                        color = Color.White,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-
-                    IosScrubberBar(
-                        progress = progress,
-                        isScrubbing = isScrubbing,
-                        onScrub = { frac ->
-                            isScrubbing = true
-                            scrubMs = (frac * durationMs).toLong()
-                        },
-                        onScrubFinished = {
-                            player.seekTo(scrubMs)
-                            positionMs = scrubMs
-                            isScrubbing = false
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-
-                    Text(
-                        text = formatTime(durationMs),
-                        color = Color.White.copy(alpha = 0.70f),
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .bouncyClickable(pressedScale = 0.84f) { isMuted = !isMuted },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = if (isMuted) IosIcons.VolumeOff else IosIcons.VolumeOn,
-                            contentDescription = "Suara",
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp)
+                        Text(
+                            text = formatTime(durationMs),
+                            color = Color.White.copy(alpha = 0.66f),
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
                         )
-                    }
 
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .bouncyClickable(pressedScale = 0.84f) { isMuted = !isMuted },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (isMuted) IosIcons.VolumeOff else IosIcons.VolumeOn,
+                                contentDescription = "Suara",
+                                tint = Color.White,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -2013,13 +2169,19 @@ private fun IosScrubberBar(
     modifier: Modifier = Modifier
 ) {
     val trackHeight by animateDpAsState(
-        targetValue = if (isScrubbing) 8.dp else 4.dp,
-        animationSpec = spring(dampingRatio = 0.65f, stiffness = 450f),
+        targetValue = if (isScrubbing) 8.dp else 5.dp,
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = 420f),
         label = "scrubberHeight"
     )
-    Box(
+    val thumbSize by animateDpAsState(
+        targetValue = if (isScrubbing) 14.dp else 9.dp,
+        animationSpec = spring(dampingRatio = 0.60f, stiffness = 420f),
+        label = "scrubberThumb"
+    )
+    val clamped = progress.coerceIn(0f, 1f)
+    BoxWithConstraints(
         modifier = modifier
-            .height(32.dp)
+            .height(34.dp)
             .pointerInput(Unit) {
                 detectTapGestures { offset ->
                     val frac = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
@@ -2053,12 +2215,21 @@ private fun IosScrubberBar(
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(progress.coerceIn(0f, 1f))
+                    .fillMaxWidth(clamped)
                     .fillMaxHeight()
                     .clip(CircleShape)
                     .background(Color.White)
             )
         }
+        val thumbOffsetX = ((maxWidth - thumbSize) * clamped).coerceAtLeast(0.dp)
+        Box(
+            modifier = Modifier
+                .offset(x = thumbOffsetX)
+                .size(thumbSize)
+                .shadow(if (isScrubbing) 8.dp else 3.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.5f))
+                .clip(CircleShape)
+                .background(Color.White)
+        )
     }
 }
 

@@ -411,7 +411,7 @@ object IosIcons {
         }.build()
     }
 
-    // 15. Video Landscape / Portrait Rotation — sleek symmetrical iOS 26 SF-style rotate icon
+    // 15. Video Landscape / Portrait Rotation — crisp minimalist iOS SF-style rotate icon
     val RotateScreen: ImageVector by lazy {
         ImageVector.Builder(
             name = "sf_rotate_screen",
@@ -422,37 +422,29 @@ object IosIcons {
         ).apply {
             path(
                 stroke = Fill,
-                strokeLineWidth = 1.5f,
+                strokeLineWidth = 1.7f,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round,
             ) {
-                // Centered rounded landscape display frame (x: 6.0..18.0, y: 8.4..15.6)
-                moveTo(7.6f, 8.4f)
-                horizontalLineTo(16.4f)
-                curveTo(17.3f, 8.4f, 18.0f, 9.1f, 18.0f, 10.0f)
-                verticalLineTo(14.0f)
-                curveTo(18.0f, 14.9f, 17.3f, 15.6f, 16.4f, 15.6f)
-                horizontalLineTo(7.6f)
-                curveTo(6.7f, 15.6f, 6.0f, 14.9f, 6.0f, 14.0f)
-                verticalLineTo(10.0f)
-                curveTo(6.0f, 9.1f, 6.7f, 8.4f, 7.6f, 8.4f)
+                // Clean tilted rounded device screen (modern iOS rotate-screen silhouette)
+                moveTo(10.2f, 5.4f)
+                lineTo(18.6f, 13.8f)
+                curveTo(19.4f, 14.6f, 19.4f, 15.8f, 18.6f, 16.6f)
+                lineTo(15.6f, 19.6f)
+                curveTo(14.8f, 20.4f, 13.6f, 20.4f, 12.8f, 19.6f)
+                lineTo(4.4f, 11.2f)
+                curveTo(3.6f, 10.4f, 3.6f, 9.2f, 4.4f, 8.4f)
+                lineTo(7.4f, 5.4f)
+                curveTo(8.2f, 4.6f, 9.4f, 4.6f, 10.2f, 5.4f)
                 close()
 
-                // Top clockwise rotation arc
-                moveTo(6.8f, 5.6f)
-                curveTo(9.6f, 3.2f, 14.4f, 3.2f, 17.2f, 5.6f)
-                // Top-right crisp SF arrowhead
-                moveTo(15.2f, 5.8f)
-                lineTo(17.5f, 5.8f)
-                lineTo(17.4f, 3.5f)
-
-                // Bottom clockwise rotation arc
-                moveTo(17.2f, 18.4f)
-                curveTo(14.4f, 20.8f, 9.6f, 20.8f, 6.8f, 18.4f)
-                // Bottom-left crisp SF arrowhead
-                moveTo(8.8f, 18.2f)
-                lineTo(6.5f, 18.2f)
-                lineTo(6.6f, 20.5f)
+                // Sleek single curved rotation arrow at top-right
+                moveTo(14.6f, 3.8f)
+                curveTo(17.9f, 4.1f, 20.4f, 6.7f, 20.7f, 10.0f)
+                // Crisp arrowhead
+                moveTo(18.7f, 8.7f)
+                lineTo(20.7f, 10.4f)
+                lineTo(22.1f, 8.2f)
             }
         }.build()
     }

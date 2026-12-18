@@ -73,6 +73,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -270,29 +271,16 @@ fun SettingsScreen(
                             modifier = Modifier.fillMaxWidth()
                         )
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            (2..6).forEach { colCount ->
-                                val isCurrent = previewCols == colCount
-                                Text(
-                                    text = "$colCount",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (isCurrent) onBg else muted,
-                                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable {
-                                            gridHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            gridSliderPos = (colCount - 2) / 4f
-                                            onGridColumnsChange(colCount)
-                                        }
-                                        .padding(horizontal = 8.dp, vertical = 2.dp)
-                                )
+                        SliderAlignedTicks(
+                            labels = (2..6).map { "$it" },
+                            selectedIndex = (previewCols - 2).coerceIn(0, 4),
+                            onSelect = { idx ->
+                                val colCount = 2 + idx
+                                gridHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                gridSliderPos = idx / 4f
+                                onGridColumnsChange(colCount)
                             }
-                        }
+                        )
                     }
                     SettingsHairline()
                     Row(
@@ -346,13 +334,18 @@ fun SettingsScreen(
                             .padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        val seekStops = remember { listOf(5, 10, 15, 30) }
+                        fun nearestStopIndex(sec: Int): Int =
+                            seekStops.indices.minByOrNull { kotlin.math.abs(seekStops[it] - sec) } ?: 1
+
                         var seekSliderPos by remember {
-                            mutableFloatStateOf(((settings.videoSeekSeconds.coerceIn(3, 30) - 3) / 27f))
+                            mutableFloatStateOf(nearestStopIndex(settings.videoSeekSeconds) / (seekStops.size - 1f))
                         }
                         LaunchedEffect(settings.videoSeekSeconds) {
-                            seekSliderPos = (settings.videoSeekSeconds.coerceIn(3, 30) - 3) / 27f
+                            seekSliderPos = nearestStopIndex(settings.videoSeekSeconds) / (seekStops.size - 1f)
                         }
-                        val previewSec = (3 + (seekSliderPos * 27f).roundToInt()).coerceIn(3, 30)
+                        val previewStopIdx = (seekSliderPos * (seekStops.size - 1f)).roundToInt().coerceIn(0, seekStops.lastIndex)
+                        val previewSec = seekStops[previewStopIdx]
                         val seekHaptic = LocalHapticFeedback.current
 
                         Row(
@@ -399,16 +392,17 @@ fun SettingsScreen(
                             value = seekSliderPos,
                             onValueChange = { v ->
                                 seekSliderPos = v
-                                val snapped = (3 + (v * 27f).roundToInt()).coerceIn(3, 30)
+                                val stopIdx = (v * (seekStops.size - 1f)).roundToInt().coerceIn(0, seekStops.lastIndex)
+                                val snapped = seekStops[stopIdx]
                                 if (snapped != settings.videoSeekSeconds) {
                                     seekHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onVideoSeekSecondsChange(snapped)
                                 }
                             },
                             onValueChangeFinished = {
-                                val snapped = (3 + (seekSliderPos * 27f).roundToInt()).coerceIn(3, 30)
-                                seekSliderPos = (snapped - 3) / 27f
-                                onVideoSeekSecondsChange(snapped)
+                                val stopIdx = (seekSliderPos * (seekStops.size - 1f)).roundToInt().coerceIn(0, seekStops.lastIndex)
+                                seekSliderPos = stopIdx / (seekStops.size - 1f)
+                                onVideoSeekSecondsChange(seekStops[stopIdx])
                             },
                             liquidGlassEnabled = settings.liquidGlassEnabled,
                             reduceDynamicBlur = settings.reduceDynamicBlur,
@@ -419,29 +413,15 @@ fun SettingsScreen(
                             modifier = Modifier.fillMaxWidth()
                         )
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            listOf(5, 10, 15, 30).forEach { presetSec ->
-                                val isCurrent = previewSec == presetSec
-                                Text(
-                                    text = strings.secondsShort(presetSec),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (isCurrent) onBg else muted,
-                                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable {
-                                            seekHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            seekSliderPos = (presetSec - 3) / 27f
-                                            onVideoSeekSecondsChange(presetSec)
-                                        }
-                                        .padding(horizontal = 8.dp, vertical = 2.dp)
-                                )
+                        SliderAlignedTicks(
+                            labels = seekStops.map { strings.secondsShort(it) },
+                            selectedIndex = previewStopIdx,
+                            onSelect = { idx ->
+                                seekHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                seekSliderPos = idx / (seekStops.size - 1f)
+                                onVideoSeekSecondsChange(seekStops[idx])
                             }
-                        }
+                        )
                     }
                     SettingsHairline()
                     SettingsNavRow(
@@ -1348,6 +1328,57 @@ private fun <T> BouncySegmentedRow(
                         softWrap = false
                     )
                 }
+            }
+        }
+    }
+}
+
+
+/**
+ * Aligns every tick label pixel-for-pixel dead center directly beneath LiquidGlassSlider's
+ * 44.dp capsule thumb center (`22.dp + (width - 44.dp) * frac`), so every label matches its stop!
+ */
+@Composable
+private fun SliderAlignedTicks(
+    labels: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val onBg = MaterialTheme.colorScheme.onBackground
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val thumbWidthDp = 44.dp
+    Layout(
+        modifier = modifier.fillMaxWidth(),
+        content = {
+            labels.forEachIndexed { idx, label ->
+                val isCurrent = idx == selectedIndex
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isCurrent) onBg else muted,
+                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { onSelect(idx) }
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+            }
+        }
+    ) { measurables, constraints ->
+        val totalW = constraints.maxWidth
+        val placeables = measurables.map { it.measure(constraints.copy(minWidth = 0)) }
+        val maxH = placeables.maxOfOrNull { it.height } ?: 0
+        val thumbPx = thumbWidthDp.toPx()
+        val travelPx = (totalW - thumbPx).coerceAtLeast(1f)
+        val count = (placeables.size - 1).coerceAtLeast(1)
+
+        layout(totalW, maxH) {
+            placeables.forEachIndexed { idx, p ->
+                val frac = idx.toFloat() / count.toFloat()
+                val centerX = thumbPx * 0.5f + travelPx * frac
+                val x = (centerX - p.width * 0.5f).roundToInt().coerceIn(0, (totalW - p.width).coerceAtLeast(0))
+                p.placeRelative(x, (maxH - p.height) / 2)
             }
         }
     }
