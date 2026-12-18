@@ -393,7 +393,7 @@ fun Modifier.liquidGlass(
 
     val tintAlpha = if (useRealBlur) {
         if (elevatedPopover) {
-            if (isDark) 0.58f else 0.78f
+            if (isDark) 0.74f else 0.86f
         } else {
             if (isDark) 0.28f else 0.34f
         }
@@ -433,7 +433,7 @@ fun Modifier.liquidGlass(
                 style = HazeStyle(
                     backgroundColor = baseTint,
                     tint = HazeTint(baseTint.copy(alpha = tintAlpha)),
-                    blurRadius = if (elevatedPopover) 20.dp else 8.dp,
+                    blurRadius = if (elevatedPopover) 28.dp else 8.dp,
                     noiseFactor = 0f
                 )
             )

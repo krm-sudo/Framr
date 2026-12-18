@@ -611,7 +611,7 @@ fun SettingsScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = if (isDark) 0.34f else 0.18f))
+                .background(Color.Black.copy(alpha = if (isDark) 0.48f else 0.24f))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
@@ -637,22 +637,27 @@ fun SettingsScreen(
         CompositionLocalProvider(LocalLiquidBackdrop provides settingsBackdrop) {
             Column(
                 modifier = Modifier
-                    .width(268.dp)
-                    .shadow(24.dp, RoundedCornerShape(26.dp), ambientColor = Color.Black.copy(alpha = 0.45f))
+                    .width(260.dp)
+                    .shadow(28.dp, RoundedCornerShape(24.dp), ambientColor = Color.Black.copy(alpha = 0.55f))
                     .liquidGlass(
                         hazeState = settingsHazeState,
                         liquidGlassEnabled = settings.liquidGlassEnabled,
                         reduceDynamicBlur = settings.reduceDynamicBlur,
-                        shape = RoundedCornerShape(26.dp)
+                        shape = RoundedCornerShape(24.dp),
+                        elevatedPopover = true
                     )
-                    .padding(vertical = 10.dp)
+                    .padding(vertical = 8.dp)
             ) {
                 Text(
                     text = strings.languageLabel,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = onBg,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = muted,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+                )
+                HorizontalDivider(
+                    color = if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.08f),
+                    thickness = 0.5.dp
                 )
                 listOf(
                     AppLanguage.INDONESIAN to "Indonesia",
