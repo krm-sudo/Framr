@@ -1781,41 +1781,46 @@ private fun CustomGlassVideoPlayer(
                 )
             }
     ) {
-        // Ambient frame backdrop layer for Kyant0 Refractive Liquid Glass + instant non-active preview
-        AsyncImage(
-            model = thumbRequest,
-            contentDescription = null,
-            contentScale = ContentScale.Fit,
+        // Live Video Canvas wrapped in layerBackdrop(videoBackdrop) + hazeSource(videoHazeState)
+        // so ALL video controls (Play/Pause, ±Ns, Scrubber Bar, Top/Bottom Dock, Rotate, OCR)
+        // get authentic 60fps Kyant0 Refractive Liquid Glass over the live playing video!
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .layerBackdrop(videoBackdrop)
                 .hazeSource(videoHazeState)
-                .graphicsLayer {
-                    // Visible until first hardware video frame renders, preventing any black flash on swipe
-                    alpha = if (player != null && firstFrameRendered) 0.01f else 1f
-                }
-        )
+        ) {
+            // Instant thumbnail while swiping / before first frame renders (zero black flash)
+            if (player == null || !firstFrameRendered) {
+                AsyncImage(
+                    model = thumbRequest,
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
 
-        // Native SurfaceView-backed PlayerView (razor-sharp original video quality, zero compression!)
-        if (player != null) {
-            AndroidView(
-                factory = { ctx ->
-                    (LayoutInflater.from(ctx).inflate(R.layout.framr_player_view, null, false) as PlayerView).apply {
-                        this.player = player
-                        useController = false
-                        keepScreenOn = true
-                        playerViewRef = this
-                    }
-                },
-                update = { view ->
-                    if (view.player !== player) {
-                        view.player = player
-                    }
-                    view.keepScreenOn = isPlaying
-                    playerViewRef = view
-                },
-                modifier = Modifier.fillMaxSize()
-            )
+            // Single-active-decoder TextureView PlayerView (full 60fps Liquid Glass refraction + decoder fallback!)
+            if (player != null) {
+                AndroidView(
+                    factory = { ctx ->
+                        (LayoutInflater.from(ctx).inflate(R.layout.framr_player_view, null, false) as PlayerView).apply {
+                            this.player = player
+                            useController = false
+                            keepScreenOn = true
+                            playerViewRef = this
+                        }
+                    },
+                    update = { view ->
+                        if (view.player !== player) {
+                            view.player = player
+                        }
+                        view.keepScreenOn = isPlaying
+                        playerViewRef = view
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
         }
 
         // Provide videoBackdrop to ALL video controls so the scrubber bar & orbs render authentic

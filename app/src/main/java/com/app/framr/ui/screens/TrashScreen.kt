@@ -4,6 +4,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -91,6 +93,7 @@ fun TrashScreen(
     liquidGlassEnabled: Boolean,
     reduceDynamicBlur: Boolean,
     onBack: () -> Unit,
+    onItemClick: (TrashedItem) -> Unit = {},
     onRestoreSelected: (List<TrashedItem>) -> Unit,
     onDeleteSelected: (List<TrashedItem>) -> Unit,
     onEmptyAll: () -> Unit
@@ -191,8 +194,7 @@ fun TrashScreen(
                             .combinedClickable(
                                 onClick = {
                                     if (!selectionMode) {
-                                        selectionMode = true
-                                        selectedPaths = setOf(item.trashPath)
+                                        onItemClick(item)
                                     } else {
                                         val next = if (isSelected) selectedPaths - item.trashPath else selectedPaths + item.trashPath
                                         selectedPaths = next
@@ -323,36 +325,62 @@ fun TrashScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     val hasSelection = selectionMode && selectedItems.isNotEmpty()
-                    // Quick Restore Liquid Glass text pill ("Pulihkan" / "Restore")
-                    GlassPillButton(
-                        text = strings.restore,
-                        hazeState = hazeState,
-                        liquidGlassEnabled = liquidGlassEnabled,
-                        reduceDynamicBlur = reduceDynamicBlur,
-                        onClick = {
-                            showMenu = false
-                            val batch = if (hasSelection) selectedItems.toList() else items.toList()
-                            selectionMode = false
-                            selectedPaths = emptySet()
-                            onRestoreSelected(batch)
+                    // iOS 26/27 Liquid-Split emergence: Pulihkan & Hapus split out of ... ONLY in Selection Mode!
+                    AnimatedVisibility(
+                        visible = selectionMode,
+                        enter = expandHorizontally(
+                            expandFrom = Alignment.End,
+                            animationSpec = spring(dampingRatio = 0.66f, stiffness = 280f)
+                        ) + scaleIn(
+                            initialScale = 0.35f,
+                            transformOrigin = TransformOrigin(1f, 0.5f),
+                            animationSpec = spring(dampingRatio = 0.64f, stiffness = 280f)
+                        ) + fadeIn(tween(140)),
+                        exit = shrinkHorizontally(
+                            shrinkTowards = Alignment.End,
+                            animationSpec = spring(dampingRatio = 0.86f, stiffness = 360f)
+                        ) + scaleOut(
+                            targetScale = 0.35f,
+                            transformOrigin = TransformOrigin(1f, 0.5f),
+                            animationSpec = tween(150)
+                        ) + fadeOut(tween(120))
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            // Restore Liquid Glass text pill ("Pulihkan" / "Restore")
+                            GlassPillButton(
+                                text = strings.restore,
+                                hazeState = hazeState,
+                                liquidGlassEnabled = liquidGlassEnabled,
+                                reduceDynamicBlur = reduceDynamicBlur,
+                                onClick = {
+                                    showMenu = false
+                                    if (hasSelection) {
+                                        val batch = selectedItems.toList()
+                                        selectionMode = false
+                                        selectedPaths = emptySet()
+                                        onRestoreSelected(batch)
+                                    }
+                                }
+                            )
+                            // Delete Liquid Glass text pill ("Hapus" / "Delete")
+                            GlassPillButton(
+                                text = strings.delete,
+                                hazeState = hazeState,
+                                liquidGlassEnabled = liquidGlassEnabled,
+                                reduceDynamicBlur = reduceDynamicBlur,
+                                contentColor = Color(0xFFFF453A),
+                                onClick = {
+                                    showMenu = false
+                                    if (hasSelection) {
+                                        pendingPermanentDelete = selectedItems.toList()
+                                    }
+                                }
+                            )
                         }
-                    )
-                    // Quick Delete Liquid Glass text pill ("Hapus" / "Delete")
-                    GlassPillButton(
-                        text = strings.delete,
-                        hazeState = hazeState,
-                        liquidGlassEnabled = liquidGlassEnabled,
-                        reduceDynamicBlur = reduceDynamicBlur,
-                        contentColor = Color(0xFFFF453A),
-                        onClick = {
-                            showMenu = false
-                            if (hasSelection) {
-                                pendingPermanentDelete = selectedItems.toList()
-                            } else {
-                                showEmptyConfirm = true
-                            }
-                        }
-                    )
+                    }
                     GlassCircleButton(
                         icon = IosIcons.Ellipsis,
                         contentDescription = strings.more,

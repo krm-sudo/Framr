@@ -595,6 +595,27 @@ private fun FramrRoot(
                     liquidGlassEnabled = settings.liquidGlassEnabled,
                     reduceDynamicBlur = settings.reduceDynamicBlur,
                     onBack = { showTrash = false },
+                    onItemClick = { tapped ->
+                        val previewList = trashItems.mapIndexed { idx, t ->
+                            val f = java.io.File(t.trashPath)
+                            MediaItem(
+                                id = -100000L - idx,
+                                uri = android.net.Uri.fromFile(f),
+                                path = t.trashPath,
+                                displayName = t.displayName,
+                                bucketName = strings.trash,
+                                mimeType = if (t.isVideo) "video/*" else "image/*",
+                                isVideo = t.isVideo,
+                                durationMs = 0L,
+                                sizeBytes = f.length(),
+                                width = 0,
+                                height = 0,
+                                dateModifiedSec = t.deletedAtMillis / 1000L
+                            )
+                        }
+                        viewerItems = previewList
+                        viewerInitialIndex = trashItems.indexOfFirst { it.trashPath == tapped.trashPath }.coerceAtLeast(0)
+                    },
                     onRestoreSelected = { list ->
                         scope.launch {
                             list.forEach { TrashManager.restore(activity, it) }

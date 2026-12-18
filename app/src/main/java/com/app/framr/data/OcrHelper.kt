@@ -2,6 +2,7 @@ package com.app.framr.data
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Rect
 import android.media.MediaMetadataRetriever
 import android.net.Uri
@@ -11,6 +12,7 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
@@ -35,7 +37,7 @@ data class OcrResult(
 }
 
 object OcrHelper {
-    private val cache = LruCache<String, OcrResult>(24)
+    private val cache = LruCache<String, OcrResult>(32)
     private val recognizer by lazy {
         TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
     }
@@ -43,14 +45,69 @@ object OcrHelper {
     suspend fun recognizePhoto(context: Context, uri: Uri): OcrResult = withContext(Dispatchers.IO) {
         val key = "img:$uri"
         cache.get(key)?.let { return@withContext it }
-        val result = runCatching {
-            val image = InputImage.fromFilePath(context, uri)
-            val w = image.width.coerceAtLeast(1).toFloat()
-            val h = image.height.coerceAtLeast(1).toFloat()
-            recognizeInputImage(image, w, h)
-        }.getOrElse { emptyResult() }
-        cache.put(key, result)
-        result
+
+        // Try up to 2 attempts (Play Services ML Kit can transiently fail on first cold-start init)
+        var lastResult: OcrResult? = null
+        var succeededWithoutError = false
+        for (attempt in 0..1) {
+            if (attempt > 0) delay(420L)
+            var decodedBmp: Bitmap? = null
+            try {
+                decodedBmp = decodeBoundedBitmap(context, uri, maxDim = 1920)
+                val (image, w, h) = if (decodedBmp != null) {
+                    Triple(
+                        InputImage.fromBitmap(decodedBmp, 0),
+                        decodedBmp.width.coerceAtLeast(1).toFloat(),
+                        decodedBmp.height.coerceAtLeast(1).toFloat()
+                    )
+                } else {
+                    val fileImg = InputImage.fromFilePath(context, uri)
+                    Triple(
+                        fileImg,
+                        fileImg.width.coerceAtLeast(1).toFloat(),
+                        fileImg.height.coerceAtLeast(1).toFloat()
+                    )
+                }
+                val res = recognizeInputImage(image, w, h)
+                if (res != null) {
+                    lastResult = res
+                    succeededWithoutError = true
+                    break
+                }
+            } catch (_: Throwable) {
+                // Retry once on transient failure; never permanently cache a failure!
+            } finally {
+                runCatching { decodedBmp?.recycle() }
+            }
+        }
+
+        val finalRes = lastResult ?: emptyResult()
+        // Only cache verified successful runs (or results with detected text)
+        if (succeededWithoutError) {
+            cache.put(key, finalRes)
+        }
+        finalRes
+    }
+
+    private fun decodeBoundedBitmap(context: Context, uri: Uri, maxDim: Int): Bitmap? {
+        return runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, bounds)
+            }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            var sampleSize = 1
+            while (bounds.outWidth / sampleSize > maxDim || bounds.outHeight / sampleSize > maxDim) {
+                sampleSize *= 2
+            }
+            val opts = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, opts)
+            }
+        }.getOrNull()
     }
 
     suspend fun recognizeVideoFrame(context: Context, uri: Uri, positionMs: Long): OcrResult = withContext(Dispatchers.IO) {
@@ -59,6 +116,7 @@ object OcrHelper {
         cache.get(key)?.let { return@withContext it }
         var bmp: Bitmap? = null
         val retriever = MediaMetadataRetriever()
+        var succeeded = false
         val result = try {
             retriever.setDataSource(context, uri)
             bmp = retriever.getFrameAtTime(
@@ -69,7 +127,15 @@ object OcrHelper {
                 emptyResult()
             } else {
                 val image = InputImage.fromBitmap(bmp, 0)
-                recognizeInputImage(image, bmp.width.coerceAtLeast(1).toFloat(), bmp.height.coerceAtLeast(1).toFloat())
+                val res = recognizeInputImage(
+                    image,
+                    bmp.width.coerceAtLeast(1).toFloat(),
+                    bmp.height.coerceAtLeast(1).toFloat()
+                )
+                if (res != null) {
+                    succeeded = true
+                    res
+                } else emptyResult()
             }
         } catch (_: Throwable) {
             emptyResult()
@@ -77,11 +143,14 @@ object OcrHelper {
             runCatching { retriever.release() }
             runCatching { bmp?.recycle() }
         }
-        cache.put(key, result)
+        if (succeeded) {
+            cache.put(key, result)
+        }
         result
     }
 
-    private suspend fun recognizeInputImage(image: InputImage, imgW: Float, imgH: Float): OcrResult =
+    /** Returns null on ML Kit error so callers know to retry instead of caching an empty failure. */
+    private suspend fun recognizeInputImage(image: InputImage, imgW: Float, imgH: Float): OcrResult? =
         suspendCancellableCoroutine { cont ->
             recognizer.process(image)
                 .addOnSuccessListener { visionText ->
@@ -117,7 +186,7 @@ object OcrHelper {
                     }
                 }
                 .addOnFailureListener {
-                    if (cont.isActive) cont.resume(emptyResult())
+                    if (cont.isActive) cont.resume(null)
                 }
         }
 

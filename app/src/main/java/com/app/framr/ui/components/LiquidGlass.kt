@@ -83,6 +83,7 @@ import com.app.framr.ui.i18n.LocalStrings
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
@@ -472,37 +473,38 @@ fun Modifier.liquidGlass(
     }
     val baseTint = if (isDark) adaptiveDarkTint else Color(0xFFFFFFFF)
 
-    // 45-degree iOS 26 directional specular rim (shape-accurate for both orbs and rounded popover cards!)
+    // 45-degree iOS 26.1 directional specular rim (calibrated against Apple Photos shape edge map)
     val kyantRimBrush = if (isDark) {
         Brush.linearGradient(
-            0.0f to Color.White.copy(alpha = if (elevatedPopover) 0.44f else 0.52f),
-            0.24f to Color.White.copy(alpha = 0.14f),
-            0.50f to Color.White.copy(alpha = 0.05f),
-            0.78f to Color.White.copy(alpha = 0.16f),
-            1.0f to Color.White.copy(alpha = if (elevatedPopover) 0.34f else 0.38f),
+            0.0f to Color.White.copy(alpha = if (elevatedPopover) 0.56f else 0.62f),
+            0.22f to Color.White.copy(alpha = 0.18f),
+            0.50f to Color.White.copy(alpha = 0.06f),
+            0.78f to Color.White.copy(alpha = 0.20f),
+            1.0f to Color.White.copy(alpha = if (elevatedPopover) 0.40f else 0.44f),
             start = Offset(0f, 0f),
             end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
         )
     } else {
         Brush.linearGradient(
-            0.0f to Color.White.copy(alpha = 0.96f),
-            0.30f to Color.White.copy(alpha = 0.50f),
+            0.0f to Color.White.copy(alpha = 0.98f),
+            0.28f to Color.White.copy(alpha = 0.58f),
             0.65f to Color.Black.copy(alpha = 0.06f),
-            1.0f to Color.White.copy(alpha = 0.84f),
+            1.0f to Color.White.copy(alpha = 0.88f),
             start = Offset(0f, 0f),
             end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
         )
     }
 
-    // Authentic Kyant0 Refractive Liquid Glass (both floating orbs AND frosted popover menus!)
+    // Authentic Kyant0 Refractive Liquid Glass (iOS 26.1 Clear/Regular calibrated lensing & vibrancy!)
     if (useRealBlur && sharedBackdrop != null) {
         val surfaceTintColor = if (elevatedPopover) {
-            if (isDark) baseTint.copy(alpha = 0.56f) else Color.White.copy(alpha = 0.68f)
+            if (isDark) baseTint.copy(alpha = 0.46f) else Color.White.copy(alpha = 0.62f)
         } else {
-            if (isDark) baseTint.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.28f)
+            if (isDark) baseTint.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.26f)
         }
-        val blurDp = if (elevatedPopover) 22.dp else 8.dp
-        val lensDp = if (elevatedPopover) 14.dp else 20.dp
+        val blurDp = if (elevatedPopover) 20.dp else 8.dp
+        val lensDp = if (elevatedPopover) 18.dp else 22.dp
+        val topSheenAlpha = if (isDark) (if (elevatedPopover) 0.07f else 0.05f) else 0.14f
         val baseMod = this
             .clip(shape)
             .drawBackdrop(
@@ -522,10 +524,17 @@ fun Modifier.liquidGlass(
                 },
                 onDrawSurface = {
                     drawRect(color = surfaceTintColor, size = size)
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            0.0f to Color.White.copy(alpha = topSheenAlpha),
+                            0.35f to Color.Transparent
+                        ),
+                        size = size
+                    )
                 }
             )
         return if (elevatedPopover) {
-            baseMod.border(width = 0.85.dp, brush = kyantRimBrush, shape = shape)
+            baseMod.border(width = 1.0.dp, brush = kyantRimBrush, shape = shape)
         } else {
             baseMod.bitChordDockHighlight(isDark = isDark)
         }
@@ -2101,7 +2110,7 @@ fun VideoLiquidGlassOrb(
     modifier: Modifier = Modifier
 ) {
     val useRealGlass = liquidGlassEnabled && !reduceDynamicBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-    val surfaceTint = Color(0xFF141418).copy(alpha = 0.16f)
+    val surfaceTint = Color(0xFF1A1A22).copy(alpha = 0.18f)
 
     val outerMod = modifier
         .size(size)
@@ -2137,12 +2146,12 @@ fun VideoLiquidGlassOrb(
             )
             .bitChordDockHighlight(isDark = true)
             .border(
-                width = 0.8.dp,
+                width = 0.95.dp,
                 brush = Brush.linearGradient(
-                    0.0f to Color.White.copy(alpha = 0.58f),
-                    0.35f to Color.White.copy(alpha = 0.14f),
+                    0.0f to Color.White.copy(alpha = 0.64f),
+                    0.35f to Color.White.copy(alpha = 0.16f),
                     0.70f to Color.White.copy(alpha = 0.10f),
-                    1.0f to Color.White.copy(alpha = 0.42f)
+                    1.0f to Color.White.copy(alpha = 0.46f)
                 ),
                 shape = CircleShape
             )
@@ -2189,7 +2198,7 @@ fun VideoSeekLiquidGlassOrb(
     modifier: Modifier = Modifier
 ) {
     val useRealGlass = liquidGlassEnabled && !reduceDynamicBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-    val surfaceTint = Color(0xFF141418).copy(alpha = 0.16f)
+    val surfaceTint = Color(0xFF1A1A22).copy(alpha = 0.18f)
 
     val outerMod = modifier
         .size(size)
@@ -2225,12 +2234,12 @@ fun VideoSeekLiquidGlassOrb(
             )
             .bitChordDockHighlight(isDark = true)
             .border(
-                width = 0.8.dp,
+                width = 0.95.dp,
                 brush = Brush.linearGradient(
-                    0.0f to Color.White.copy(alpha = 0.58f),
-                    0.35f to Color.White.copy(alpha = 0.14f),
+                    0.0f to Color.White.copy(alpha = 0.64f),
+                    0.35f to Color.White.copy(alpha = 0.16f),
                     0.70f to Color.White.copy(alpha = 0.10f),
-                    1.0f to Color.White.copy(alpha = 0.42f)
+                    1.0f to Color.White.copy(alpha = 0.46f)
                 ),
                 shape = CircleShape
             )
@@ -2344,14 +2353,14 @@ half4 main(float2 fragCoord) {
     float back45  = dot(n, normalize(float2( 0.707,  0.707))) * 0.5 + 0.5;
 
     // Glossy inner rim band that continuously wraps around the merged metaball neck!
-    float rimMask = smoothstep(-3.2, -0.4, d) * fillMask;
-    float rimSpec = (pow(light45, 2.2) * 0.72 + pow(back45, 2.5) * 0.34 + 0.14) * rimMask;
+    float rimMask = smoothstep(-3.0, -0.35, d) * fillMask;
+    float rimSpec = (pow(light45, 2.0) * 0.82 + pow(back45, 2.4) * 0.42 + 0.16) * rimMask;
 
-    // Subtle interior liquid depth sheen
-    float innerGlow = smoothstep(-24.0, 0.0, d) * 0.10 * fillMask;
+    // Subtle interior liquid depth sheen (matches Kyant0 popover translucency for seamless handoff)
+    float innerGlow = smoothstep(-26.0, 0.0, d) * 0.12 * fillMask;
 
-    half3 baseRgb = (isDark > 0.5) ? half3(0.11, 0.11, 0.14) : half3(0.96, 0.96, 0.98);
-    float baseAlpha = (isDark > 0.5) ? 0.74 : 0.80;
+    half3 baseRgb = (isDark > 0.5) ? half3(0.14, 0.14, 0.18) : half3(0.97, 0.97, 0.99);
+    float baseAlpha = (isDark > 0.5) ? 0.54 : 0.66;
 
     half3 rgb = baseRgb + half3(rimSpec + innerGlow);
     float outAlpha = clamp((baseAlpha + rimSpec * 0.35) * fillMask * alphaScale, 0.0, 1.0);
@@ -2369,38 +2378,43 @@ half4 main(float2 fragCoord) {
  * - Only AFTER the snap (morph 0.84 -> 1.0) does it hand off seamlessly to the Kyant0 glass menu.
  */
 /**
- * Computes two-drop surface-tension physics for Shape 1 (the origin button/pill):
- * - Pull phase (0.0 -> 0.68): surface tension tugs Shape 1 toward the emerging menu (+tugDp)
- *   and stretches it along the pull axis (scaleY > 1, scaleX < 1).
- * - Snap & Recoil phase (0.68 -> 1.0): when the liquid neck snaps, Shape 1 rebounds past rest
- *   with a damped liquid jelly oscillation before settling smoothly back to 0.
- * Returns Triple(offsetPxSigned, scaleX, scaleY) where direction = +1f (down) or -1f (up).
+ * Computes bidirectional iOS 26/27 two-drop surface-tension physics for Shape 1 (the origin button/pill):
+ * - Opening (`expanding = true`):
+ *     0.0 -> 0.68: surface tension tugs Shape 1 toward the emerging menu (±maxTugPx) & stretches it.
+ *     0.68 -> 1.0: liquid neck snaps cleanly and Shape 1 rebounds past rest with a damped droplet bounce.
+ * - Closing (`expanding = false`):
+ *     1.0 -> 0.30: Shape 1 stays calm as the menu zips back toward it and the liquid bridge re-fuses.
+ *     0.30 -> 0.0: as the menu is absorbed back into Shape 1, the button gives a soft, natural
+ *     droplet-absorption cushion swell (zero awkward backwards wobble!).
  */
 private fun computeLiquidButtonFeedback(
     morph: Float,
+    expanding: Boolean,
     maxTugPx: Float,
     direction: Float
 ): Triple<Float, Float, Float> {
     val p = morph.coerceIn(0f, 1.15f)
-    val snapPoint = 0.68f
-    return if (p <= snapPoint) {
-        val t = (p / snapPoint).coerceIn(0f, 1f)
-        // Smooth ease-in-out pull peaking right before the liquid neck snaps
-        val pull = sin(t * (kotlin.math.PI.toFloat() * 0.5f))
-        val offsetY = direction * maxTugPx * pull
-        val sy = 1f + 0.16f * pull
-        val sx = 1f - 0.10f * pull
-        Triple(offsetY, sx, sy)
+    return if (expanding) {
+        val snapPoint = 0.66f
+        if (p <= snapPoint) {
+            val t = (p / snapPoint).coerceIn(0f, 1f)
+            val pull = sin(t * (kotlin.math.PI.toFloat() * 0.5f))
+            val offsetY = direction * maxTugPx * pull
+            Triple(offsetY, 1f - 0.09f * pull, 1f + 0.15f * pull)
+        } else {
+            val rt = ((p - snapPoint) / (1f - snapPoint)).coerceIn(0f, 1.4f)
+            val decay = exp(-rt * 3.8f)
+            val wave = kotlin.math.cos(rt * (kotlin.math.PI.toFloat() * 2.0f))
+            val offsetY = direction * maxTugPx * wave * decay
+            val stretch = 0.14f * wave * decay
+            Triple(offsetY, 1f - stretch * 0.60f, 1f + stretch)
+        }
     } else {
-        // Post-snap elastic recoil: snaps past 0 and wobbles like a water droplet!
-        val rt = ((p - snapPoint) / (1f - snapPoint)).coerceIn(0f, 1.4f)
-        val decay = exp(-rt * 3.6f)
-        val wave = kotlin.math.cos(rt * (kotlin.math.PI.toFloat() * 2.15f))
-        // Starts at +maxTugPx (wave=1), shoots past 0 to -0.45*maxTugPx, then settles to 0
-        val offsetY = direction * maxTugPx * wave * decay
-        // Squash-and-stretch oscillates in phase with recoil
-        val stretch = 0.15f * wave * decay
-        Triple(offsetY, 1f - stretch * 0.65f, 1f + stretch)
+        // Smooth liquid suction-in & droplet-absorption cushion (no backwards recoil!)
+        val absorb = sin(((p / 0.42f).coerceIn(0f, 1f)) * kotlin.math.PI.toFloat())
+        val offsetY = direction * (maxTugPx * 0.38f) * absorb
+        val swell = 0.09f * absorb
+        Triple(offsetY, 1f + swell * 0.85f, 1f + swell)
     }
 }
 
@@ -2419,18 +2433,28 @@ fun MorphingLiquidGlassMenu(
 ) {
     val morph by animateFloatAsState(
         targetValue = if (expanded) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.62f, stiffness = 175f),
+        animationSpec = if (expanded) {
+            spring(dampingRatio = 0.66f, stiffness = 250f)
+        } else {
+            spring(dampingRatio = 0.86f, stiffness = 360f)
+        },
         label = "agslLiquidMetaballMenu"
     )
     if (!expanded && morph <= 0.008f) return
 
     val clampedP = morph.coerceIn(0f, 1f)
     val isDark = darkOverride ?: (MaterialTheme.colorScheme.background.luminance() < 0.5f)
-    val shape = RoundedCornerShape(24.dp)
+    val shape = RoundedCornerShape(26.dp)
     val gapDp = 16.dp
     val density = LocalDensity.current
-    val maxTugPx = with(density) { 8.dp.toPx() }
-    val (btnOffsetY, btnScaleX, btnScaleY) = computeLiquidButtonFeedback(morph, maxTugPx, direction = 1f)
+    val maxTugPx = with(density) { 6.dp.toPx() }
+    val (btnOffsetY, btnScaleX, btnScaleY) = computeLiquidButtonFeedback(morph, expanding = expanded, maxTugPx = maxTugPx, direction = 1f)
+    // iOS 26 optical materialization blur: content de-blurs on open, blurs out first on close!
+    val contentBlurDp = if (expanded) {
+        ((1f - ((clampedP - 0.30f) / 0.48f).coerceIn(0f, 1f)) * 9f).dp
+    } else {
+        ((1f - ((clampedP - 0.56f) / 0.36f).coerceIn(0f, 1f)) * 10f).dp
+    }
 
     val sdfShader = remember {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -2477,13 +2501,18 @@ fun MorphingLiquidGlassMenu(
                 content = content
             )
 
-            // Child 1: Menu text/rows revealed smoothly inside the stretching AGSL liquid drop
+            // Child 1: Menu text/rows with authentic iOS 26 optical blur-materialize (de-blurs on open, blurs out first on close)
             Column(
                 modifier = Modifier
                     .width(menuWidth)
                     .padding(vertical = verticalPadding)
+                    .then(if (contentBlurDp > 0.4.dp) Modifier.blur(contentBlurDp) else Modifier)
                     .graphicsLayer {
-                        val reveal = ((clampedP - 0.34f) / 0.32f).coerceIn(0f, 1f)
+                        val reveal = if (expanded) {
+                            ((clampedP - 0.30f) / 0.36f).coerceIn(0f, 1f)
+                        } else {
+                            ((clampedP - 0.58f) / 0.30f).coerceIn(0f, 1f)
+                        }
                         val handoff = 1f - ((clampedP - 0.80f) / 0.14f).coerceIn(0f, 1f)
                         alpha = if (sdfShader != null) (reveal * handoff) else 0f
                         val s = 0.78f + 0.22f * clampedP
@@ -2613,15 +2642,19 @@ fun LiquidMetaballUpwardMenu(
 ) {
     val morph by animateFloatAsState(
         targetValue = if (expanded) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.62f, stiffness = 175f),
+        animationSpec = if (expanded) {
+            spring(dampingRatio = 0.66f, stiffness = 250f)
+        } else {
+            spring(dampingRatio = 0.88f, stiffness = 340f)
+        },
         label = "agslOcrMetaball"
     )
     val clampedP = morph.coerceIn(0f, 1f)
     val gapDp = 16.dp
     val shape = RoundedCornerShape(22.dp)
     val density = LocalDensity.current
-    val maxTugPx = with(density) { 8.dp.toPx() }
-    val (pillOffsetY, pillScaleX, pillScaleY) = computeLiquidButtonFeedback(morph, maxTugPx, direction = -1f)
+    val maxTugPx = with(density) { 7.dp.toPx() }
+    val (pillOffsetY, pillScaleX, pillScaleY) = computeLiquidButtonFeedback(morph, expanding = expanded, maxTugPx = maxTugPx, direction = -1f)
     var measuredPillWidthPx by remember { mutableFloatStateOf(0f) }
 
     val sdfShader = remember {
@@ -2668,13 +2701,23 @@ fun LiquidMetaballUpwardMenu(
                     .padding(vertical = 6.dp),
                 content = menuContent
             )
-            // Child 2: Preview menu text revealed inside the stretching AGSL liquid drop
+            // Child 2: Preview menu text with authentic iOS 26 optical blur-materialize
+            val ocrBlurDp = if (expanded) {
+                ((1f - ((clampedP - 0.30f) / 0.48f).coerceIn(0f, 1f)) * 9f).dp
+            } else {
+                ((1f - ((clampedP - 0.56f) / 0.36f).coerceIn(0f, 1f)) * 10f).dp
+            }
             Column(
                 modifier = Modifier
                     .width(menuWidth)
                     .padding(vertical = 6.dp)
+                    .then(if (ocrBlurDp > 0.4.dp) Modifier.blur(ocrBlurDp) else Modifier)
                     .graphicsLayer {
-                        val reveal = ((clampedP - 0.34f) / 0.32f).coerceIn(0f, 1f)
+                        val reveal = if (expanded) {
+                            ((clampedP - 0.30f) / 0.36f).coerceIn(0f, 1f)
+                        } else {
+                            ((clampedP - 0.58f) / 0.30f).coerceIn(0f, 1f)
+                        }
                         val handoff = 1f - ((clampedP - 0.80f) / 0.14f).coerceIn(0f, 1f)
                         alpha = if (sdfShader != null && (expanded || clampedP > 0.008f)) (reveal * handoff) else 0f
                         val s = 0.78f + 0.22f * clampedP
