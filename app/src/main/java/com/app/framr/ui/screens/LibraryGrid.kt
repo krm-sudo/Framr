@@ -1216,16 +1216,47 @@ fun LibraryGrid(
                         onClick = {}
                     )
                 }
-                GlassCircleButton(
-                    icon = IosIcons.Ellipsis,
-                    contentDescription = strings.more,
-                    hazeState = gridHazeState,
-                    liquidGlassEnabled = liquidGlassEnabled,
-                    reduceDynamicBlur = reduceDynamicBlur,
-                    onClick = { showSelectionMenu = !showSelectionMenu },
-                    size = 48.dp,
-                    iconSize = 25.dp
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    AnimatedVisibility(
+                        visible = selectedPaths.isNotEmpty() && onBatchMoveToTrash != null,
+                        enter = fadeIn(tween(140)) + scaleIn(
+                            initialScale = 0.55f,
+                            animationSpec = spring(dampingRatio = 0.62f, stiffness = 420f)
+                        ),
+                        exit = fadeOut(tween(110)) + scaleOut(
+                            targetScale = 0.65f,
+                            animationSpec = tween(110)
+                        )
+                    ) {
+                        GlassCircleButton(
+                            icon = IosIcons.Trash,
+                            contentDescription = strings.moveToTrash,
+                            hazeState = gridHazeState,
+                            liquidGlassEnabled = liquidGlassEnabled,
+                            reduceDynamicBlur = reduceDynamicBlur,
+                            iconTintOverride = Color(0xFFFF453A),
+                            onClick = {
+                                showSelectionMenu = false
+                                onBatchMoveToTrash?.invoke()
+                            },
+                            size = 48.dp,
+                            iconSize = 24.dp
+                        )
+                    }
+                    GlassCircleButton(
+                        icon = IosIcons.Ellipsis,
+                        contentDescription = strings.more,
+                        hazeState = gridHazeState,
+                        liquidGlassEnabled = liquidGlassEnabled,
+                        reduceDynamicBlur = reduceDynamicBlur,
+                        onClick = { showSelectionMenu = !showSelectionMenu },
+                        size = 48.dp,
+                        iconSize = 25.dp
+                    )
+                }
             }
         }
 
@@ -1244,15 +1275,21 @@ fun LibraryGrid(
         // Liquid Glass Selection Actions Menu (replaces bottom selection dock!)
         AnimatedVisibility(
             visible = showSelectionMenu && inSelectionMode,
-            enter = fadeIn(tween(150)) + scaleIn(
-                initialScale = 0.86f,
-                transformOrigin = TransformOrigin(1f, 0f),
-                animationSpec = spring(dampingRatio = 0.72f, stiffness = 460f)
+            enter = fadeIn(tween(140)) + scaleIn(
+                initialScale = 0.18f,
+                transformOrigin = TransformOrigin(0.92f, 0.04f),
+                animationSpec = spring(dampingRatio = 0.62f, stiffness = 360f)
+            ) + slideInVertically(
+                initialOffsetY = { -it / 6 },
+                animationSpec = spring(dampingRatio = 0.66f, stiffness = 360f)
             ),
-            exit = fadeOut(tween(120)) + scaleOut(
-                targetScale = 0.90f,
-                transformOrigin = TransformOrigin(1f, 0f),
-                animationSpec = tween(120)
+            exit = fadeOut(tween(130)) + scaleOut(
+                targetScale = 0.22f,
+                transformOrigin = TransformOrigin(0.92f, 0.04f),
+                animationSpec = tween(140, easing = FastOutSlowInEasing)
+            ) + slideOutVertically(
+                targetOffsetY = { -it / 6 },
+                animationSpec = tween(140, easing = FastOutSlowInEasing)
             ),
             modifier = Modifier
                 .align(Alignment.TopEnd)
@@ -1338,18 +1375,6 @@ fun LibraryGrid(
                             onClick = {
                                 showSelectionMenu = false
                                 onBatchHideToVault()
-                            }
-                        )
-                    }
-                    if (onBatchMoveToTrash != null) {
-                        HorizontalDivider(thickness = 0.6.dp, color = dividerColor, modifier = Modifier.padding(horizontal = 14.dp))
-                        IosMenuRow(
-                            label = strings.moveToTrash,
-                            icon = IosIcons.Trash,
-                            tint = Color(0xFFFF453A),
-                            onClick = {
-                                showSelectionMenu = false
-                                onBatchMoveToTrash()
                             }
                         )
                     }

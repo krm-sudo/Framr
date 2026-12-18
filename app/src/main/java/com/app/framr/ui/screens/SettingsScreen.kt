@@ -621,14 +621,14 @@ fun SettingsScreen(
     AnimatedVisibility(
         visible = showLangMenu,
         enter = fadeIn(tween(140)) + scaleIn(
-            initialScale = 0.72f,
-            transformOrigin = TransformOrigin(0.5f, 0.5f),
-            animationSpec = spring(dampingRatio = 0.56f, stiffness = 360f)
+            initialScale = 0.26f,
+            transformOrigin = TransformOrigin(0.85f, 0.75f),
+            animationSpec = spring(dampingRatio = 0.60f, stiffness = 360f)
         ),
-        exit = fadeOut(tween(110)) + scaleOut(
-            targetScale = 0.82f,
-            transformOrigin = TransformOrigin(0.5f, 0.5f),
-            animationSpec = tween(110)
+        exit = fadeOut(tween(130)) + scaleOut(
+            targetScale = 0.28f,
+            transformOrigin = TransformOrigin(0.85f, 0.75f),
+            animationSpec = tween(140)
         ),
         modifier = Modifier
             .align(Alignment.Center)

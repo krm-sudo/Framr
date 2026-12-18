@@ -360,25 +360,49 @@ fun Modifier.liquidGlass(
     }
     val baseTint = if (isDark) adaptiveDarkTint else Color(0xFFFFFFFF)
 
-    // Authentic Kyant0 Refractive Liquid Glass (exact same optical lensing engine as the Search orb!)
-    if (useRealBlur && sharedBackdrop != null && !elevatedPopover) {
-        val surfaceTintColor = if (isDark) {
-            baseTint.copy(alpha = 0.24f)
+    // 45-degree iOS 26 directional specular rim (shape-accurate for both orbs and rounded popover cards!)
+    val kyantRimBrush = if (isDark) {
+        Brush.linearGradient(
+            0.0f to Color.White.copy(alpha = if (elevatedPopover) 0.44f else 0.52f),
+            0.24f to Color.White.copy(alpha = 0.14f),
+            0.50f to Color.White.copy(alpha = 0.05f),
+            0.78f to Color.White.copy(alpha = 0.16f),
+            1.0f to Color.White.copy(alpha = if (elevatedPopover) 0.34f else 0.38f),
+            start = Offset(0f, 0f),
+            end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+        )
+    } else {
+        Brush.linearGradient(
+            0.0f to Color.White.copy(alpha = 0.96f),
+            0.30f to Color.White.copy(alpha = 0.50f),
+            0.65f to Color.Black.copy(alpha = 0.06f),
+            1.0f to Color.White.copy(alpha = 0.84f),
+            start = Offset(0f, 0f),
+            end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+        )
+    }
+
+    // Authentic Kyant0 Refractive Liquid Glass (both floating orbs AND frosted popover menus!)
+    if (useRealBlur && sharedBackdrop != null) {
+        val surfaceTintColor = if (elevatedPopover) {
+            if (isDark) baseTint.copy(alpha = 0.56f) else Color.White.copy(alpha = 0.68f)
         } else {
-            Color.White.copy(alpha = 0.28f)
+            if (isDark) baseTint.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.28f)
         }
-        return this
+        val blurDp = if (elevatedPopover) 22.dp else 8.dp
+        val lensDp = if (elevatedPopover) 14.dp else 20.dp
+        val baseMod = this
             .clip(shape)
             .drawBackdrop(
                 backdrop = sharedBackdrop,
                 shape = { shape },
                 effects = {
                     vibrancy()
-                    blur(8.dp.toPx())
+                    blur(blurDp.toPx())
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         lens(
-                            refractionHeight = 20.dp.toPx(),
-                            refractionAmount = 20.dp.toPx(),
+                            refractionHeight = lensDp.toPx(),
+                            refractionAmount = lensDp.toPx(),
                             depthEffect = true,
                             chromaticAberration = true
                         )
@@ -388,7 +412,11 @@ fun Modifier.liquidGlass(
                     drawRect(color = surfaceTintColor, size = size)
                 }
             )
-            .bitChordDockHighlight(isDark = isDark)
+        return if (elevatedPopover) {
+            baseMod.border(width = 0.85.dp, brush = kyantRimBrush, shape = shape)
+        } else {
+            baseMod.bitChordDockHighlight(isDark = isDark)
+        }
     }
 
     val tintAlpha = if (useRealBlur) {

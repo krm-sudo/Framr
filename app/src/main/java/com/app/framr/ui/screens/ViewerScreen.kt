@@ -27,6 +27,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -35,9 +36,11 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -129,6 +132,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -267,13 +278,9 @@ fun ViewerScreen(
     var activeVideoHasPlayed by remember(pagerState.currentPage) { mutableStateOf(false) }
     var activeVideoIsPlaying by remember(pagerState.currentPage) { mutableStateOf(false) }
     val activeVideoPositionMsRef = remember(pagerState.currentPage) { LongArray(1) }
-    var captureFlashTarget by remember { mutableFloatStateOf(0f) }
     var isCapturingFrame by remember { mutableStateOf(false) }
-    val captureFlashAlpha by animateFloatAsState(
-        targetValue = captureFlashTarget,
-        animationSpec = tween(durationMillis = if (captureFlashTarget > 0f) 65 else 220),
-        label = "captureShutterFlash"
-    )
+    val aiScanProgress = remember { Animatable(1f) }
+    var aiScanOriginFraction by remember { mutableStateOf(Offset(0.88f, 0.80f)) }
     val strings = LocalStrings.current
     val haptic = LocalHapticFeedback.current
     val clipboardManager = LocalClipboardManager.current
@@ -354,11 +361,11 @@ fun ViewerScreen(
             }
         }
 
-        if (captureFlashAlpha > 0.005f) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.White.copy(alpha = captureFlashAlpha))
+        if (aiScanProgress.value < 0.995f) {
+            AppleIntelligenceScanWave(
+                progress = aiScanProgress.value,
+                originFraction = aiScanOriginFraction,
+                modifier = Modifier.fillMaxSize()
             )
         }
 
@@ -684,14 +691,19 @@ fun ViewerScreen(
                                         if (!isCapturingFrame && showVideoScreenshotBtn) {
                                             isCapturingFrame = true
                                             scope.launch {
-                                                captureFlashTarget = 0.42f
+                                                aiScanOriginFraction = Offset(0.50f, 0.88f)
+                                                launch {
+                                                    aiScanProgress.snapTo(0f)
+                                                    aiScanProgress.animateTo(
+                                                        targetValue = 1f,
+                                                        animationSpec = tween(durationMillis = 760, easing = FastOutSlowInEasing)
+                                                    )
+                                                }
                                                 val savedSize = captureVideoFrameToGallery(
                                                     context = context,
                                                     videoUri = currentItem.uri,
                                                     positionMs = activeVideoPositionMsRef[0]
                                                 )
-                                                delay(95L)
-                                                captureFlashTarget = 0f
                                                 if (savedSize != null) {
                                                     onMediaCreated()
                                                     Toast.makeText(
@@ -1133,21 +1145,21 @@ fun ViewerScreen(
                 ) {
                     AnimatedVisibility(
                         visible = showOcrMenu,
-                        enter = fadeIn(tween(150)) + scaleIn(
-                            initialScale = 0.72f,
-                            transformOrigin = TransformOrigin(0.5f, 1f),
-                            animationSpec = spring(dampingRatio = 0.54f, stiffness = 340f)
+                        enter = fadeIn(tween(130)) + scaleIn(
+                            initialScale = 0.16f,
+                            transformOrigin = TransformOrigin(0.5f, 1.0f),
+                            animationSpec = spring(dampingRatio = 0.58f, stiffness = 350f)
                         ) + slideInVertically(
                             initialOffsetY = { it / 3 },
-                            animationSpec = spring(dampingRatio = 0.58f, stiffness = 340f)
+                            animationSpec = spring(dampingRatio = 0.62f, stiffness = 350f)
                         ),
-                        exit = fadeOut(tween(120)) + scaleOut(
-                            targetScale = 0.80f,
-                            transformOrigin = TransformOrigin(0.5f, 1f),
-                            animationSpec = tween(120)
+                        exit = fadeOut(tween(130)) + scaleOut(
+                            targetScale = 0.18f,
+                            transformOrigin = TransformOrigin(0.5f, 1.0f),
+                            animationSpec = tween(140)
                         ) + slideOutVertically(
-                            targetOffsetY = { it / 4 },
-                            animationSpec = tween(120)
+                            targetOffsetY = { it / 3 },
+                            animationSpec = tween(140)
                         )
                     ) {
                         Column(
@@ -1302,8 +1314,20 @@ fun ViewerScreen(
                 iconSize = 24.dp,
                 iconTintOverride = if (liveTextActive) Color(0xFF0A84FF) else Color.White,
                 onClick = {
-                    liveTextActive = !liveTextActive
-                    if (!liveTextActive) selectedOcrBlockIds = emptySet()
+                    val nextActive = !liveTextActive
+                    liveTextActive = nextActive
+                    if (!nextActive) {
+                        selectedOcrBlockIds = emptySet()
+                    } else {
+                        aiScanOriginFraction = Offset(0.88f, 0.80f)
+                        scope.launch {
+                            aiScanProgress.snapTo(0f)
+                            aiScanProgress.animateTo(
+                                targetValue = 1f,
+                                animationSpec = tween(durationMillis = 840, easing = FastOutSlowInEasing)
+                            )
+                        }
+                    }
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 }
             )
@@ -2224,4 +2248,138 @@ private tailrec fun Context.findHostActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findHostActivity()
     else -> null
+}
+
+
+/**
+ * Apple Intelligence / iOS Visual Intelligence Luminous Liquid Scanning Wave:
+ * - Soft iridescent expanding liquid ripple radiating from the trigger button (OCR orb or Video Frame button)
+ * - Rotating Apple Intelligence perimeter glow (Sky Cyan -> Indigo -> Purple -> Rose Pink -> Warm Amber)
+ * - Pure 60fps Jetpack Compose Canvas with zero extra APK size!
+ */
+@Composable
+private fun AppleIntelligenceScanWave(
+    progress: Float,
+    originFraction: Offset,
+    modifier: Modifier = Modifier
+) {
+    val p = progress.coerceIn(0f, 1f)
+    // Smooth envelope: quick bloom in, graceful dissolve out
+    val masterAlpha = when {
+        p < 0.14f -> (p / 0.14f)
+        p > 0.62f -> ((1f - p) / 0.38f).coerceIn(0f, 1f)
+        else -> 1f
+    }
+    val waveAlpha = ((1f - p * 0.88f) * masterAlpha).coerceIn(0f, 1f)
+    val edgeAlpha = (masterAlpha * 0.92f).coerceIn(0f, 1f)
+
+    val appleColors = remember {
+        listOf(
+            Color(0xFF5AC8FA), // Apple Sky Cyan
+            Color(0xFF7B61FF), // Apple Indigo
+            Color(0xFFBF5AF2), // Apple Purple
+            Color(0xFFFF375F), // Apple Rose Pink
+            Color(0xFFFF9F0A), // Apple Warm Amber
+            Color(0xFF5AC8FA)  // Seamless loop
+        )
+    }
+
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val cx = w * originFraction.x
+        val cy = h * originFraction.y
+        val maxDiag = kotlin.math.hypot(w.toDouble(), h.toDouble()).toFloat() * 1.28f
+        val currentRadius = (maxDiag * (0.08f + 0.96f * p)).coerceAtLeast(16f)
+
+        // 1. Expanding iridescent liquid light wave sweeping across the image
+        if (waveAlpha > 0.005f) {
+            val innerStop = (1f - 0.34f).coerceIn(0f, 1f)
+            val midStop = (1f - 0.16f).coerceIn(0f, 1f)
+            val outerStop = (1f - 0.05f).coerceIn(0f, 1f)
+
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colorStops = arrayOf(
+                        0.0f to Color.Transparent,
+                        innerStop to Color.Transparent,
+                        midStop to Color(0xFF7B61FF).copy(alpha = 0.24f * waveAlpha),
+                        outerStop to Color(0xFF5AC8FA).copy(alpha = 0.36f * waveAlpha),
+                        0.985f to Color.White.copy(alpha = 0.42f * waveAlpha),
+                        1.0f to Color.Transparent
+                    ),
+                    center = Offset(cx, cy),
+                    radius = currentRadius
+                ),
+                radius = currentRadius,
+                center = Offset(cx, cy),
+                blendMode = BlendMode.Screen
+            )
+
+            // Secondary trailing magenta-amber liquid harmonic just behind the primary crest
+            val trailRadius = (currentRadius * 0.84f).coerceAtLeast(12f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colorStops = arrayOf(
+                        0.0f to Color.Transparent,
+                        0.68f to Color.Transparent,
+                        0.88f to Color(0xFFFF375F).copy(alpha = 0.18f * waveAlpha),
+                        0.96f to Color(0xFFFF9F0A).copy(alpha = 0.14f * waveAlpha),
+                        1.0f to Color.Transparent
+                    ),
+                    center = Offset(cx, cy),
+                    radius = trailRadius
+                ),
+                radius = trailRadius,
+                center = Offset(cx, cy),
+                blendMode = BlendMode.Screen
+            )
+        }
+
+        // 2. Apple Intelligence rotating iridescent perimeter edge glow (pinned to screen edges)
+        if (edgeAlpha > 0.005f) {
+            val shader = android.graphics.SweepGradient(
+                w / 2f,
+                h / 2f,
+                appleColors.map { it.toArgb() }.toIntArray(),
+                null
+            ).apply {
+                val matrix = android.graphics.Matrix()
+                matrix.setRotate(p * 180f, w / 2f, h / 2f)
+                setLocalMatrix(matrix)
+            }
+            val sweepBrush = ShaderBrush(shader)
+            val corner = CornerRadius(32.dp.toPx(), 32.dp.toPx())
+            // Soft outer ambient bleed
+            drawRoundRect(
+                brush = sweepBrush,
+                topLeft = Offset.Zero,
+                size = Size(w, h),
+                cornerRadius = corner,
+                alpha = 0.16f * edgeAlpha,
+                style = Stroke(width = 28.dp.toPx()),
+                blendMode = BlendMode.Screen
+            )
+            // Mid glow band
+            drawRoundRect(
+                brush = sweepBrush,
+                topLeft = Offset.Zero,
+                size = Size(w, h),
+                cornerRadius = corner,
+                alpha = 0.32f * edgeAlpha,
+                style = Stroke(width = 13.dp.toPx()),
+                blendMode = BlendMode.Screen
+            )
+            // Crisp luminous inner ribbon
+            drawRoundRect(
+                brush = sweepBrush,
+                topLeft = Offset.Zero,
+                size = Size(w, h),
+                cornerRadius = corner,
+                alpha = 0.65f * edgeAlpha,
+                style = Stroke(width = 4.dp.toPx()),
+                blendMode = BlendMode.Screen
+            )
+        }
+    }
 }
