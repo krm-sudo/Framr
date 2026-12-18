@@ -827,10 +827,12 @@ fun LibraryGrid(
                     .padding(top = 84.dp, bottom = 112.dp)
             ) {
                 BoxWithConstraints(
-                    modifier = Modifier.fillMaxHeight(),
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .padding(end = 10.dp),
                     contentAlignment = Alignment.TopEnd
                 ) {
-                    val thumbHeightDp = 44.dp
+                    val thumbHeightDp = 46.dp
                     val trackPx = with(density) { (maxHeight - thumbHeightDp).coerceAtLeast(1.dp).toPx() }
 
                     Row(
@@ -890,11 +892,11 @@ fun LibraryGrid(
                             }
                         }
 
-                        // iOS 26 Liquid Glass pill drag handle sticking cleanly to the right edge
-                        val handleShape = RoundedCornerShape(topStart = 22.dp, bottomStart = 22.dp)
+                        // iOS 26 floating full-rounded Liquid Glass capsule drag handle (detached from right edge)
+                        val handleShape = CircleShape
                         Box(
                             modifier = Modifier
-                                .size(width = 36.dp, height = thumbHeightDp)
+                                .size(width = 34.dp, height = thumbHeightDp)
                                 .shadow(14.dp, handleShape, ambientColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.16f))
                                 .let { m ->
                                     if (true) {

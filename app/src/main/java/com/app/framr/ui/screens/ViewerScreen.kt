@@ -132,10 +132,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.Color
+import android.graphics.RenderEffect as AndroidRenderEffect
+import android.graphics.RuntimeShader
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.ShaderBrush
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.geometry.Size
@@ -280,7 +283,12 @@ fun ViewerScreen(
     val activeVideoPositionMsRef = remember(pagerState.currentPage) { LongArray(1) }
     var isCapturingFrame by remember { mutableStateOf(false) }
     val aiScanProgress = remember { Animatable(1f) }
-    var aiScanOriginFraction by remember { mutableStateOf(Offset(0.88f, 0.80f)) }
+    var isAiScanning by remember { mutableStateOf(false) }
+    val liquidScanShader = remember {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            runCatching { RuntimeShader(LIQUID_WHITE_SWEEP_AGSL) }.getOrNull()
+        } else null
+    }
     val strings = LocalStrings.current
     val haptic = LocalHapticFeedback.current
     val clipboardManager = LocalClipboardManager.current
@@ -319,6 +327,27 @@ fun ViewerScreen(
             userScrollEnabled = !isCurrentZoomed && !liveTextActive,
             modifier = Modifier
                 .fillMaxSize()
+                .graphicsLayer {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        isAiScanning &&
+                        liquidScanShader != null &&
+                        size.width > 1f &&
+                        size.height > 1f
+                    ) {
+                        val p = aiScanProgress.value
+                        if (p < 0.998f) {
+                            liquidScanShader.setFloatUniform("resolution", size.width, size.height)
+                            liquidScanShader.setFloatUniform("progress", p)
+                            renderEffect = AndroidRenderEffect
+                                .createRuntimeShaderEffect(liquidScanShader, "image")
+                                .asComposeRenderEffect()
+                        } else {
+                            renderEffect = null
+                        }
+                    } else {
+                        renderEffect = null
+                    }
+                }
                 .layerBackdrop(viewerBackdrop)
                 .hazeSource(hazeState)
         ) { page ->
@@ -361,13 +390,7 @@ fun ViewerScreen(
             }
         }
 
-        if (aiScanProgress.value < 0.995f) {
-            AppleIntelligenceScanWave(
-                progress = aiScanProgress.value,
-                originFraction = aiScanOriginFraction,
-                modifier = Modifier.fillMaxSize()
-            )
-        }
+
 
         // Top Liquid Glass Bar: < Back (left) and ... More Menu (right)
         AnimatedVisibility(
@@ -691,13 +714,17 @@ fun ViewerScreen(
                                         if (!isCapturingFrame && showVideoScreenshotBtn) {
                                             isCapturingFrame = true
                                             scope.launch {
-                                                aiScanOriginFraction = Offset(0.50f, 0.88f)
                                                 launch {
-                                                    aiScanProgress.snapTo(0f)
-                                                    aiScanProgress.animateTo(
-                                                        targetValue = 1f,
-                                                        animationSpec = tween(durationMillis = 760, easing = FastOutSlowInEasing)
-                                                    )
+                                                    isAiScanning = true
+                                                    try {
+                                                        aiScanProgress.snapTo(0f)
+                                                        aiScanProgress.animateTo(
+                                                            targetValue = 1f,
+                                                            animationSpec = tween(durationMillis = 1050, easing = LinearEasing)
+                                                        )
+                                                    } finally {
+                                                        isAiScanning = false
+                                                    }
                                                 }
                                                 val savedSize = captureVideoFrameToGallery(
                                                     context = context,
@@ -1319,13 +1346,17 @@ fun ViewerScreen(
                     if (!nextActive) {
                         selectedOcrBlockIds = emptySet()
                     } else {
-                        aiScanOriginFraction = Offset(0.88f, 0.80f)
                         scope.launch {
-                            aiScanProgress.snapTo(0f)
-                            aiScanProgress.animateTo(
-                                targetValue = 1f,
-                                animationSpec = tween(durationMillis = 840, easing = FastOutSlowInEasing)
-                            )
+                            isAiScanning = true
+                            try {
+                                aiScanProgress.snapTo(0f)
+                                aiScanProgress.animateTo(
+                                    targetValue = 1f,
+                                    animationSpec = tween(durationMillis = 1180, easing = LinearEasing)
+                                )
+                            } finally {
+                                isAiScanning = false
+                            }
                         }
                     }
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1351,6 +1382,13 @@ fun ViewerScreen(
             }
             if (listener.canDetectOrientation()) listener.enable()
             onDispose { listener.disable() }
+        }
+
+        if (isAiScanning && liquidScanShader == null) {
+            WhiteLiquidSweepFallback(
+                progressProvider = { aiScanProgress.value },
+                modifier = Modifier.fillMaxSize()
+            )
         }
 
         val showRotateOrb = chromeVisible && currentItem.isVideo && !liveTextActive &&
@@ -2257,129 +2295,77 @@ private tailrec fun Context.findHostActivity(): Activity? = when (this) {
  * - Rotating Apple Intelligence perimeter glow (Sky Cyan -> Indigo -> Purple -> Rose Pink -> Warm Amber)
  * - Pure 60fps Jetpack Compose Canvas with zero extra APK size!
  */
+private const val LIQUID_WHITE_SWEEP_AGSL = """
+uniform shader image;
+uniform float2 resolution;
+uniform float progress;
+
+half4 main(float2 fragCoord) {
+    float2 uv = fragCoord / resolution;
+
+    // Smooth cubic ease-in-out glide from bottom (1.22) up past top (-0.25)
+    float t = progress * progress * (3.0 - 2.0 * progress);
+    float waveY = mix(1.22, -0.25, t);
+
+    // Organic flowing water meniscus curve so the wave looks like real liquid sweeping across glass
+    float curve = sin(uv.x * 4.5 + t * 5.2) * 0.032
+                + sin(uv.x * 10.5 - t * 7.0) * 0.014
+                + cos(uv.x * 2.4 + t * 2.8) * 0.020;
+    float dist = (uv.y - waveY) + curve;
+
+    // Silky fade-in and fade-out envelope
+    float env = smoothstep(0.0, 0.12, progress) * (1.0 - smoothstep(0.76, 1.0, progress));
+
+    // 1. Real liquid water refraction displacement (Gaussian wave packet + harmonic ripple)
+    float packet = exp(-dist * dist * 58.0);
+    float ripple = sin(dist * 34.0 - t * 6.0);
+    float dispStrength = (packet * (1.0 + 0.45 * ripple)) * env;
+
+    float dx = cos(uv.x * 4.5 + t * 5.2) * 8.0 * dispStrength;
+    float dy = (-dist * 165.0) * dispStrength;
+    float2 sampleCoord = clamp(fragCoord + float2(dx, dy), float2(0.0), resolution - float2(1.0));
+    half4 color = image.eval(sampleCoord);
+
+    // 2. Pure luminous white liquid specular sheen (glossy meniscus crest + soft milky wake)
+    float crest = exp(-dist * dist * 160.0);
+    float wake = exp(-max(0.0, dist) * 7.5) * smoothstep(-0.08, 0.02, dist);
+    float specular = (crest * 0.52 + wake * 0.20 + max(0.0, ripple) * packet * 0.14) * env;
+
+    color.rgb = min(half3(1.0), color.rgb + half3(specular) * color.a);
+    return color;
+}
+"""
+
 @Composable
-private fun AppleIntelligenceScanWave(
-    progress: Float,
-    originFraction: Offset,
+private fun WhiteLiquidSweepFallback(
+    progressProvider: () -> Float,
     modifier: Modifier = Modifier
 ) {
-    val p = progress.coerceIn(0f, 1f)
-    // Smooth envelope: quick bloom in, graceful dissolve out
-    val masterAlpha = when {
-        p < 0.14f -> (p / 0.14f)
-        p > 0.62f -> ((1f - p) / 0.38f).coerceIn(0f, 1f)
-        else -> 1f
-    }
-    val waveAlpha = ((1f - p * 0.88f) * masterAlpha).coerceIn(0f, 1f)
-    val edgeAlpha = (masterAlpha * 0.92f).coerceIn(0f, 1f)
-
-    val appleColors = remember {
-        listOf(
-            Color(0xFF5AC8FA), // Apple Sky Cyan
-            Color(0xFF7B61FF), // Apple Indigo
-            Color(0xFFBF5AF2), // Apple Purple
-            Color(0xFFFF375F), // Apple Rose Pink
-            Color(0xFFFF9F0A), // Apple Warm Amber
-            Color(0xFF5AC8FA)  // Seamless loop
-        )
-    }
-
     Canvas(modifier = modifier) {
-        val w = size.width
+        val rawP = progressProvider().coerceIn(0f, 1f)
+        if (rawP >= 0.998f) return@Canvas
+        val t = rawP * rawP * (3f - 2f * rawP)
+        val env = when {
+            rawP < 0.12f -> rawP / 0.12f
+            rawP > 0.76f -> ((1f - rawP) / 0.24f).coerceIn(0f, 1f)
+            else -> 1f
+        }
         val h = size.height
-        val cx = w * originFraction.x
-        val cy = h * originFraction.y
-        val maxDiag = kotlin.math.hypot(w.toDouble(), h.toDouble()).toFloat() * 1.28f
-        val currentRadius = (maxDiag * (0.08f + 0.96f * p)).coerceAtLeast(16f)
-
-        // 1. Expanding iridescent liquid light wave sweeping across the image
-        if (waveAlpha > 0.005f) {
-            val innerStop = (1f - 0.34f).coerceIn(0f, 1f)
-            val midStop = (1f - 0.16f).coerceIn(0f, 1f)
-            val outerStop = (1f - 0.05f).coerceIn(0f, 1f)
-
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colorStops = arrayOf(
-                        0.0f to Color.Transparent,
-                        innerStop to Color.Transparent,
-                        midStop to Color(0xFF7B61FF).copy(alpha = 0.24f * waveAlpha),
-                        outerStop to Color(0xFF5AC8FA).copy(alpha = 0.36f * waveAlpha),
-                        0.985f to Color.White.copy(alpha = 0.42f * waveAlpha),
-                        1.0f to Color.Transparent
-                    ),
-                    center = Offset(cx, cy),
-                    radius = currentRadius
+        val bandY = h * (1.20f - 1.44f * t)
+        val halfH = h * 0.24f
+        drawRect(
+            brush = Brush.verticalGradient(
+                colorStops = arrayOf(
+                    0.00f to Color.Transparent,
+                    0.40f to Color.White.copy(alpha = 0.16f * env),
+                    0.50f to Color.White.copy(alpha = 0.46f * env),
+                    0.66f to Color.White.copy(alpha = 0.18f * env),
+                    1.00f to Color.Transparent
                 ),
-                radius = currentRadius,
-                center = Offset(cx, cy),
-                blendMode = BlendMode.Screen
-            )
-
-            // Secondary trailing magenta-amber liquid harmonic just behind the primary crest
-            val trailRadius = (currentRadius * 0.84f).coerceAtLeast(12f)
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colorStops = arrayOf(
-                        0.0f to Color.Transparent,
-                        0.68f to Color.Transparent,
-                        0.88f to Color(0xFFFF375F).copy(alpha = 0.18f * waveAlpha),
-                        0.96f to Color(0xFFFF9F0A).copy(alpha = 0.14f * waveAlpha),
-                        1.0f to Color.Transparent
-                    ),
-                    center = Offset(cx, cy),
-                    radius = trailRadius
-                ),
-                radius = trailRadius,
-                center = Offset(cx, cy),
-                blendMode = BlendMode.Screen
-            )
-        }
-
-        // 2. Apple Intelligence rotating iridescent perimeter edge glow (pinned to screen edges)
-        if (edgeAlpha > 0.005f) {
-            val shader = android.graphics.SweepGradient(
-                w / 2f,
-                h / 2f,
-                appleColors.map { it.toArgb() }.toIntArray(),
-                null
-            ).apply {
-                val matrix = android.graphics.Matrix()
-                matrix.setRotate(p * 180f, w / 2f, h / 2f)
-                setLocalMatrix(matrix)
-            }
-            val sweepBrush = ShaderBrush(shader)
-            val corner = CornerRadius(32.dp.toPx(), 32.dp.toPx())
-            // Soft outer ambient bleed
-            drawRoundRect(
-                brush = sweepBrush,
-                topLeft = Offset.Zero,
-                size = Size(w, h),
-                cornerRadius = corner,
-                alpha = 0.16f * edgeAlpha,
-                style = Stroke(width = 28.dp.toPx()),
-                blendMode = BlendMode.Screen
-            )
-            // Mid glow band
-            drawRoundRect(
-                brush = sweepBrush,
-                topLeft = Offset.Zero,
-                size = Size(w, h),
-                cornerRadius = corner,
-                alpha = 0.32f * edgeAlpha,
-                style = Stroke(width = 13.dp.toPx()),
-                blendMode = BlendMode.Screen
-            )
-            // Crisp luminous inner ribbon
-            drawRoundRect(
-                brush = sweepBrush,
-                topLeft = Offset.Zero,
-                size = Size(w, h),
-                cornerRadius = corner,
-                alpha = 0.65f * edgeAlpha,
-                style = Stroke(width = 4.dp.toPx()),
-                blendMode = BlendMode.Screen
-            )
-        }
+                startY = bandY - halfH,
+                endY = bandY + halfH
+            ),
+            blendMode = BlendMode.Screen
+        )
     }
 }

@@ -63,7 +63,6 @@ import com.app.framr.ui.components.GlassCircleButton
 import com.app.framr.ui.components.LocalLiquidBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
@@ -318,16 +317,58 @@ fun TrashScreen(
                 )
             }
             if (items.isNotEmpty()) {
-                GlassCircleButton(
-                    icon = IosIcons.Ellipsis,
-                    contentDescription = strings.more,
-                    hazeState = hazeState,
-                    liquidGlassEnabled = liquidGlassEnabled,
-                    reduceDynamicBlur = reduceDynamicBlur,
-                    onClick = { showMenu = !showMenu },
-                    size = 48.dp,
-                    iconSize = 25.dp
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val hasSelection = selectionMode && selectedItems.isNotEmpty()
+                    // Quick Restore Liquid Glass orb (selected items, or all items when not selecting)
+                    GlassCircleButton(
+                        icon = Icons.Rounded.RestoreFromTrash,
+                        contentDescription = strings.restore,
+                        hazeState = hazeState,
+                        liquidGlassEnabled = liquidGlassEnabled,
+                        reduceDynamicBlur = reduceDynamicBlur,
+                        onClick = {
+                            showMenu = false
+                            val batch = if (hasSelection) selectedItems.toList() else items.toList()
+                            selectionMode = false
+                            selectedPaths = emptySet()
+                            onRestoreSelected(batch)
+                        },
+                        size = 48.dp,
+                        iconSize = 22.dp
+                    )
+                    // Quick Permanent Delete / Empty Trash Liquid Glass orb
+                    GlassCircleButton(
+                        icon = IosIcons.Trash,
+                        contentDescription = if (hasSelection) strings.deletePermanently else strings.emptyTrash,
+                        hazeState = hazeState,
+                        liquidGlassEnabled = liquidGlassEnabled,
+                        reduceDynamicBlur = reduceDynamicBlur,
+                        iconTintOverride = Color(0xFFFF453A),
+                        onClick = {
+                            showMenu = false
+                            if (hasSelection) {
+                                pendingPermanentDelete = selectedItems.toList()
+                            } else {
+                                showEmptyConfirm = true
+                            }
+                        },
+                        size = 48.dp,
+                        iconSize = 22.dp
+                    )
+                    GlassCircleButton(
+                        icon = IosIcons.Ellipsis,
+                        contentDescription = strings.more,
+                        hazeState = hazeState,
+                        liquidGlassEnabled = liquidGlassEnabled,
+                        reduceDynamicBlur = reduceDynamicBlur,
+                        onClick = { showMenu = !showMenu },
+                        size = 48.dp,
+                        iconSize = 25.dp
+                    )
+                }
             }
         }
 
@@ -345,15 +386,15 @@ fun TrashScreen(
         // Liquid Glass ... Action Menu for Trash (handles Select, Select All, Restore, Permanent Delete, Empty Trash)
         AnimatedVisibility(
             visible = showMenu && items.isNotEmpty(),
-            enter = fadeIn(tween(150)) + scaleIn(
-                initialScale = 0.86f,
-                transformOrigin = TransformOrigin(1f, 0f),
-                animationSpec = spring(dampingRatio = 0.72f, stiffness = 460f)
+            enter = fadeIn(tween(160)) + scaleIn(
+                initialScale = 0.18f,
+                transformOrigin = TransformOrigin(0.92f, 0.04f),
+                animationSpec = spring(dampingRatio = 0.72f, stiffness = 440f)
             ),
-            exit = fadeOut(tween(120)) + scaleOut(
-                targetScale = 0.90f,
-                transformOrigin = TransformOrigin(1f, 0f),
-                animationSpec = tween(120)
+            exit = fadeOut(tween(130)) + scaleOut(
+                targetScale = 0.22f,
+                transformOrigin = TransformOrigin(0.92f, 0.04f),
+                animationSpec = tween(130)
             ),
             modifier = Modifier
                 .align(Alignment.TopEnd)
