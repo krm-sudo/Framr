@@ -49,6 +49,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -467,33 +468,38 @@ fun ViewerScreen(
             ) {
                 // Horizontal photo filmstrip scrubber — active photo ALWAYS dead-center horizontally (matches iOS 26 Photos!)
                 if (!currentItem.isVideo && items.size > 1) {
-                    val stripState = rememberLazyListState()
-                    var userScrollingStrip by remember { mutableStateOf(false) }
+                    val stripState = rememberLazyListState(
+                        initialFirstVisibleItemIndex = initialIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0))
+                    )
+                    val isUserDraggingStrip by stripState.interactionSource.collectIsDraggedAsState()
+                    var isProgrammaticStripScroll by remember { mutableStateOf(false) }
 
-                    // Filmstrip -> Main photo live scrub (scrolling the strip switches the active photo smoothly!)
+                    // Filmstrip -> Main photo live scrub (ONLY when the user's finger actually drags the strip!)
                     LaunchedEffect(stripState) {
                         snapshotFlow {
                             val layout = stripState.layoutInfo
-                            val isDragging = stripState.isScrollInProgress
                             val vpCenter = (layout.viewportStartOffset + layout.viewportEndOffset) / 2
-                            val closest = layout.visibleItemsInfo.minByOrNull { item ->
+                            layout.visibleItemsInfo.minByOrNull { item ->
                                 kotlin.math.abs((item.offset + item.size / 2) - vpCenter)
                             }?.index
-                            isDragging to closest
                         }
                             .distinctUntilChanged()
-                            .collectLatest { (isDragging, closestIdx) ->
-                                userScrollingStrip = isDragging
-                                if (isDragging && closestIdx != null && closestIdx in items.indices && closestIdx != pagerState.currentPage) {
+                            .collectLatest { closestIdx ->
+                                if (isUserDraggingStrip && !isProgrammaticStripScroll && closestIdx != null && closestIdx in items.indices && closestIdx != pagerState.currentPage) {
                                     pagerState.scrollToPage(closestIdx)
                                 }
                             }
                     }
 
                     // Main photo -> Filmstrip dead-center snap (only when NOT dragging the strip directly)
-                    LaunchedEffect(pagerState.currentPage, userScrollingStrip) {
-                        if (!userScrollingStrip) {
-                            stripState.animateScrollToItem(pagerState.currentPage, scrollOffset = 0)
+                    LaunchedEffect(pagerState.currentPage) {
+                        if (!isUserDraggingStrip) {
+                            isProgrammaticStripScroll = true
+                            try {
+                                stripState.animateScrollToItem(pagerState.currentPage, scrollOffset = 0)
+                            } finally {
+                                isProgrammaticStripScroll = false
+                            }
                         }
                     }
 

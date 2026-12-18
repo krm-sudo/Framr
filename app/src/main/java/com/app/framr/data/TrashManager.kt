@@ -10,7 +10,7 @@ import java.io.File
 
 object TrashManager {
     const val RETENTION_DAYS = 15
-    private const val TRASH_DIR_NAME = "framr_trash"
+    private const val TRASH_DIR_NAME = ".framr_trash"
     private const val META_FILE = "framr_trash_meta.json"
 
     fun getTrashDir(context: Context): File {
@@ -71,7 +71,14 @@ object TrashManager {
         val src = File(item.path)
         if (!src.exists()) return@withContext false
         val trashDir = getTrashDir(context)
-        val dest = File(trashDir, "${System.currentTimeMillis()}_${src.name}")
+        val baseName = src.nameWithoutExtension
+        val ext = src.extension
+        val trashedFileName = if (ext.isNotEmpty()) {
+            "${System.currentTimeMillis()}_${baseName}_trash.$ext"
+        } else {
+            "${System.currentTimeMillis()}_${src.name}_trash"
+        }
+        val dest = File(trashDir, trashedFileName)
         if (!moveFileSafely(src, dest)) return@withContext false
 
         val current = loadTrashedItems(context).toMutableList()
