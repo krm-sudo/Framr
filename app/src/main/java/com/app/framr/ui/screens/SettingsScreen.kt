@@ -126,6 +126,7 @@ fun SettingsScreen(
     onScrollDateModeChange: (ScrollDateMode) -> Unit,
     onVideoSeekSecondsChange: (Int) -> Unit = {},
     onOpenAppearance: () -> Unit,
+    onOpenLanguage: () -> Unit = {},
     onOpenTrash: () -> Unit,
     onResetDefaults: () -> Unit
 ) {
@@ -147,7 +148,6 @@ fun SettingsScreen(
         drawRect(bgColor)
         drawContent()
     }
-    var showLangMenu by remember { mutableStateOf(false) }
 
     Box(modifier = Modifier.fillMaxSize().background(bgColor)) {
     LazyColumn(
@@ -444,62 +444,12 @@ fun SettingsScreen(
                         }
                     }
                     SettingsHairline()
-                    val currentLangName = if (settings.language == AppLanguage.INDONESIAN) "Indonesia" else "English"
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .bouncyClickable(pressedScale = 0.98f) { showLangMenu = true }
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Language,
-                            contentDescription = null,
-                            tint = onBg,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Spacer(Modifier.width(14.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = strings.languageLabel,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Medium,
-                                color = onBg
-                            )
-                            Text(
-                                text = strings.languageSub,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = muted
-                            )
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(if (isDark) Color.White.copy(alpha = 0.11f) else Color.Black.copy(alpha = 0.06f))
-                                .border(
-                                    0.6.dp,
-                                    if (isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.09f),
-                                    RoundedCornerShape(50)
-                                )
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                text = currentLangName,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = onBg
-                            )
-                            Icon(
-                                imageVector = Icons.Rounded.UnfoldMore,
-                                contentDescription = null,
-                                tint = muted,
-                                modifier = Modifier.size(15.dp)
-                            )
-                        }
-                    }
+                    SettingsNavRow(
+                        icon = Icons.Outlined.Language,
+                        title = strings.languageLabel,
+                        subtitle = if (settings.language == AppLanguage.INDONESIAN) "Indonesia" else "English",
+                        onClick = onOpenLanguage
+                    )
                 }
             }
         }
@@ -601,106 +551,6 @@ fun SettingsScreen(
         }
     }
 
-    // Bouncy iOS Liquid Glass Language Selection Overlay (real blur + spring physics!)
-    AnimatedVisibility(
-        visible = showLangMenu,
-        enter = fadeIn(tween(140)),
-        exit = fadeOut(tween(120)),
-        modifier = Modifier.fillMaxSize()
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = if (isDark) 0.48f else 0.24f))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) { showLangMenu = false }
-        )
-    }
-    AnimatedVisibility(
-        visible = showLangMenu,
-        enter = fadeIn(tween(140)) + scaleIn(
-            initialScale = 0.26f,
-            transformOrigin = TransformOrigin(0.85f, 0.75f),
-            animationSpec = spring(dampingRatio = 0.60f, stiffness = 360f)
-        ),
-        exit = fadeOut(tween(130)) + scaleOut(
-            targetScale = 0.28f,
-            transformOrigin = TransformOrigin(0.85f, 0.75f),
-            animationSpec = tween(140)
-        ),
-        modifier = Modifier
-            .align(Alignment.Center)
-            .padding(horizontal = 32.dp)
-    ) {
-        CompositionLocalProvider(LocalLiquidBackdrop provides settingsBackdrop) {
-            Column(
-                modifier = Modifier
-                    .width(260.dp)
-                    .shadow(28.dp, RoundedCornerShape(24.dp), ambientColor = Color.Black.copy(alpha = 0.55f))
-                    .liquidGlass(
-                        hazeState = settingsHazeState,
-                        liquidGlassEnabled = settings.liquidGlassEnabled,
-                        reduceDynamicBlur = settings.reduceDynamicBlur,
-                        shape = RoundedCornerShape(24.dp),
-                        elevatedPopover = true
-                    )
-                    .padding(vertical = 8.dp)
-            ) {
-                Text(
-                    text = strings.languageLabel,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = muted,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
-                )
-                HorizontalDivider(
-                    color = if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.08f),
-                    thickness = 0.5.dp
-                )
-                listOf(
-                    AppLanguage.INDONESIAN to "Indonesia",
-                    AppLanguage.ENGLISH to "English"
-                ).forEachIndexed { idx, (lang, label) ->
-                    val selected = settings.language == lang
-                    if (idx > 0) {
-                        HorizontalDivider(
-                            color = if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.08f),
-                            thickness = 0.5.dp,
-                            modifier = Modifier.padding(horizontal = 16.dp)
-                        )
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .bouncyClickable(pressedScale = 0.95f) {
-                                showLangMenu = false
-                                onLanguageChange(lang)
-                            }
-                            .padding(horizontal = 20.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = label,
-                            fontSize = 16.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (selected) Color(0xFF0A84FF) else onBg
-                        )
-                        if (selected) {
-                            Icon(
-                                imageVector = Icons.Rounded.Check,
-                                contentDescription = null,
-                                tint = Color(0xFF0A84FF),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
     }
 }
 
@@ -1027,6 +877,133 @@ fun AppearanceScreen(
 
         // Floating circular Liquid Glass back button (Kyant0 Refractive Liquid Glass!)
         CompositionLocalProvider(LocalLiquidBackdrop provides appearanceBackdrop) {
+            GlassCircleButton(
+                icon = IosIcons.ChevronLeft,
+                contentDescription = strings.back,
+                hazeState = hazeState,
+                liquidGlassEnabled = settings.liquidGlassEnabled,
+                reduceDynamicBlur = settings.reduceDynamicBlur,
+                onClick = onBack,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .statusBarsPadding()
+                    .padding(start = 16.dp, top = 12.dp)
+            )
+        }
+    }
+}
+
+/**
+ * Dedicated Bahasa Aplikasi sub-screen matching Tampilan (AppearanceScreen):
+ * clean iOS Settings layout with floating Liquid Glass back orb, large title,
+ * and grouped card with instant language switching.
+ */
+@Composable
+fun LanguageScreen(
+    settings: FramrSettings,
+    hazeState: HazeState,
+    onBack: () -> Unit,
+    onLanguageChange: (AppLanguage) -> Unit
+) {
+    val strings = LocalStrings.current
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val onBg = MaterialTheme.colorScheme.onBackground
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val appBg = MaterialTheme.colorScheme.background
+    val haptic = LocalHapticFeedback.current
+    val languageBackdrop = rememberLayerBackdrop {
+        drawRect(appBg)
+        drawContent()
+    }
+    BackHandler(onBack = onBack)
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(appBg)
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .layerBackdrop(languageBackdrop)
+                .statusBarsPadding(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 64.dp, bottom = 140.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            item {
+                Column(
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = strings.languageLabel,
+                        style = MaterialTheme.typography.displayLarge,
+                        color = onBg
+                    )
+                    Text(
+                        text = strings.languageSub,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = muted
+                    )
+                }
+            }
+
+            item {
+                SettingsCard {
+                    val options = listOf(
+                        Triple(AppLanguage.INDONESIAN, "Indonesia", "Bahasa Indonesia"),
+                        Triple(AppLanguage.ENGLISH, "English", "English (US)")
+                    )
+                    options.forEachIndexed { idx, (lang, title, subtitle) ->
+                        val selected = settings.language == lang
+                        if (idx > 0) {
+                            SettingsHairline()
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .bouncyClickable(pressedScale = 0.98f) {
+                                    if (!selected) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onLanguageChange(lang)
+                                    }
+                                }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (selected) Color(0xFF0A84FF) else onBg
+                                )
+                                Text(
+                                    text = subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = muted
+                                )
+                            }
+                            if (selected) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    tint = Color(0xFF0A84FF),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Floating circular Liquid Glass back button (matching AppearanceScreen)
+        CompositionLocalProvider(LocalLiquidBackdrop provides languageBackdrop) {
             GlassCircleButton(
                 icon = IosIcons.ChevronLeft,
                 contentDescription = strings.back,

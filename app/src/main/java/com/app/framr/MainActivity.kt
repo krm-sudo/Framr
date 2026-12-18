@@ -106,6 +106,7 @@ import com.app.framr.ui.components.bouncyClickable
 import com.app.framr.ui.components.MainTab
 import com.app.framr.ui.screens.AlbumsScreen
 import com.app.framr.ui.screens.AppearanceScreen
+import com.app.framr.ui.screens.LanguageScreen
 import com.app.framr.ui.screens.LibraryGrid
 import com.app.framr.ui.screens.SearchOverlay
 import com.app.framr.ui.screens.SettingsScreen
@@ -264,6 +265,7 @@ private fun FramrRoot(
     var pendingPeekTrashItem by remember { mutableStateOf<MediaItem?>(null) }
 
     var showAppearance by remember { mutableStateOf(false) }
+    var showLanguage by remember { mutableStateOf(false) }
     var showTrash by remember { mutableStateOf(false) }
     var showVault by remember { mutableStateOf(false) }
 
@@ -418,6 +420,7 @@ private fun FramrRoot(
             activeAlbum != null -> activeAlbumName = null
             selectedTab != MainTab.LIBRARY -> {
                 showAppearance = false
+                showLanguage = false
                 selectedTab = MainTab.LIBRARY
             }
         }
@@ -507,6 +510,7 @@ private fun FramrRoot(
                         selectedPaths.isNotEmpty() ||
                         forceSelectionMode ||
                         showAppearance ||
+                        showLanguage ||
                         showSearch ||
                         activeAlbum != null ||
                         activeSmartCategory != null
@@ -523,6 +527,7 @@ private fun FramrRoot(
                 activeSmartCategory != null -> "sub:smart:${activeSmartCategory.id}"
                 activeAlbum != null -> "sub:album:${activeAlbum.name}"
                 selectedTab == MainTab.SETTINGS && showAppearance -> "sub:appearance"
+                selectedTab == MainTab.SETTINGS && showLanguage -> "sub:language"
                 else -> "tab:${selectedTab.ordinal}"
             }
             AnimatedContent(
@@ -749,6 +754,15 @@ private fun FramrRoot(
                             }
                         )
 
+                    route == "sub:language" -> LanguageScreen(
+                            settings = settings,
+                            hazeState = hazeState,
+                            onBack = { showLanguage = false },
+                            onLanguageChange = { lang ->
+                                scope.launch { prefs.setLanguage(lang) }
+                            }
+                        )
+
                     route == "tab:${MainTab.LIBRARY.ordinal}" -> LibraryGrid(
                             title = "Framr",
                             subtitle = strings.photosAndVideosCount(mediaItems.size),
@@ -766,7 +780,7 @@ private fun FramrRoot(
                             favorites = settings.favorites,
                             forceSelectionMode = forceSelectionMode,
                             onStartSelectMode = { forceSelectionMode = true },
-                            onOpenSettings = { showAppearance = false; selectedTab = MainTab.SETTINGS },
+                            onOpenSettings = { showAppearance = false; showLanguage = false; selectedTab = MainTab.SETTINGS },
                             onOpenTrash = { showTrash = true },
                             pinnedAlbums = albums.filter { it.name in settings.pinnedAlbums },
                             onPinnedAlbumClick = { album ->
@@ -868,6 +882,7 @@ private fun FramrRoot(
                                 scope.launch { prefs.setVideoSeekSeconds(sec) }
                             },
                             onOpenAppearance = { showAppearance = true },
+                            onOpenLanguage = { showLanguage = true },
                             onOpenTrash = { showTrash = true },
                             onResetDefaults = { showResetSettingsConfirm = true }
                         )
@@ -914,6 +929,7 @@ private fun FramrRoot(
                     activeAlbumName = null
                     activeSmartCategoryId = null
                     showAppearance = false
+                    showLanguage = false
                     selectedPaths = emptySet()
                     forceSelectionMode = false
                     selectedTab = tab
