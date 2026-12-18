@@ -685,10 +685,15 @@ private fun FramrRoot(
 
                         tab == MainTab.ALBUMS -> AlbumsScreen(
                             albums = albums,
+                            smartCategories = smartCategories,
                             pinnedAlbums = settings.pinnedAlbums,
                             onAlbumClick = { album ->
                                 selectedPaths = emptySet()
                                 activeAlbumName = album.name
+                            },
+                            onSmartCategoryClick = { cat ->
+                                selectedPaths = emptySet()
+                                activeSmartCategoryId = cat.id
                             },
                             onTogglePinAlbum = { album ->
                                 scope.launch {
