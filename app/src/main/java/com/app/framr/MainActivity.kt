@@ -1114,6 +1114,7 @@ private fun FramrRoot(
                 liquidGlassEnabled = settings.liquidGlassEnabled,
                 reduceDynamicBlur = settings.reduceDynamicBlur,
                 videoSeekSeconds = settings.videoSeekSeconds,
+                isPausedByOverlay = editingItem != null,
                 albums = albums,
                 onClose = {
                     viewerItems = null

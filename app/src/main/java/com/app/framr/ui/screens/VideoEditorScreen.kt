@@ -16,6 +16,9 @@ import android.provider.MediaStore
 import android.view.LayoutInflater
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.Lifecycle
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -124,8 +127,20 @@ fun VideoEditorScreen(
         }
     }
 
-    DisposableEffect(player) {
-        onDispose { player.release() }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, player) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+                player.pause()
+                isPlaying = false
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            player.pause()
+            player.release()
+        }
     }
 
     // Extract 8 lightweight filmstrip frames on background thread
@@ -564,7 +579,7 @@ private suspend fun trimVideoLosslessToGallery(
 
             val trackIndex = extractor.sampleTrackIndex
             val dstTrack = indexMap[trackIndex]
-            if (dstTrack != null && sampleTimeUs >= startUs) {
+            if (dstTrack != null) {
                 val basePts = firstPtsByTrack.getOrPut(dstTrack) { sampleTimeUs }
                 bufferInfo.presentationTimeUs = (sampleTimeUs - basePts).coerceAtLeast(0L)
                 bufferInfo.flags = extractor.sampleFlags

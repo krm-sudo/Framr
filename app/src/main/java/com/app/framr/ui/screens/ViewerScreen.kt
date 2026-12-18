@@ -41,6 +41,10 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.Lifecycle
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -151,6 +155,7 @@ fun ViewerScreen(
     liquidGlassEnabled: Boolean,
     reduceDynamicBlur: Boolean,
     videoSeekSeconds: Int = 10,
+    isPausedByOverlay: Boolean = false,
     albums: List<AlbumFolder>,
     onClose: () -> Unit,
     onToggleFavorite: (MediaItem) -> Unit,
@@ -249,7 +254,7 @@ fun ViewerScreen(
             if (media.isVideo) {
                 CustomGlassVideoPlayer(
                     item = media,
-                    isActivePage = isActivePage,
+                    isActivePage = isActivePage && !isPausedByOverlay,
                     playbackSpeed = if (isActivePage) playbackSpeed else 1f,
                     videoSeekSeconds = videoSeekSeconds,
                     chromeVisible = chromeVisible,
@@ -443,126 +448,166 @@ fun ViewerScreen(
                     }
                 }
 
-                // 3-Piece iOS 26 Floating Liquid Glass Action Row (plush 56dp orbs & pill)
-                Row(
+                // 3-Piece iOS 26 Floating Liquid Glass Action Row with auto-responsive proportions
+                // and single-spring liquid morph (zero double-animation stutter or side-orb collision!)
+                BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = 16.dp)
                 ) {
-                    // Left detached circular Share button
-                    GlassCircleButton(
-                        icon = IosIcons.Share,
-                        contentDescription = "Bagikan",
-                        hazeState = hazeState,
-                        liquidGlassEnabled = liquidGlassEnabled,
-                        reduceDynamicBlur = reduceDynamicBlur,
-                        darkOverride = true,
-                        size = 60.dp,
-                        iconSize = 28.dp,
-                        onClick = { shareItem(currentItem) }
-                    )
+                    val isWideScreen = maxWidth >= 380.dp
+                    val orbSize = if (isWideScreen) 56.dp else 52.dp
+                    val orbIconSize = if (isWideScreen) 25.dp else 23.dp
+                    // Reserve generous breathing space between center pill and left/right orbs
+                    val maxCenterWidth = (maxWidth - orbSize * 2 - 20.dp).coerceAtLeast(180.dp)
+                    val pillHPad = if (isWideScreen) 10.dp else 8.dp
+                    val slotWidth = ((maxCenterWidth - pillHPad * 2) / 5f).coerceIn(36.dp, 44.dp)
+                    val slotIconSize = if (slotWidth >= 42.dp) 25.dp else 23.dp
 
-                    // Center Liquid Glass pill: Favorit · Info · Folder · (+ Screenshot Frame saat video di-pause!)
+                    // Single unified liquid spring drives width + scale + alpha in lockstep (60fps silky morph)
+                    val screenshotReveal by animateFloatAsState(
+                        targetValue = if (showVideoScreenshotBtn) 1f else 0f,
+                        animationSpec = spring(dampingRatio = 0.66f, stiffness = 250f),
+                        label = "screenshotLiquidMorph"
+                    )
+                    val revealClamped = screenshotReveal.coerceIn(0f, 1f)
+
                     Row(
-                        modifier = Modifier
-                            .height(60.dp)
-                            .animateContentSize(
-                                animationSpec = spring(dampingRatio = 0.66f, stiffness = 210f)
-                            )
-                            .shadow(18.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.58f))
-                            .liquidGlass(
-                                hazeState = hazeState,
-                                liquidGlassEnabled = liquidGlassEnabled,
-                                reduceDynamicBlur = reduceDynamicBlur,
-                                shape = CircleShape,
-                                darkOverride = true
-                            )
-                            .padding(horizontal = 14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        ViewerDockIcon(
-                            if (isFavorite) IosIcons.HeartFilled else IosIcons.Heart,
-                            "Favorit",
-                            if (isFavorite) Color(0xFFFF375F) else Color.White
-                        ) {
-                            onToggleFavorite(currentItem)
-                        }
-                        ViewerDockIcon(IosIcons.InfoCircle, "Info Media", Color.White) {
-                            showInfo = true
-                        }
-                        ViewerDockIcon(IosIcons.Settings, if (currentItem.isVideo) "Potong Video" else "Edit Foto", Color.White) {
-                            onEditItem(currentItem)
-                        }
-                        ViewerDockIcon(IosIcons.FolderMove, "Pindah Folder", Color.White) {
-                            showMoveDialog = true
-                        }
-                        AnimatedVisibility(
-                            visible = showVideoScreenshotBtn,
-                            enter = expandHorizontally(
-                                animationSpec = spring(dampingRatio = 0.66f, stiffness = 210f)
-                            ) + scaleIn(
-                                initialScale = 0.42f,
-                                animationSpec = spring(dampingRatio = 0.48f, stiffness = 310f)
-                            ) + fadeIn(tween(190)),
-                            exit = shrinkHorizontally(
-                                animationSpec = spring(dampingRatio = 0.80f, stiffness = 260f)
-                            ) + scaleOut(
-                                targetScale = 0.50f,
-                                animationSpec = tween(140)
-                            ) + fadeOut(tween(140))
+                        // Left detached circular Share button
+                        GlassCircleButton(
+                            icon = IosIcons.Share,
+                            contentDescription = "Bagikan",
+                            hazeState = hazeState,
+                            liquidGlassEnabled = liquidGlassEnabled,
+                            reduceDynamicBlur = reduceDynamicBlur,
+                            darkOverride = true,
+                            size = orbSize,
+                            iconSize = orbIconSize,
+                            onClick = { shareItem(currentItem) }
+                        )
+
+                        // Center Liquid Glass pill: Favorit · Info · Edit · Pindah · (+Screenshot Frame saat video di-pause)
+                        Row(
+                            modifier = Modifier
+                                .height(orbSize)
+                                .shadow(18.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.58f))
+                                .liquidGlass(
+                                    hazeState = hazeState,
+                                    liquidGlassEnabled = liquidGlassEnabled,
+                                    reduceDynamicBlur = reduceDynamicBlur,
+                                    shape = CircleShape,
+                                    darkOverride = true
+                                )
+                                .padding(horizontal = pillHPad),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             ViewerDockIcon(
-                                icon = IosIcons.CameraFrame,
-                                contentDescription = "Screenshot Frame Video",
-                                tint = Color.White
+                                icon = if (isFavorite) IosIcons.HeartFilled else IosIcons.Heart,
+                                contentDescription = "Favorit",
+                                tint = if (isFavorite) Color(0xFFFF375F) else Color.White,
+                                slotSize = slotWidth,
+                                iconSize = slotIconSize
                             ) {
-                                if (!isCapturingFrame) {
-                                    isCapturingFrame = true
-                                    scope.launch {
-                                        captureFlashTarget = 0.42f
-                                        val savedSize = captureVideoFrameToGallery(
-                                            context = context,
-                                            videoUri = currentItem.uri,
-                                            positionMs = activeVideoPositionMsRef[0]
-                                        )
-                                        delay(95L)
-                                        captureFlashTarget = 0f
-                                        if (savedSize != null) {
-                                            onMediaCreated()
-                                            Toast.makeText(
-                                                context,
-                                                "Frame tersimpan (${savedSize.first}×${savedSize.second})",
-                                                Toast.LENGTH_SHORT
-                                            ).show()
-                                        } else {
-                                            Toast.makeText(
-                                                context,
-                                                "Gagal mengambil frame video",
-                                                Toast.LENGTH_SHORT
-                                            ).show()
+                                onToggleFavorite(currentItem)
+                            }
+                            ViewerDockIcon(
+                                icon = IosIcons.InfoCircle,
+                                contentDescription = "Info Media",
+                                tint = Color.White,
+                                slotSize = slotWidth,
+                                iconSize = slotIconSize
+                            ) {
+                                showInfo = true
+                            }
+                            ViewerDockIcon(
+                                icon = IosIcons.Settings,
+                                contentDescription = if (currentItem.isVideo) "Potong Video" else "Edit Foto",
+                                tint = Color.White,
+                                slotSize = slotWidth,
+                                iconSize = slotIconSize
+                            ) {
+                                onEditItem(currentItem)
+                            }
+                            ViewerDockIcon(
+                                icon = IosIcons.FolderMove,
+                                contentDescription = "Pindah Folder",
+                                tint = Color.White,
+                                slotSize = slotWidth,
+                                iconSize = slotIconSize
+                            ) {
+                                showMoveDialog = true
+                            }
+                            if (screenshotReveal > 0.01f) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(slotWidth * revealClamped)
+                                        .height(slotWidth)
+                                        .graphicsLayer {
+                                            val s = (0.45f + 0.55f * screenshotReveal).coerceIn(0.3f, 1.12f)
+                                            scaleX = s
+                                            scaleY = s
+                                            alpha = revealClamped
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    ViewerDockIcon(
+                                        icon = IosIcons.CameraFrame,
+                                        contentDescription = "Screenshot Frame Video",
+                                        tint = Color.White,
+                                        slotSize = slotWidth,
+                                        iconSize = slotIconSize
+                                    ) {
+                                        if (!isCapturingFrame && showVideoScreenshotBtn) {
+                                            isCapturingFrame = true
+                                            scope.launch {
+                                                captureFlashTarget = 0.42f
+                                                val savedSize = captureVideoFrameToGallery(
+                                                    context = context,
+                                                    videoUri = currentItem.uri,
+                                                    positionMs = activeVideoPositionMsRef[0]
+                                                )
+                                                delay(95L)
+                                                captureFlashTarget = 0f
+                                                if (savedSize != null) {
+                                                    onMediaCreated()
+                                                    Toast.makeText(
+                                                        context,
+                                                        "Frame tersimpan (${savedSize.first}×${savedSize.second})",
+                                                        Toast.LENGTH_SHORT
+                                                    ).show()
+                                                } else {
+                                                    Toast.makeText(
+                                                        context,
+                                                        "Gagal mengambil frame video",
+                                                        Toast.LENGTH_SHORT
+                                                    ).show()
+                                                }
+                                                isCapturingFrame = false
+                                            }
                                         }
-                                        isCapturingFrame = false
                                     }
                                 }
                             }
                         }
-                    }
 
-                    // Right detached circular Trash button (outer liquid bounce + crisp white SF outline)
-                    GlassCircleButton(
-                        icon = IosIcons.Trash,
-                        contentDescription = "Hapus ke Trash",
-                        hazeState = hazeState,
-                        liquidGlassEnabled = liquidGlassEnabled,
-                        reduceDynamicBlur = reduceDynamicBlur,
-                        darkOverride = true,
-                        size = 60.dp,
-                        iconSize = 28.dp,
-                        onClick = { showTrashConfirm = true }
-                    )
+                        // Right detached circular Trash button
+                        GlassCircleButton(
+                            icon = IosIcons.Trash,
+                            contentDescription = "Hapus ke Trash",
+                            hazeState = hazeState,
+                            liquidGlassEnabled = liquidGlassEnabled,
+                            reduceDynamicBlur = reduceDynamicBlur,
+                            darkOverride = true,
+                            size = orbSize,
+                            iconSize = orbIconSize,
+                            onClick = { showTrashConfirm = true }
+                        )
+                    }
                 }
             }
         }
@@ -1026,8 +1071,21 @@ private fun CustomGlassVideoPlayer(
         }
     }
 
-    DisposableEffect(player) {
-        onDispose { player.release() }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, player) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+                player.pause()
+                isPlaying = false
+                onPlaybackStateChange(false, player.currentPosition.coerceAtLeast(0L))
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            player.pause()
+            player.release()
+        }
     }
 
     val videoHazeState = remember { HazeState() }
@@ -1328,16 +1386,18 @@ private fun ViewerDockIcon(
     icon: ImageVector,
     contentDescription: String,
     tint: Color,
+    slotSize: androidx.compose.ui.unit.Dp = 42.dp,
+    iconSize: androidx.compose.ui.unit.Dp = 24.dp,
     onClick: () -> Unit
 ) {
     Box(
         modifier = Modifier
-            .size(48.dp)
+            .size(slotSize)
             .bouncyClickable(pressedScale = 0.84f, onClick = onClick)
             .clip(CircleShape),
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(28.dp))
+        Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(iconSize))
     }
 }
 
