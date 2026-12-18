@@ -110,7 +110,7 @@ fun SearchOverlay(
     onClose: () -> Unit
 ) {
     BackHandler(enabled = visible) {
-        onDismiss()
+        onClose()
     }
 
     AnimatedVisibility(
