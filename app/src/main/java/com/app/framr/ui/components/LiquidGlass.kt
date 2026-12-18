@@ -407,8 +407,8 @@ fun GlassCircleButton(
     reduceDynamicBlur: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    size: Dp = 48.dp,
-    iconSize: Dp = 23.dp,
+    size: Dp = 46.dp,
+    iconSize: Dp = 21.dp,
     darkOverride: Boolean? = null,
     iconTintOverride: Color? = null
 ) {

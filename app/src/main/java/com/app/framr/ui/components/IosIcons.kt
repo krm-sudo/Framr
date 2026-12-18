@@ -32,17 +32,20 @@ import com.composables.sfsymbols.monochrome.SFTrash
  */
 object IosIcons {
     private val Fill = SolidColor(Color.White)
-    private const val CANVAS = 25.0f
-    private const val BOLD_STROKE = 0.85f
+    private const val CANVAS = 24.0f
 
     private inline fun sfCanvas(
         name: String,
         width: Float,
         height: Float,
+        targetFill: Float = 0.82f,
+        offsetX: Float = 0f,
+        offsetY: Float = 0f,
         autoMirror: Boolean = false,
         content: ImageVector.Builder.() -> Unit,
     ): ImageVector {
-        val fit = minOf(1f, CANVAS / width, CANVAS / height)
+        val maxDim = maxOf(width, height).coerceAtLeast(1f)
+        val fit = (CANVAS * targetFill) / maxDim
         return ImageVector.Builder(
             name = name,
             defaultWidth = 24.dp,
@@ -52,8 +55,8 @@ object IosIcons {
             autoMirror = autoMirror,
         ).apply {
             addGroup(
-                translationX = (CANVAS - width * fit) / 2f,
-                translationY = (CANVAS - height * fit) / 2f,
+                translationX = (CANVAS - width * fit) / 2f + offsetX,
+                translationY = (CANVAS - height * fit) / 2f + offsetY,
                 scaleX = fit,
                 scaleY = fit,
             )
@@ -62,12 +65,21 @@ object IosIcons {
         }.build()
     }
 
-    private fun bold(regular: ImageVector, extraStroke: Float = BOLD_STROKE): ImageVector {
+    private fun sfIcon(
+        regular: ImageVector,
+        extraStroke: Float = 0f,
+        targetFill: Float = 0.82f,
+        offsetX: Float = 0f,
+        offsetY: Float = 0f,
+    ): ImageVector {
         val pad = extraStroke / 2f
         return sfCanvas(
-            name = regular.name + ".bold",
+            name = regular.name + ".norm",
             width = regular.viewportWidth + pad * 2f,
             height = regular.viewportHeight + pad * 2f,
+            targetFill = targetFill,
+            offsetX = offsetX,
+            offsetY = offsetY,
             autoMirror = regular.autoMirror,
         ) {
             addGroup(translationX = pad, translationY = pad)
@@ -195,12 +207,12 @@ object IosIcons {
     }
 
     // 3. Settings / Viewer Edit Sliders — genuine SF Symbol `slider.horizontal.3`
-    val Settings: ImageVector by lazy { bold(SfSymbols.Monochrome.SFSliderHorizontal3, extraStroke = 0.7f) }
+    val Settings: ImageVector by lazy { sfIcon(SfSymbols.Monochrome.SFSliderHorizontal3, extraStroke = 0f, targetFill = 0.84f) }
 
-    // 4. Viewer Top-Left Back — genuine SF Symbol `chevron.backward`
-    val ChevronLeft: ImageVector by lazy { bold(SfSymbols.Monochrome.SFChevronBackward, extraStroke = 0.9f) }
+    // 4. Back Button — genuine SF Symbol `chevron.backward` (refined iOS 26 weight, optically centered)
+    val ChevronLeft: ImageVector by lazy { sfIcon(SfSymbols.Monochrome.SFChevronBackward, extraStroke = 0.15f, targetFill = 0.72f, offsetX = -0.55f) }
 
-    // 5. Viewer Top-Right More — authentic SF Symbol `ellipsis` (3 balanced solid dots)
+    // 5. More Button — authentic SF Symbol `ellipsis` (3 crisp solid dots, mathematically dead-center at y = 12f)
     val Ellipsis: ImageVector by lazy {
         ImageVector.Builder(
             name = "sf_ellipsis",
@@ -210,34 +222,32 @@ object IosIcons {
             viewportHeight = 24f,
         ).apply {
             path(fill = Fill) {
-                moveTo(5.1f, 12f)
-                arcTo(2.05f, 2.05f, 0f, true, true, 5.09f, 12f)
-                close()
-                moveTo(12f, 12f)
-                arcTo(2.05f, 2.05f, 0f, true, true, 11.99f, 12f)
-                close()
-                moveTo(18.9f, 12f)
-                arcTo(2.05f, 2.05f, 0f, true, true, 18.89f, 12f)
-                close()
+                val r = 1.65f
+                for (cx in floatArrayOf(6.1f, 12.0f, 17.9f)) {
+                    moveTo(cx - r, 12f)
+                    arcTo(r, r, 0f, true, true, cx + r, 12f)
+                    arcTo(r, r, 0f, true, true, cx - r, 12f)
+                    close()
+                }
             }
         }.build()
     }
 
-    // 6. Viewer Share — genuine SF Symbol `square.and.arrow.up`
-    val Share: ImageVector by lazy { bold(SfSymbols.Monochrome.SFSquareAndArrowUp, extraStroke = 0.7f) }
+    // 6. Viewer Share — genuine SF Symbol `square.and.arrow.up` (balanced optical height matching Trash & Heart)
+    val Share: ImageVector by lazy { sfIcon(SfSymbols.Monochrome.SFSquareAndArrowUp, extraStroke = 0f, targetFill = 0.88f, offsetY = -0.35f) }
 
     // 7. Viewer Favorite — genuine SF Symbol `heart` & `heart.fill`
-    val Heart: ImageVector by lazy { bold(SfSymbols.Monochrome.SFHeart, extraStroke = 0.7f) }
-    val HeartFilled: ImageVector by lazy { bold(SfSymbols.Monochrome.SFHeartFill, extraStroke = 0.2f) }
+    val Heart: ImageVector by lazy { sfIcon(SfSymbols.Monochrome.SFHeart, extraStroke = 0f, targetFill = 0.84f) }
+    val HeartFilled: ImageVector by lazy { sfIcon(SfSymbols.Monochrome.SFHeartFill, extraStroke = 0f, targetFill = 0.84f) }
 
     // 8. Viewer Info — genuine SF Symbol `info.circle`
-    val InfoCircle: ImageVector by lazy { bold(SfSymbols.Monochrome.SFInfoCircle, extraStroke = 0.7f) }
+    val InfoCircle: ImageVector by lazy { sfIcon(SfSymbols.Monochrome.SFInfoCircle, extraStroke = 0f, targetFill = 0.84f) }
 
     // 9. Viewer Move Folder — genuine SF Symbol `folder`
-    val FolderMove: ImageVector by lazy { bold(SfSymbols.Monochrome.SFFolder, extraStroke = 0.7f) }
+    val FolderMove: ImageVector by lazy { sfIcon(SfSymbols.Monochrome.SFFolder, extraStroke = 0f, targetFill = 0.84f) }
 
     // 10. Viewer Trash — genuine SF Symbol `trash`
-    val Trash: ImageVector by lazy { bold(SfSymbols.Monochrome.SFTrash, extraStroke = 0.7f) }
+    val Trash: ImageVector by lazy { sfIcon(SfSymbols.Monochrome.SFTrash, extraStroke = 0f, targetFill = 0.86f) }
 
     // 11. Search Orb — exact 512-unit SF Symbol `magnifyingglass`
     val Search: ImageVector by lazy {
@@ -249,7 +259,7 @@ object IosIcons {
     }
 
     // 12. Private Vault Lock — genuine SF Symbol `lock`
-    val Lock: ImageVector by lazy { bold(SfSymbols.Monochrome.SFLock, extraStroke = 0.7f) }
+    val Lock: ImageVector by lazy { sfIcon(SfSymbols.Monochrome.SFLock, extraStroke = 0f, targetFill = 0.82f) }
 
     val LockOpen: ImageVector by lazy {
         ImageVector.Builder(
@@ -261,7 +271,7 @@ object IosIcons {
         ).apply {
             path(
                 stroke = Fill,
-                strokeLineWidth = 1.75f,
+                strokeLineWidth = 1.45f,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round,
             ) {
@@ -337,8 +347,8 @@ object IosIcons {
         }.build()
     }
 
-    val VolumeOn: ImageVector by lazy { bold(SfSymbols.Monochrome.SFSpeakerWave2, extraStroke = 0.7f) }
-    val VolumeOff: ImageVector by lazy { bold(SfSymbols.Monochrome.SFSpeakerSlash, extraStroke = 0.7f) }
+    val VolumeOn: ImageVector by lazy { sfIcon(SfSymbols.Monochrome.SFSpeakerWave2, extraStroke = 0f, targetFill = 0.86f) }
+    val VolumeOff: ImageVector by lazy { sfIcon(SfSymbols.Monochrome.SFSpeakerSlash, extraStroke = 0f, targetFill = 0.86f) }
 
     // 14. Video Frame Screenshot — SF `camera.viewfinder` style
     val CameraFrame: ImageVector by lazy {
@@ -351,7 +361,7 @@ object IosIcons {
         ).apply {
             path(
                 stroke = Fill,
-                strokeLineWidth = 1.75f,
+                strokeLineWidth = 1.45f,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round,
             ) {
@@ -392,15 +402,16 @@ object IosIcons {
                 curveTo(6.7f, 9.9f, 7.3f, 9.3f, 8.1f, 9.3f)
                 close()
 
-                // Lens circle
-                moveTo(12f, 11.15f)
-                arcTo(1.75f, 1.75f, 0f, true, true, 11.99f, 11.15f)
+                // Lens circle (dead-center at 12, 12.8)
+                moveTo(10.35f, 12.8f)
+                arcTo(1.65f, 1.65f, 0f, true, true, 13.65f, 12.8f)
+                arcTo(1.65f, 1.65f, 0f, true, true, 10.35f, 12.8f)
                 close()
             }
         }.build()
     }
 
-    // 15. Video Landscape / Portrait Rotation — iOS 26 SF `rectangle.landscape.rotate` style
+    // 15. Video Landscape / Portrait Rotation — sleek symmetrical iOS 26 SF-style rotate icon
     val RotateScreen: ImageVector by lazy {
         ImageVector.Builder(
             name = "sf_rotate_screen",
@@ -411,30 +422,37 @@ object IosIcons {
         ).apply {
             path(
                 stroke = Fill,
-                strokeLineWidth = 1.75f,
+                strokeLineWidth = 1.5f,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round,
             ) {
-                // Rounded landscape screen card (lower-left anchored)
-                moveTo(5.2f, 11.2f)
-                horizontalLineTo(17.0f)
-                curveTo(18.1f, 11.2f, 19.0f, 12.1f, 19.0f, 13.2f)
-                verticalLineTo(18.5f)
-                curveTo(19.0f, 19.6f, 18.1f, 20.5f, 17.0f, 20.5f)
-                horizontalLineTo(5.2f)
-                curveTo(4.1f, 20.5f, 3.2f, 19.6f, 3.2f, 18.5f)
-                verticalLineTo(13.2f)
-                curveTo(3.2f, 12.1f, 4.1f, 11.2f, 5.2f, 11.2f)
+                // Centered rounded landscape display frame (x: 6.0..18.0, y: 8.4..15.6)
+                moveTo(7.6f, 8.4f)
+                horizontalLineTo(16.4f)
+                curveTo(17.3f, 8.4f, 18.0f, 9.1f, 18.0f, 10.0f)
+                verticalLineTo(14.0f)
+                curveTo(18.0f, 14.9f, 17.3f, 15.6f, 16.4f, 15.6f)
+                horizontalLineTo(7.6f)
+                curveTo(6.7f, 15.6f, 6.0f, 14.9f, 6.0f, 14.0f)
+                verticalLineTo(10.0f)
+                curveTo(6.0f, 9.1f, 6.7f, 8.4f, 7.6f, 8.4f)
                 close()
 
-                // iOS curved rotation arc above-right
-                moveTo(9.4f, 4.4f)
-                curveTo(13.4f, 3.3f, 17.6f, 5.1f, 19.5f, 8.7f)
+                // Top clockwise rotation arc
+                moveTo(6.8f, 5.6f)
+                curveTo(9.6f, 3.2f, 14.4f, 3.2f, 17.2f, 5.6f)
+                // Top-right crisp SF arrowhead
+                moveTo(15.2f, 5.8f)
+                lineTo(17.5f, 5.8f)
+                lineTo(17.4f, 3.5f)
 
-                // Crisp SF arrowhead at tip of rotation arc
-                moveTo(16.6f, 8.3f)
-                lineTo(19.7f, 9.0f)
-                lineTo(20.4f, 5.9f)
+                // Bottom clockwise rotation arc
+                moveTo(17.2f, 18.4f)
+                curveTo(14.4f, 20.8f, 9.6f, 20.8f, 6.8f, 18.4f)
+                // Bottom-left crisp SF arrowhead
+                moveTo(8.8f, 18.2f)
+                lineTo(6.5f, 18.2f)
+                lineTo(6.6f, 20.5f)
             }
         }.build()
     }

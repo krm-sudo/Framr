@@ -323,8 +323,8 @@ fun ViewerScreen(
                     liquidGlassEnabled = liquidGlassEnabled,
                     reduceDynamicBlur = reduceDynamicBlur,
                     darkOverride = true,
-                    size = 52.dp,
-                    iconSize = 27.dp,
+                    size = 48.dp,
+                    iconSize = 22.dp,
                     onClick = onClose
                 )
 
@@ -342,7 +342,7 @@ fun ViewerScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                         modifier = Modifier
-                            .height(52.dp)
+                            .height(48.dp)
                             .shadow(16.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.45f))
                             .liquidGlass(
                                 hazeState = hazeState,
@@ -379,8 +379,8 @@ fun ViewerScreen(
                     liquidGlassEnabled = liquidGlassEnabled,
                     reduceDynamicBlur = reduceDynamicBlur,
                     darkOverride = true,
-                    size = 52.dp,
-                    iconSize = 27.dp,
+                    size = 48.dp,
+                    iconSize = 22.dp,
                     onClick = {
                         showSpeedPicker = false
                         showMoreMenu = !showMoreMenu
@@ -483,13 +483,13 @@ fun ViewerScreen(
                         .padding(horizontal = 16.dp)
                 ) {
                     val isWideScreen = maxWidth >= 380.dp
-                    val orbSize = if (isWideScreen) 56.dp else 52.dp
-                    val orbIconSize = if (isWideScreen) 26.dp else 24.dp
+                    val orbSize = if (isWideScreen) 52.dp else 48.dp
+                    val orbIconSize = if (isWideScreen) 24.dp else 22.dp
                     // Reserve generous breathing space between center pill and left/right orbs
-                    val maxCenterWidth = (maxWidth - orbSize * 2 - 20.dp).coerceAtLeast(180.dp)
+                    val maxCenterWidth = (maxWidth - orbSize * 2 - 22.dp).coerceAtLeast(180.dp)
                     val pillHPad = if (isWideScreen) 10.dp else 8.dp
                     val slotWidth = ((maxCenterWidth - pillHPad * 2) / 5f).coerceIn(36.dp, 44.dp)
-                    val slotIconSize = if (slotWidth >= 42.dp) 26.dp else 24.dp
+                    val slotIconSize = if (slotWidth >= 42.dp) 23.dp else 21.dp
 
                     // Single unified liquid spring drives width + scale + alpha in lockstep (60fps silky morph)
                     val screenshotReveal by animateFloatAsState(
@@ -1336,9 +1336,9 @@ private fun CustomGlassVideoPlayer(
                             darkOverride = true,
                             elevatedPopover = true
                         )
-                        .padding(horizontal = 12.dp),
+                        .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     // Inline one-handed Play/Pause toggle
                     Box(
@@ -1429,7 +1429,7 @@ private fun CustomGlassVideoPlayer(
                             imageVector = IosIcons.RotateScreen,
                             contentDescription = if (isLandscape) "Putar Potret" else "Putar Lanskap",
                             tint = Color.White,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(21.dp)
                         )
                     }
                 }
