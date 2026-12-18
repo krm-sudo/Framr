@@ -551,11 +551,7 @@ fun LibraryGrid(
                                             }
                                         }
 
-                                        dragActivated = when (waitResult) {
-                                            true -> true
-                                            false -> false
-                                            null -> true // 200ms hold elapsed cleanly
-                                        }
+                                        dragActivated = waitResult != false
                                         if (!dragActivated) return@awaitEachGesture
 
                                         val anchorIdx = anchorHit.first
