@@ -946,10 +946,14 @@ private fun FramrRoot(
         )
 
         // Batch Move-to-Folder Liquid Glass Overlay
+        val commonMoveParent = remember(selectedMediaItems) {
+            val parents = selectedMediaItems.mapNotNull { File(it.path).parentFile?.absolutePath }.distinct()
+            if (parents.size == 1) parents.first() else null
+        }
         LiquidGlassMoveFolderOverlay(
             visible = showBatchMoveDialog,
             title = "Pindah ${selectedMediaItems.size} Item ke Folder",
-            currentParentPath = null,
+            currentParentPath = commonMoveParent,
             albums = albums,
             hazeState = hazeState,
             liquidGlassEnabled = settings.liquidGlassEnabled,

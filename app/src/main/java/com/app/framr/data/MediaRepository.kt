@@ -9,6 +9,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.resume
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.suspendCancellableCoroutine
 import java.io.File
 
 object MediaRepository {
@@ -72,6 +75,7 @@ object MediaRepository {
             if (!targetDir.exists() && !targetDir.mkdirs()) return@runCatching false
             if (src.parentFile?.absolutePath == targetDir.absolutePath) return@runCatching true
 
+            val origModified = src.lastModified()
             var dest = File(targetDir, src.name)
             if (dest.exists()) {
                 val base = src.nameWithoutExtension
@@ -83,16 +87,43 @@ object MediaRepository {
                 }
             }
 
-            val moved = src.renameTo(dest)
+            var moved = src.renameTo(dest)
             if (!moved) {
                 src.inputStream().use { input ->
                     dest.outputStream().use { output -> input.copyTo(output) }
                 }
                 if (!dest.exists() || dest.length() == 0L) return@runCatching false
-                src.delete()
+                val deletedDirect = src.delete()
+                if (!deletedDirect && src.exists()) {
+                    runCatching { context.contentResolver.delete(item.uri, null, null) }
+                }
+                moved = dest.exists() && !src.exists()
+                if (!moved) {
+                    // Clean up partial copy if source could not be removed so we never silently duplicate
+                    if (src.exists()) dest.delete()
+                    return@runCatching false
+                }
             }
 
-            rescanPaths(context, arrayOf(src.absolutePath, dest.absolutePath))
+            if (origModified > 0L) {
+                runCatching { dest.setLastModified(origModified) }
+            }
+
+            // Always remove stale MediaStore row pointing to the old path (src is already gone/moved)
+            runCatching { context.contentResolver.delete(item.uri, null, null) }
+
+            // Synchronously index destination path in MediaStore before reloading gallery
+            withTimeoutOrNull(1500L) {
+                suspendCancellableCoroutine<Unit> { cont ->
+                    MediaScannerConnection.scanFile(
+                        context,
+                        arrayOf(dest.absolutePath),
+                        arrayOf(item.mimeType.ifBlank { null })
+                    ) { _, _ ->
+                        if (cont.isActive) cont.resume(Unit)
+                    }
+                }
+            }
             cachedItems = emptyList()
             true
         }.getOrDefault(false)

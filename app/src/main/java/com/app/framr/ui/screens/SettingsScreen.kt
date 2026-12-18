@@ -159,43 +159,101 @@ fun SettingsScreen(
                         onClick = onOpenAppearance
                     )
                     SettingsHairline()
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.GridView,
-                            contentDescription = null,
-                            tint = onBg,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Spacer(Modifier.width(14.dp))
-                        Column(modifier = Modifier.weight(1f)) {
+                        var gridSliderPos by remember {
+                            mutableFloatStateOf(((settings.gridColumns.coerceIn(2, 6) - 2) / 4f))
+                        }
+                        LaunchedEffect(settings.gridColumns) {
+                            gridSliderPos = (settings.gridColumns.coerceIn(2, 6) - 2) / 4f
+                        }
+                        val previewCols = (2 + (gridSliderPos * 4f).roundToInt()).coerceIn(2, 6)
+                        val gridHaptic = LocalHapticFeedback.current
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.GridView,
+                                contentDescription = null,
+                                tint = onBg,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(Modifier.width(14.dp))
                             Text(
                                 text = "Ukuran Grid",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Medium,
-                                color = onBg
+                                color = onBg,
+                                modifier = Modifier.weight(1f)
                             )
-                            Text(
-                                text = "${settings.gridColumns} kolom per baris · bisa dicubit di galeri",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = muted
-                            )
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        CompactToggleChip(
-                            label = "${settings.gridColumns} Kolom",
-                            isDark = isDark,
-                            onClick = {
-                                val steps = listOf(2, 3, 4, 5, 6, 8, 10)
-                                val idx = steps.indexOf(settings.gridColumns)
-                                val next = if (idx < 0 || idx == steps.lastIndex) steps.first() else steps[idx + 1]
-                                onGridColumnsChange(next)
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = "$previewCols Kolom",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = onBg,
+                                    fontWeight = FontWeight.SemiBold
+                                )
                             }
+                        }
+
+                        LiquidGlassSlider(
+                            value = gridSliderPos,
+                            onValueChange = { v ->
+                                gridSliderPos = v
+                                val snapped = (2 + (v * 4f).roundToInt()).coerceIn(2, 6)
+                                if (snapped != settings.gridColumns) {
+                                    gridHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onGridColumnsChange(snapped)
+                                }
+                            },
+                            onValueChangeFinished = {
+                                val snapped = (2 + (gridSliderPos * 4f).roundToInt()).coerceIn(2, 6)
+                                gridSliderPos = (snapped - 2) / 4f
+                                onGridColumnsChange(snapped)
+                            },
+                            liquidGlassEnabled = settings.liquidGlassEnabled,
+                            reduceDynamicBlur = settings.reduceDynamicBlur,
+                            reduceAnimation = settings.reduceAnimation,
+                            activeColor = if (isDark) Color.White else Color(0xFF111113),
+                            trackColor = if (isDark) Color.White.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.12f),
+                            surfaceColor = MaterialTheme.colorScheme.surface,
+                            modifier = Modifier.fillMaxWidth()
                         )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            (2..6).forEach { colCount ->
+                                val isCurrent = previewCols == colCount
+                                Text(
+                                    text = "$colCount",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isCurrent) onBg else muted,
+                                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            gridHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            gridSliderPos = (colCount - 2) / 4f
+                                            onGridColumnsChange(colCount)
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
                     }
                     SettingsHairline()
                     Row(

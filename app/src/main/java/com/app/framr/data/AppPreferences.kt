@@ -67,7 +67,7 @@ class AppPreferences(private val context: Context) {
             liquidGlassEnabled = prefs[Keys.LIQUID_GLASS] ?: true,
             reduceDynamicBlur = prefs[Keys.REDUCE_BLUR] ?: false,
             reduceAnimation = prefs[Keys.REDUCE_ANIM] ?: false,
-            gridColumns = (prefs[Keys.GRID_COLUMNS] ?: 3).coerceIn(2, 10),
+            gridColumns = (prefs[Keys.GRID_COLUMNS] ?: 3).coerceIn(2, 6),
             iconVariant = prefs[Keys.ICON]?.let { runCatching { AppIconVariant.valueOf(it) }.getOrNull() } ?: AppIconVariant.LIGHT,
             scrollDateMode = prefs[Keys.SCROLL_DATE_MODE]?.let { runCatching { ScrollDateMode.valueOf(it) }.getOrNull() } ?: ScrollDateMode.MONTH_YEAR,
             favorites = prefs[Keys.FAVORITES] ?: emptySet(),
@@ -96,7 +96,7 @@ class AppPreferences(private val context: Context) {
     }
 
     suspend fun setGridColumns(columns: Int) {
-        context.dataStore.edit { it[Keys.GRID_COLUMNS] = columns.coerceIn(2, 10) }
+        context.dataStore.edit { it[Keys.GRID_COLUMNS] = columns.coerceIn(2, 6) }
     }
 
     suspend fun setIconVariant(variant: AppIconVariant) {

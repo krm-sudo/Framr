@@ -760,11 +760,20 @@ fun LiquidGlassMoveFolderOverlay(
                     overflow = TextOverflow.Ellipsis
                 )
                 if (!showNewFolderInput) {
+                    val currentFolderName = remember(currentParentPath) {
+                        currentParentPath?.let { File(it).name }?.takeIf { it.isNotBlank() }
+                    }
                     Text(
-                        text = "${validAlbums.size} folder dari Album",
-                        color = muted,
-                        fontSize = 12.sp,
-                        maxLines = 1
+                        text = if (currentFolderName != null) {
+                            "Saat ini di: $currentFolderName · ${validAlbums.size} folder"
+                        } else {
+                            "${validAlbums.size} folder dari Album"
+                        },
+                        color = if (currentFolderName != null) fg.copy(alpha = 0.78f) else muted,
+                        fontSize = 12.5.sp,
+                        fontWeight = if (currentFolderName != null) FontWeight.Medium else FontWeight.Normal,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }

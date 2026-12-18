@@ -2,6 +2,17 @@ package com.app.framr.ui.screens
 
 import android.app.WallpaperManager
 import android.content.Intent
+import android.content.ContentValues
+import android.media.MediaMetadataRetriever
+import android.media.MediaScannerConnection
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
+import java.io.FileOutputStream
 import android.view.LayoutInflater
 import android.graphics.BitmapFactory
 import android.widget.Toast
@@ -203,6 +214,18 @@ fun ViewerScreen(
         }
     }
 
+    var activeVideoHasPlayed by remember(pagerState.currentPage) { mutableStateOf(false) }
+    var activeVideoIsPlaying by remember(pagerState.currentPage) { mutableStateOf(false) }
+    var activeVideoPositionMs by remember(pagerState.currentPage) { mutableLongStateOf(0L) }
+    var captureFlashTarget by remember { mutableFloatStateOf(0f) }
+    var isCapturingFrame by remember { mutableStateOf(false) }
+    val captureFlashAlpha by animateFloatAsState(
+        targetValue = captureFlashTarget,
+        animationSpec = tween(durationMillis = if (captureFlashTarget > 0f) 65 else 220),
+        label = "captureShutterFlash"
+    )
+    val showVideoScreenshotBtn = currentItem.isVideo && activeVideoHasPlayed && !activeVideoIsPlaying
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -227,7 +250,14 @@ fun ViewerScreen(
                     hazeState = hazeState,
                     liquidGlassEnabled = liquidGlassEnabled,
                     reduceDynamicBlur = reduceDynamicBlur,
-                    onToggleChrome = { chromeVisible = !chromeVisible }
+                    onToggleChrome = { chromeVisible = !chromeVisible },
+                    onPlaybackStateChange = { playing, posMs ->
+                        if (isActivePage) {
+                            activeVideoIsPlaying = playing
+                            activeVideoPositionMs = posMs
+                            if (playing) activeVideoHasPlayed = true
+                        }
+                    }
                 )
             } else {
                 ZoomablePhotoPage(
@@ -239,6 +269,14 @@ fun ViewerScreen(
                     onSwipeDownDismiss = onClose
                 )
             }
+        }
+
+        if (captureFlashAlpha > 0.005f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.White.copy(alpha = captureFlashAlpha))
+            )
         }
 
         // Top Liquid Glass Bar: < Back (left) and ... More Menu (right)
@@ -264,6 +302,8 @@ fun ViewerScreen(
                     liquidGlassEnabled = liquidGlassEnabled,
                     reduceDynamicBlur = reduceDynamicBlur,
                     darkOverride = true,
+                    size = 52.dp,
+                    iconSize = 27.dp,
                     onClick = onClose
                 )
 
@@ -297,6 +337,8 @@ fun ViewerScreen(
                     liquidGlassEnabled = liquidGlassEnabled,
                     reduceDynamicBlur = reduceDynamicBlur,
                     darkOverride = true,
+                    size = 52.dp,
+                    iconSize = 27.dp,
                     onClick = {
                         showSpeedPicker = false
                         showMoreMenu = !showMoreMenu
@@ -407,15 +449,18 @@ fun ViewerScreen(
                         liquidGlassEnabled = liquidGlassEnabled,
                         reduceDynamicBlur = reduceDynamicBlur,
                         darkOverride = true,
-                        size = 56.dp,
-                        iconSize = 23.dp,
+                        size = 60.dp,
+                        iconSize = 28.dp,
                         onClick = { shareItem(currentItem) }
                     )
 
-                    // Center Liquid Glass pill: Favorit · Info (SF outline) · Pindah Folder
+                    // Center Liquid Glass pill: Favorit · Info · Folder · (+ Screenshot Frame saat video di-pause!)
                     Row(
                         modifier = Modifier
-                            .height(56.dp)
+                            .height(60.dp)
+                            .animateContentSize(
+                                animationSpec = spring(dampingRatio = 0.66f, stiffness = 210f)
+                            )
                             .shadow(18.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.58f))
                             .liquidGlass(
                                 hazeState = hazeState,
@@ -424,8 +469,8 @@ fun ViewerScreen(
                                 shape = CircleShape,
                                 darkOverride = true
                             )
-                            .padding(horizontal = 18.dp),
-                        horizontalArrangement = Arrangement.spacedBy(18.dp),
+                            .padding(horizontal = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         ViewerDockIcon(
@@ -441,6 +486,55 @@ fun ViewerScreen(
                         ViewerDockIcon(IosIcons.FolderMove, "Pindah Folder", Color.White) {
                             showMoveDialog = true
                         }
+                        AnimatedVisibility(
+                            visible = showVideoScreenshotBtn,
+                            enter = expandHorizontally(
+                                animationSpec = spring(dampingRatio = 0.66f, stiffness = 210f)
+                            ) + scaleIn(
+                                initialScale = 0.42f,
+                                animationSpec = spring(dampingRatio = 0.48f, stiffness = 310f)
+                            ) + fadeIn(tween(190)),
+                            exit = shrinkHorizontally(
+                                animationSpec = spring(dampingRatio = 0.80f, stiffness = 260f)
+                            ) + scaleOut(
+                                targetScale = 0.50f,
+                                animationSpec = tween(140)
+                            ) + fadeOut(tween(140))
+                        ) {
+                            ViewerDockIcon(
+                                icon = IosIcons.CameraFrame,
+                                contentDescription = "Screenshot Frame Video",
+                                tint = Color.White
+                            ) {
+                                if (!isCapturingFrame) {
+                                    isCapturingFrame = true
+                                    scope.launch {
+                                        captureFlashTarget = 0.42f
+                                        val savedSize = captureVideoFrameToGallery(
+                                            context = context,
+                                            videoUri = currentItem.uri,
+                                            positionMs = activeVideoPositionMs
+                                        )
+                                        delay(95L)
+                                        captureFlashTarget = 0f
+                                        if (savedSize != null) {
+                                            Toast.makeText(
+                                                context,
+                                                "Frame tersimpan (${savedSize.first}×${savedSize.second})",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        } else {
+                                            Toast.makeText(
+                                                context,
+                                                "Gagal mengambil frame video",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                        isCapturingFrame = false
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     // Right detached circular Trash button (outer liquid bounce + crisp white SF outline)
@@ -451,8 +545,8 @@ fun ViewerScreen(
                         liquidGlassEnabled = liquidGlassEnabled,
                         reduceDynamicBlur = reduceDynamicBlur,
                         darkOverride = true,
-                        size = 56.dp,
-                        iconSize = 23.dp,
+                        size = 60.dp,
+                        iconSize = 28.dp,
                         onClick = { showTrashConfirm = true }
                     )
                 }
@@ -855,7 +949,8 @@ private fun CustomGlassVideoPlayer(
     hazeState: HazeState,
     liquidGlassEnabled: Boolean,
     reduceDynamicBlur: Boolean,
-    onToggleChrome: () -> Unit
+    onToggleChrome: () -> Unit,
+    onPlaybackStateChange: (Boolean, Long) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -910,8 +1005,9 @@ private fun CustomGlassVideoPlayer(
                 if (!isScrubbing) {
                     positionMs = player.currentPosition.coerceAtLeast(0L)
                 }
+                onPlaybackStateChange(isPlaying, if (isScrubbing) scrubMs else positionMs)
             }
-            delay(160L)
+            delay(140L)
         }
     }
 
@@ -1016,6 +1112,7 @@ private fun CustomGlassVideoPlayer(
                             player.play()
                             isPlaying = true
                         }
+                        onPlaybackStateChange(isPlaying, player.currentPosition.coerceAtLeast(0L))
                     }
                 )
 
@@ -1213,12 +1310,12 @@ private fun ViewerDockIcon(
 ) {
     Box(
         modifier = Modifier
-            .size(44.dp)
-            .clip(CircleShape)
-            .bouncyClickable(pressedScale = 0.84f, onClick = onClick),
+            .size(48.dp)
+            .bouncyClickable(pressedScale = 0.84f, onClick = onClick)
+            .clip(CircleShape),
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(24.dp))
+        Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(28.dp))
     }
 }
 
@@ -1366,4 +1463,74 @@ private fun formatViewerDateHeader(epochSec: Long): Pair<String, String> {
     }
     val timeSub = SimpleDateFormat("HH:mm", idLocale).format(Date(epochSec * 1000L))
     return dateTitle to timeSub
+}
+
+
+/**
+ * Extracts the exact paused video frame at its native resolution & aspect ratio
+ * (zero black bars!) via MediaMetadataRetriever and saves it directly into Pictures/Framr.
+ */
+private suspend fun captureVideoFrameToGallery(
+    context: android.content.Context,
+    videoUri: Uri,
+    positionMs: Long
+): Pair<Int, Int>? = withContext(Dispatchers.IO) {
+    val retriever = MediaMetadataRetriever()
+    try {
+        retriever.setDataSource(context, videoUri)
+        val timeUs = (positionMs * 1000L).coerceAtLeast(0L)
+        val bitmap = retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST)
+            ?: retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            ?: return@withContext null
+
+        val width = bitmap.width
+        val height = bitmap.height
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val fileName = "Framr_Frame_$stamp.jpg"
+
+        val saved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
+                put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Framr")
+                put(MediaStore.Images.Media.IS_PENDING, 1)
+            }
+            val resolver = context.contentResolver
+            val insertedUri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            if (insertedUri != null) {
+                resolver.openOutputStream(insertedUri)?.use { out ->
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, 98, out)
+                }
+                values.clear()
+                values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                resolver.update(insertedUri, values, null, null)
+                true
+            } else {
+                false
+            }
+        } else {
+            val picturesDir = File(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
+                "Framr"
+            )
+            if (!picturesDir.exists()) picturesDir.mkdirs()
+            val outFile = File(picturesDir, fileName)
+            FileOutputStream(outFile).use { out ->
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 98, out)
+            }
+            MediaScannerConnection.scanFile(
+                context,
+                arrayOf(outFile.absolutePath),
+                arrayOf("image/jpeg"),
+                null
+            )
+            true
+        }
+        bitmap.recycle()
+        if (saved) width to height else null
+    } catch (_: Throwable) {
+        null
+    } finally {
+        runCatching { retriever.release() }
+    }
 }

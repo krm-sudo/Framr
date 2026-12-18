@@ -168,13 +168,13 @@ object IosIcons {
         icon("IosChevronLeft") {
             path(
                 stroke = Ink,
-                strokeLineWidth = 2.4f,
+                strokeLineWidth = 2.0f,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round
             ) {
-                moveTo(15.2f, 4.2f)
-                lineTo(7.4f, 12f)
-                lineTo(15.2f, 19.8f)
+                moveTo(15.6f, 3.6f)
+                lineTo(7.2f, 12f)
+                lineTo(15.6f, 20.4f)
             }
         }
     }
@@ -183,9 +183,9 @@ object IosIcons {
     val Ellipsis: ImageVector by lazy {
         icon("IosEllipsis") {
             path(fill = Ink) {
-                circle(5.4f, 12f, 2.0f)
-                circle(12f, 12f, 2.0f)
-                circle(18.6f, 12f, 2.0f)
+                circle(4.6f, 12f, 1.9f)
+                circle(12f, 12f, 1.9f)
+                circle(19.4f, 12f, 1.9f)
             }
         }
     }
@@ -195,7 +195,7 @@ object IosIcons {
         icon("IosShare") {
             path(
                 stroke = Ink,
-                strokeLineWidth = 1.85f,
+                strokeLineWidth = 1.68f,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round
             ) {
@@ -230,7 +230,7 @@ object IosIcons {
         icon("IosHeart") {
             path(
                 stroke = Ink,
-                strokeLineWidth = 1.85f,
+                strokeLineWidth = 1.68f,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round
             ) {
@@ -267,7 +267,7 @@ object IosIcons {
         icon("IosFolderMove") {
             path(
                 stroke = Ink,
-                strokeLineWidth = 1.85f,
+                strokeLineWidth = 1.68f,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round
             ) {
@@ -502,22 +502,22 @@ object IosIcons {
         icon("IosInfoCircle") {
             path(
                 stroke = Ink,
-                strokeLineWidth = 1.85f,
+                strokeLineWidth = 1.65f,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round
             ) {
-                circle(12f, 12f, 9f)
+                circle(12f, 12f, 9.4f)
             }
             path(fill = Ink) {
-                circle(12f, 8.1f, 1.15f)
+                circle(12f, 7.8f, 1.1f)
             }
             path(
                 stroke = Ink,
-                strokeLineWidth = 1.9f,
+                strokeLineWidth = 1.75f,
                 strokeLineCap = StrokeCap.Round
             ) {
-                moveTo(12f, 11.4f)
-                lineTo(12f, 16.4f)
+                moveTo(12f, 11.1f)
+                lineTo(12f, 16.7f)
             }
         }
     }
@@ -534,6 +534,43 @@ object IosIcons {
                 circle(10.6f, 10.6f, 6.4f)
                 moveTo(15.4f, 15.4f)
                 lineTo(20.2f, 20.2f)
+            }
+        }
+    }
+
+    /** SF `camera` / frame capture — crisp iOS 26 outline for video frame screenshot */
+    val CameraFrame: ImageVector by lazy {
+        icon("IosCameraFrame") {
+            path(
+                stroke = Ink,
+                strokeLineWidth = 1.68f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(5.2f, 7.6f)
+                lineTo(7.4f, 7.6f)
+                lineTo(8.8f, 5.4f)
+                curveTo(9.1f, 4.9f, 9.6f, 4.6f, 10.2f, 4.6f)
+                lineTo(13.8f, 4.6f)
+                curveTo(14.4f, 4.6f, 14.9f, 4.9f, 15.2f, 5.4f)
+                lineTo(16.6f, 7.6f)
+                lineTo(18.8f, 7.6f)
+                curveTo(20.1f, 7.6f, 21.1f, 8.6f, 21.1f, 9.9f)
+                lineTo(21.1f, 17.3f)
+                curveTo(21.1f, 18.6f, 20.1f, 19.6f, 18.8f, 19.6f)
+                lineTo(5.2f, 19.6f)
+                curveTo(3.9f, 19.6f, 2.9f, 18.6f, 2.9f, 17.3f)
+                lineTo(2.9f, 9.9f)
+                curveTo(2.9f, 8.6f, 3.9f, 7.6f, 5.2f, 7.6f)
+                close()
+            }
+            path(
+                stroke = Ink,
+                strokeLineWidth = 1.68f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                circle(12f, 13.4f, 3.3f)
             }
         }
     }

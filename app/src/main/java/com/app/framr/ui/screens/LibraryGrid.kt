@@ -187,32 +187,7 @@ fun LibraryGrid(
 ) {
     val bg = MaterialTheme.colorScheme.background
     val isDark = bg.luminance() < 0.5f
-    val cols = columns.coerceIn(2, 10)
-    val columnSteps = remember { listOf(2, 3, 4, 5, 6, 8, 10) }
-    var showPinchPill by remember { mutableStateOf(false) }
-    var pinchPillTrigger by remember { mutableIntStateOf(0) }
-    var livePinchScale by remember { mutableFloatStateOf(1f) }
-    var snapPulseTarget by remember { mutableFloatStateOf(1f) }
-    val smoothPinchScale by animateFloatAsState(
-        targetValue = (livePinchScale * snapPulseTarget).coerceIn(0.84f, 1.18f),
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
-        label = "pinchGridScale"
-    )
-    LaunchedEffect(pinchPillTrigger) {
-        if (pinchPillTrigger > 0) {
-            delay(40)
-            snapPulseTarget = 1f
-        }
-    }
-    val currentColsState = rememberUpdatedState(cols)
-    val currentOnColsChange = rememberUpdatedState(onColumnsChange)
-    LaunchedEffect(pinchPillTrigger) {
-        if (pinchPillTrigger > 0) {
-            showPinchPill = true
-            delay(850)
-            showPinchPill = false
-        }
-    }
+    val cols = columns.coerceIn(2, 6)
     val inSelectionMode = selectedPaths.isNotEmpty() || forceSelectionMode
     var showMainMenu by remember { mutableStateOf(false) }
     var peekItem by remember { mutableStateOf<MediaItem?>(null) }
@@ -244,7 +219,7 @@ fun LibraryGrid(
         }
             .distinctUntilChanged()
             .collect { lastIdx ->
-                val aheadCount = (cols * 4).coerceAtMost(24)
+                val aheadCount = (cols * 2).coerceAtMost(12)
                 val start = (lastIdx + 1).coerceAtLeast(0)
                 val end = (start + aheadCount).coerceAtMost(items.size)
                 for (i in start until end) {
@@ -492,54 +467,6 @@ fun LibraryGrid(
                     modifier = Modifier
                         .fillMaxSize()
                         .offset { IntOffset(0, (animatedPullPx * 0.48f).roundToInt()) }
-                        .graphicsLayer {
-                            scaleX = smoothPinchScale
-                            scaleY = smoothPinchScale
-                            transformOrigin = TransformOrigin(0.5f, 0.35f)
-                        }
-                        .pointerInput(currentOnColsChange.value != null) {
-                            if (currentOnColsChange.value == null) return@pointerInput
-                            awaitEachGesture {
-                                var zoomAccum = 1f
-                                do {
-                                    val event = awaitPointerEvent()
-                                    val pressedCount = event.changes.count { it.pressed }
-                                    if (pressedCount >= 2) {
-                                        val zoom = event.calculateZoom()
-                                        if (zoom != 1f) {
-                                            zoomAccum *= zoom
-                                            // Live GPU-only rubber-band scale while fingers are moving
-                                            livePinchScale = (1f + (zoomAccum - 1f) * 0.42f).coerceIn(0.86f, 1.15f)
-                                            val cur = currentColsState.value
-                                            val idx = columnSteps.indexOf(cur).takeIf { it >= 0 }
-                                                ?: columnSteps.indexOfFirst { it >= cur }.coerceAtLeast(0)
-                                            if (zoomAccum < 0.80f && idx < columnSteps.lastIndex) {
-                                                val next = columnSteps[idx + 1]
-                                                currentOnColsChange.value?.invoke(next)
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                snapPulseTarget = 1.07f
-                                                livePinchScale = 1f
-                                                pinchPillTrigger++
-                                                zoomAccum = 1f
-                                            } else if (zoomAccum > 1.25f && idx > 0) {
-                                                val next = columnSteps[idx - 1]
-                                                currentOnColsChange.value?.invoke(next)
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                snapPulseTarget = 0.94f
-                                                livePinchScale = 1f
-                                                pinchPillTrigger++
-                                                zoomAccum = 1f
-                                            }
-                                            event.changes.forEach { it.consume() }
-                                        }
-                                    } else {
-                                        zoomAccum = 1f
-                                        livePinchScale = 1f
-                                    }
-                                } while (event.changes.any { it.pressed })
-                                livePinchScale = 1f
-                            }
-                        }
                         .let { base ->
                             if (inSelectionMode) {
                                 base.pointerInput(gridIndexToMedia) {
@@ -865,31 +792,6 @@ fun LibraryGrid(
                         }
                     }
                 }
-            }
-        }
-
-        AnimatedVisibility(
-            visible = showPinchPill,
-            enter = fadeIn(tween(120)) + scaleIn(initialScale = 0.88f, animationSpec = spring(dampingRatio = 0.72f, stiffness = 480f)),
-            exit = fadeOut(tween(220)) + scaleOut(targetScale = 0.92f, animationSpec = tween(180)),
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .statusBarsPadding()
-                .padding(top = 64.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.72f))
-                    .border(0.6.dp, Color.White.copy(alpha = 0.22f), CircleShape)
-                    .padding(horizontal = 16.dp, vertical = 7.dp)
-            ) {
-                Text(
-                    text = "$cols Kolom",
-                    color = Color.White,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
             }
         }
 
