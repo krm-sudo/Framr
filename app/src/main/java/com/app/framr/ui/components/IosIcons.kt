@@ -207,12 +207,12 @@ object IosIcons {
     }
 
     // 3. Settings / Viewer Edit Sliders — genuine SF Symbol `slider.horizontal.3`
-    val Settings: ImageVector by lazy { sfIcon(SfSymbols.Monochrome.SFSliderHorizontal3, extraStroke = 0f, targetFill = 0.84f) }
+    val Settings: ImageVector by lazy { sfIcon(SfSymbols.Monochrome.SFSliderHorizontal3, extraStroke = 0f, targetFill = 0.90f) }
 
-    // 4. Back Button — genuine SF Symbol `chevron.backward` (refined iOS 26 weight, optically centered)
-    val ChevronLeft: ImageVector by lazy { sfIcon(SfSymbols.Monochrome.SFChevronBackward, extraStroke = 0.15f, targetFill = 0.72f, offsetX = -0.55f) }
+    // 4. Back Button — genuine SF Symbol `chevron.backward` (large, crisp, slender iOS 26 chevron)
+    val ChevronLeft: ImageVector by lazy { sfIcon(SfSymbols.Monochrome.SFChevronBackward, extraStroke = 0.08f, targetFill = 0.84f, offsetX = -0.65f) }
 
-    // 5. More Button — authentic SF Symbol `ellipsis` (3 crisp solid dots, mathematically dead-center at y = 12f)
+    // 5. More Button — authentic SF Symbol `ellipsis` (3 crisp solid dots, dead-center at y = 12f)
     val Ellipsis: ImageVector by lazy {
         ImageVector.Builder(
             name = "sf_ellipsis",
@@ -222,8 +222,8 @@ object IosIcons {
             viewportHeight = 24f,
         ).apply {
             path(fill = Fill) {
-                val r = 1.65f
-                for (cx in floatArrayOf(6.1f, 12.0f, 17.9f)) {
+                val r = 1.75f
+                for (cx in floatArrayOf(5.6f, 12.0f, 18.4f)) {
                     moveTo(cx - r, 12f)
                     arcTo(r, r, 0f, true, true, cx + r, 12f)
                     arcTo(r, r, 0f, true, true, cx - r, 12f)
@@ -233,21 +233,21 @@ object IosIcons {
         }.build()
     }
 
-    // 6. Viewer Share — genuine SF Symbol `square.and.arrow.up` (balanced optical height matching Trash & Heart)
-    val Share: ImageVector by lazy { sfIcon(SfSymbols.Monochrome.SFSquareAndArrowUp, extraStroke = 0f, targetFill = 0.88f, offsetY = -0.35f) }
+    // 6. Viewer Share — genuine SF Symbol `square.and.arrow.up` (large & balanced matching iOS 26 Photos)
+    val Share: ImageVector by lazy { sfIcon(SfSymbols.Monochrome.SFSquareAndArrowUp, extraStroke = 0f, targetFill = 0.94f, offsetY = -0.35f) }
 
     // 7. Viewer Favorite — genuine SF Symbol `heart` & `heart.fill`
-    val Heart: ImageVector by lazy { sfIcon(SfSymbols.Monochrome.SFHeart, extraStroke = 0f, targetFill = 0.84f) }
-    val HeartFilled: ImageVector by lazy { sfIcon(SfSymbols.Monochrome.SFHeartFill, extraStroke = 0f, targetFill = 0.84f) }
+    val Heart: ImageVector by lazy { sfIcon(SfSymbols.Monochrome.SFHeart, extraStroke = 0f, targetFill = 0.90f) }
+    val HeartFilled: ImageVector by lazy { sfIcon(SfSymbols.Monochrome.SFHeartFill, extraStroke = 0f, targetFill = 0.90f) }
 
     // 8. Viewer Info — genuine SF Symbol `info.circle`
-    val InfoCircle: ImageVector by lazy { sfIcon(SfSymbols.Monochrome.SFInfoCircle, extraStroke = 0f, targetFill = 0.84f) }
+    val InfoCircle: ImageVector by lazy { sfIcon(SfSymbols.Monochrome.SFInfoCircle, extraStroke = 0f, targetFill = 0.90f) }
 
     // 9. Viewer Move Folder — genuine SF Symbol `folder`
-    val FolderMove: ImageVector by lazy { sfIcon(SfSymbols.Monochrome.SFFolder, extraStroke = 0f, targetFill = 0.84f) }
+    val FolderMove: ImageVector by lazy { sfIcon(SfSymbols.Monochrome.SFFolder, extraStroke = 0f, targetFill = 0.90f) }
 
     // 10. Viewer Trash — genuine SF Symbol `trash`
-    val Trash: ImageVector by lazy { sfIcon(SfSymbols.Monochrome.SFTrash, extraStroke = 0f, targetFill = 0.86f) }
+    val Trash: ImageVector by lazy { sfIcon(SfSymbols.Monochrome.SFTrash, extraStroke = 0f, targetFill = 0.92f) }
 
     // 11. Search Orb — exact 512-unit SF Symbol `magnifyingglass`
     val Search: ImageVector by lazy {
@@ -456,5 +456,53 @@ object IosIcons {
             }
         }.build()
     }
+
+    // 16. Live Text OCR — authentic iOS `text.viewfinder` (4 corner brackets + 3 crisp text lines)
+    val LiveText: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "sf_text_viewfinder",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply {
+            path(
+                stroke = Fill,
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                // Top-left bracket
+                moveTo(3.5f, 7.6f)
+                verticalLineTo(5.6f)
+                curveTo(3.5f, 4.45f, 4.45f, 3.5f, 5.6f, 3.5f)
+                horizontalLineTo(7.6f)
+                // Top-right bracket
+                moveTo(16.4f, 3.5f)
+                horizontalLineTo(18.4f)
+                curveTo(19.55f, 3.5f, 20.5f, 4.45f, 20.5f, 5.6f)
+                verticalLineTo(7.6f)
+                // Bottom-right bracket
+                moveTo(20.5f, 16.4f)
+                verticalLineTo(18.4f)
+                curveTo(20.5f, 19.55f, 19.55f, 20.5f, 18.4f, 20.5f)
+                horizontalLineTo(16.4f)
+                // Bottom-left bracket
+                moveTo(7.6f, 20.5f)
+                horizontalLineTo(5.6f)
+                curveTo(4.45f, 20.5f, 3.5f, 19.55f, 3.5f, 18.4f)
+                verticalLineTo(16.4f)
+
+                // 3 crisp iOS text lines centered inside
+                moveTo(7.6f, 9.0f)
+                horizontalLineTo(16.4f)
+                moveTo(7.6f, 12.0f)
+                horizontalLineTo(16.4f)
+                moveTo(7.6f, 15.0f)
+                horizontalLineTo(13.2f)
+            }
+        }.build()
+    }
 }
+
 

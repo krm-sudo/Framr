@@ -12,8 +12,8 @@ android {
         applicationId = "com.app.framr"
         minSdk = 26
         targetSdk = 35
-        versionCode = 58
-        versionName = "1.0"
+        versionCode = 60
+        versionName = "1.0.0"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -90,6 +90,7 @@ dependencies {
 
     // Settings persistence (DataStore)
     implementation("androidx.datastore:datastore-preferences:1.1.1")
+    implementation("com.google.mlkit:text-recognition:16.0.1")
 }
 
 kotlin {

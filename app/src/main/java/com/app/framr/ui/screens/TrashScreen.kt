@@ -58,8 +58,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.app.framr.data.TrashedItem
+import androidx.compose.runtime.CompositionLocalProvider
 import com.app.framr.ui.components.GlassCircleButton
+import com.app.framr.ui.components.LocalLiquidBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.luminance
 import com.app.framr.ui.components.IosIcons
+import com.app.framr.ui.i18n.LocalStrings
 import com.app.framr.ui.components.GlassPillButton
 import com.app.framr.ui.components.LiquidGlassConfirmOverlay
 import com.app.framr.ui.components.LiquidGlassModalOverlay
@@ -81,8 +96,16 @@ fun TrashScreen(
     onEmptyAll: () -> Unit
 ) {
     val hazeState = remember { HazeState() }
+    val bgColor = MaterialTheme.colorScheme.background
+    val screenBackdrop = rememberLayerBackdrop {
+        drawRect(bgColor)
+        drawContent()
+    }
     val haptic = LocalHapticFeedback.current
+    val strings = LocalStrings.current
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     var selectionMode by remember { mutableStateOf(false) }
+    var showMenu by remember { mutableStateOf(false) }
     var selectedPaths by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showEmptyConfirm by remember { mutableStateOf(false) }
     var pendingPermanentDelete by remember { mutableStateOf<List<TrashedItem>?>(null) }
@@ -112,6 +135,7 @@ fun TrashScreen(
             columns = GridCells.Fixed(3),
             modifier = Modifier
                 .fillMaxSize()
+                .layerBackdrop(screenBackdrop)
                 .hazeSource(hazeState),
             contentPadding = PaddingValues(start = 2.dp, end = 2.dp, top = 66.dp, bottom = 120.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -124,12 +148,12 @@ fun TrashScreen(
                         .padding(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 14.dp)
                 ) {
                     Text(
-                        text = "Trash",
+                        text = strings.trash,
                         style = MaterialTheme.typography.displayLarge,
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = "Dihapus permanen otomatis setelah 15 hari",
+                        text = strings.trashSubtitle,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -245,7 +269,8 @@ fun TrashScreen(
             }
         }
 
-        // Top Floating Liquid Glass Bar (Back + Select / Select All / Kosongkan)
+        // Top Floating Liquid Glass Bar (Back / Close + Selected Count + ... Menu — zero bottom dock!)
+        CompositionLocalProvider(LocalLiquidBackdrop provides screenBackdrop) {
         Row(
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -262,139 +287,177 @@ fun TrashScreen(
                 ) {
                     GlassCircleButton(
                         icon = Icons.Rounded.Close,
-                        contentDescription = "Batal",
+                        contentDescription = strings.cancel,
                         hazeState = hazeState,
                         liquidGlassEnabled = liquidGlassEnabled,
                         reduceDynamicBlur = reduceDynamicBlur,
                         onClick = {
+                            showMenu = false
                             selectionMode = false
                             selectedPaths = emptySet()
                         },
-                        size = 40.dp,
-                        iconSize = 20.dp
+                        size = 46.dp,
+                        iconSize = 22.dp
                     )
                     GlassPillButton(
-                        text = "${selectedPaths.size} dipilih",
+                        text = strings.selectedCount(selectedPaths.size),
                         hazeState = hazeState,
                         liquidGlassEnabled = liquidGlassEnabled,
                         reduceDynamicBlur = reduceDynamicBlur,
                         onClick = {}
                     )
                 }
-                val allSelected = items.isNotEmpty() && selectedPaths.size >= items.size
-                GlassPillButton(
-                    text = if (allSelected) "Batal Semua" else "Pilih Semua",
-                    hazeState = hazeState,
-                    liquidGlassEnabled = liquidGlassEnabled,
-                    reduceDynamicBlur = reduceDynamicBlur,
-                    onClick = {
-                        selectedPaths = if (allSelected) emptySet() else items.map { it.trashPath }.toSet()
-                        if (selectedPaths.isEmpty()) selectionMode = false
-                    }
-                )
             } else {
                 GlassCircleButton(
                     icon = IosIcons.ChevronLeft,
-                    contentDescription = "Kembali",
+                    contentDescription = strings.back,
                     hazeState = hazeState,
                     liquidGlassEnabled = liquidGlassEnabled,
                     reduceDynamicBlur = reduceDynamicBlur,
                     onClick = onBack
                 )
-                if (items.isNotEmpty()) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        GlassPillButton(
-                            text = "Pilih",
-                            hazeState = hazeState,
-                            liquidGlassEnabled = liquidGlassEnabled,
-                            reduceDynamicBlur = reduceDynamicBlur,
-                            onClick = { selectionMode = true }
-                        )
-                        GlassPillButton(
-                            text = "Kosongkan",
-                            hazeState = hazeState,
-                            liquidGlassEnabled = liquidGlassEnabled,
-                            reduceDynamicBlur = reduceDynamicBlur,
-                            contentColor = Color(0xFFFF453A),
-                            onClick = { showEmptyConfirm = true }
-                        )
-                    }
-                }
+            }
+            if (items.isNotEmpty()) {
+                GlassCircleButton(
+                    icon = IosIcons.Ellipsis,
+                    contentDescription = strings.more,
+                    hazeState = hazeState,
+                    liquidGlassEnabled = liquidGlassEnabled,
+                    reduceDynamicBlur = reduceDynamicBlur,
+                    onClick = { showMenu = !showMenu },
+                    size = 48.dp,
+                    iconSize = 25.dp
+                )
             }
         }
 
-        // Bottom Floating Liquid Glass Action Bar when items are selected
-        AnimatedVisibility(
-            visible = selectedItems.isNotEmpty(),
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(horizontal = 24.dp, vertical = 14.dp)
-        ) {
-            Row(
+        if (showMenu) {
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(60.dp)
-                    .shadow(20.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.5f))
+                    .fillMaxSize()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { showMenu = false }
+            )
+        }
+
+        // Liquid Glass ... Action Menu for Trash (handles Select, Select All, Restore, Permanent Delete, Empty Trash)
+        AnimatedVisibility(
+            visible = showMenu && items.isNotEmpty(),
+            enter = fadeIn(tween(150)) + scaleIn(
+                initialScale = 0.86f,
+                transformOrigin = TransformOrigin(1f, 0f),
+                animationSpec = spring(dampingRatio = 0.72f, stiffness = 460f)
+            ),
+            exit = fadeOut(tween(120)) + scaleOut(
+                targetScale = 0.90f,
+                transformOrigin = TransformOrigin(1f, 0f),
+                animationSpec = tween(120)
+            ),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .statusBarsPadding()
+                .padding(top = 66.dp, end = 16.dp)
+        ) {
+            val menuShape = RoundedCornerShape(22.dp)
+            val menuFg = if (isDark) Color.White else Color(0xFF111113)
+            val dividerColor = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
+            val allSelected = items.isNotEmpty() && selectedPaths.size >= items.size
+            Column(
+                modifier = Modifier
+                    .width(222.dp)
+                    .shadow(if (isDark) 24.dp else 14.dp, menuShape, ambientColor = Color.Black.copy(alpha = 0.45f))
                     .liquidGlass(
                         hazeState = hazeState,
                         liquidGlassEnabled = liquidGlassEnabled,
                         reduceDynamicBlur = reduceDynamicBlur,
-                        shape = CircleShape
+                        shape = menuShape,
+                        elevatedPopover = true
                     )
-                    .padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(vertical = 6.dp)
             ) {
-                Row(
-                    modifier = Modifier
-                        .bouncyClickable {
-                            val batch = selectedItems.toList()
-                            selectionMode = false
-                            selectedPaths = emptySet()
-                            onRestoreSelected(batch)
+                if (!selectionMode) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .bouncyClickable(pressedScale = 0.96f) {
+                                showMenu = false
+                                selectionMode = true
+                            }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(Icons.Rounded.CheckCircle, null, tint = menuFg, modifier = Modifier.size(20.dp))
+                        Text(strings.select, color = menuFg, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
+                    }
+                    HorizontalDivider(thickness = 0.6.dp, color = dividerColor, modifier = Modifier.padding(horizontal = 14.dp))
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .bouncyClickable(pressedScale = 0.96f) {
+                                showMenu = false
+                                selectedPaths = if (allSelected) emptySet() else items.map { it.trashPath }.toSet()
+                            }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(Icons.Rounded.CheckCircle, null, tint = menuFg, modifier = Modifier.size(20.dp))
+                        Text(if (allSelected) strings.deselectAll else strings.selectAll, color = menuFg, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
+                    }
+                    if (selectedItems.isNotEmpty()) {
+                        HorizontalDivider(thickness = 0.6.dp, color = dividerColor, modifier = Modifier.padding(horizontal = 14.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .bouncyClickable(pressedScale = 0.96f) {
+                                    showMenu = false
+                                    val batch = selectedItems.toList()
+                                    selectionMode = false
+                                    selectedPaths = emptySet()
+                                    onRestoreSelected(batch)
+                                }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(Icons.Rounded.RestoreFromTrash, null, tint = menuFg, modifier = Modifier.size(20.dp))
+                            Text(strings.restore, color = menuFg, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
                         }
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        Icons.Rounded.RestoreFromTrash,
-                        null,
-                        tint = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Text(
-                        "Pulihkan",
-                        color = MaterialTheme.colorScheme.onBackground,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 14.sp
-                    )
+                        HorizontalDivider(thickness = 0.6.dp, color = dividerColor, modifier = Modifier.padding(horizontal = 14.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .bouncyClickable(pressedScale = 0.96f) {
+                                    showMenu = false
+                                    pendingPermanentDelete = selectedItems.toList()
+                                }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(IosIcons.Trash, null, tint = Color(0xFFFF453A), modifier = Modifier.size(20.dp))
+                            Text(strings.deletePermanently, color = Color(0xFFFF453A), fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
+                        }
+                    }
+                    HorizontalDivider(thickness = 0.6.dp, color = dividerColor, modifier = Modifier.padding(horizontal = 14.dp))
                 }
-
                 Row(
                     modifier = Modifier
-                        .bouncyClickable {
-                            pendingPermanentDelete = selectedItems.toList()
+                        .fillMaxWidth()
+                        .bouncyClickable(pressedScale = 0.96f) {
+                            showMenu = false
+                            showEmptyConfirm = true
                         }
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Icon(
-                        IosIcons.Trash,
-                        null,
-                        tint = Color(0xFFFF453A),
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Text(
-                        "Hapus Permanen",
-                        color = Color(0xFFFF453A),
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 14.sp
-                    )
+                    Icon(IosIcons.Trash, null, tint = Color(0xFFFF453A), modifier = Modifier.size(20.dp))
+                    Text(strings.emptyTrash, color = Color(0xFFFF453A), fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
                 }
             }
         }
@@ -435,5 +498,6 @@ fun TrashScreen(
                 }
             }
         )
+        }
     }
 }

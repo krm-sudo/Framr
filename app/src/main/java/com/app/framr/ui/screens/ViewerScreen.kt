@@ -36,6 +36,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
@@ -53,6 +57,10 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -89,6 +97,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -110,7 +119,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -129,6 +142,10 @@ import coil.compose.AsyncImage
 import com.app.framr.R
 import com.app.framr.data.AlbumFolder
 import com.app.framr.data.MediaItem
+import com.app.framr.data.OcrHelper
+import com.app.framr.data.OcrResult
+import com.app.framr.ui.components.LocalLiquidBackdrop
+import com.app.framr.ui.i18n.LocalStrings
 import com.app.framr.data.PrivacyShareHelper
 import com.app.framr.ui.components.GlassCircleButton
 import com.app.framr.ui.components.VideoLiquidGlassOrb
@@ -240,8 +257,32 @@ fun ViewerScreen(
         animationSpec = tween(durationMillis = if (captureFlashTarget > 0f) 65 else 220),
         label = "captureShutterFlash"
     )
+    val strings = LocalStrings.current
+    val clipboardManager = LocalClipboardManager.current
+    val viewerBackdrop = rememberLayerBackdrop()
     val showVideoScreenshotBtn = currentItem.isVideo && activeVideoHasPlayed && !activeVideoIsPlaying
 
+    // Live Text OCR state (runs offline in background on settled photo or paused video frame)
+    var ocrResult by remember(currentItem.uri) { mutableStateOf<OcrResult?>(null) }
+    var liveTextActive by remember(currentItem.uri) { mutableStateOf(false) }
+    var selectedOcrBlockIds by remember(currentItem.uri) { mutableStateOf<Set<Int>>(emptySet()) }
+    var showWordSelectSheet by remember(currentItem.uri) { mutableStateOf(false) }
+
+    LaunchedEffect(currentItem.uri, currentItem.isVideo, showVideoScreenshotBtn) {
+        if (!currentItem.isVideo) {
+            delay(260L)
+            ocrResult = OcrHelper.recognizePhoto(context, currentItem.uri)
+        } else if (showVideoScreenshotBtn) {
+            delay(220L)
+            ocrResult = OcrHelper.recognizeVideoFrame(context, currentItem.uri, activeVideoPositionMsRef[0])
+        } else {
+            liveTextActive = false
+            selectedOcrBlockIds = emptySet()
+            ocrResult = null
+        }
+    }
+
+    CompositionLocalProvider(LocalLiquidBackdrop provides viewerBackdrop) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -250,11 +291,13 @@ fun ViewerScreen(
         // HorizontalPager for seamless swipe left/right between photos & videos!
         HorizontalPager(
             state = pagerState,
-            userScrollEnabled = !isCurrentZoomed,
+            userScrollEnabled = !isCurrentZoomed && !liveTextActive,
             modifier = Modifier
                 .fillMaxSize()
+                .layerBackdrop(viewerBackdrop)
                 .hazeSource(hazeState)
         ) { page ->
+            CompositionLocalProvider(LocalLiquidBackdrop provides null) {
             val media = items[page]
             val isActivePage = page == pagerState.currentPage
             if (media.isVideo) {
@@ -290,6 +333,7 @@ fun ViewerScreen(
                     onSwipeDownDismiss = onClose
                 )
             }
+            }
         }
 
         if (captureFlashAlpha > 0.005f) {
@@ -318,13 +362,13 @@ fun ViewerScreen(
             ) {
                 GlassCircleButton(
                     icon = IosIcons.ChevronLeft,
-                    contentDescription = "Kembali",
+                    contentDescription = strings.back,
                     hazeState = hazeState,
                     liquidGlassEnabled = liquidGlassEnabled,
                     reduceDynamicBlur = reduceDynamicBlur,
                     darkOverride = true,
-                    size = 48.dp,
-                    iconSize = 22.dp,
+                    size = 50.dp,
+                    iconSize = 26.dp,
                     onClick = onClose
                 )
 
@@ -335,14 +379,14 @@ fun ViewerScreen(
                         .padding(horizontal = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    val (dateTitle, timeSub) = remember(currentItem.dateModifiedSec) {
-                        formatViewerDateHeader(currentItem.dateModifiedSec)
+                    val (dateTitle, timeSub) = remember(currentItem.dateModifiedSec, strings.language) {
+                        strings.formatViewerDateHeader(currentItem.dateModifiedSec)
                     }
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                         modifier = Modifier
-                            .height(48.dp)
+                            .height(50.dp)
                             .shadow(16.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.45f))
                             .liquidGlass(
                                 hazeState = hazeState,
@@ -374,13 +418,13 @@ fun ViewerScreen(
 
                 GlassCircleButton(
                     icon = IosIcons.Ellipsis,
-                    contentDescription = "Lainnya",
+                    contentDescription = strings.more,
                     hazeState = hazeState,
                     liquidGlassEnabled = liquidGlassEnabled,
                     reduceDynamicBlur = reduceDynamicBlur,
                     darkOverride = true,
-                    size = 48.dp,
-                    iconSize = 22.dp,
+                    size = 50.dp,
+                    iconSize = 26.dp,
                     onClick = {
                         showSpeedPicker = false
                         showMoreMenu = !showMoreMenu
@@ -404,21 +448,25 @@ fun ViewerScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Horizontal photo filmstrip scrubber matching iOS 26 Photos proportions
+                // Horizontal photo filmstrip scrubber — active photo ALWAYS dead-center horizontally (matches iOS 26 Photos!)
                 if (!currentItem.isVideo && items.size > 1) {
                     val stripState = rememberLazyListState()
                     LaunchedEffect(pagerState.currentPage) {
-                        stripState.animateScrollToItem((pagerState.currentPage - 2).coerceAtLeast(0))
+                        stripState.animateScrollToItem(pagerState.currentPage)
                     }
-                    LazyRow(
-                        state = stripState,
+                    BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = 14.dp),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(bottom = 14.dp)
                     ) {
+                        val sideCenterPad = ((maxWidth - 50.dp) / 2f).coerceAtLeast(16.dp)
+                        LazyRow(
+                            state = stripState,
+                            modifier = Modifier.fillMaxWidth(),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = sideCenterPad),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                         itemsIndexed(
                             items = items,
                             key = { _, m -> m.id * 2 + if (m.isVideo) 1 else 0 }
@@ -473,6 +521,7 @@ fun ViewerScreen(
                             }
                         }
                     }
+                    }
                 }
 
                 // 3-Piece iOS 26 Floating Liquid Glass Action Row with auto-responsive proportions
@@ -483,13 +532,12 @@ fun ViewerScreen(
                         .padding(horizontal = 16.dp)
                 ) {
                     val isWideScreen = maxWidth >= 380.dp
-                    val orbSize = if (isWideScreen) 52.dp else 48.dp
-                    val orbIconSize = if (isWideScreen) 24.dp else 22.dp
-                    // Reserve generous breathing space between center pill and left/right orbs
-                    val maxCenterWidth = (maxWidth - orbSize * 2 - 22.dp).coerceAtLeast(180.dp)
-                    val pillHPad = if (isWideScreen) 10.dp else 8.dp
-                    val slotWidth = ((maxCenterWidth - pillHPad * 2) / 5f).coerceIn(36.dp, 44.dp)
-                    val slotIconSize = if (slotWidth >= 42.dp) 23.dp else 21.dp
+                    val orbSize = if (isWideScreen) 54.dp else 50.dp
+                    val orbIconSize = if (isWideScreen) 27.dp else 25.dp
+                    val maxCenterWidth = (maxWidth - orbSize * 2 - 22.dp).coerceAtLeast(168.dp)
+                    val pillHPad = if (isWideScreen) 12.dp else 10.dp
+                    val slotWidth = ((maxCenterWidth - pillHPad * 2) / 4f).coerceIn(42.dp, 50.dp)
+                    val slotIconSize = if (isWideScreen) 26.dp else 24.dp
 
                     // Single unified liquid spring drives width + scale + alpha in lockstep (60fps silky morph)
                     val screenshotReveal by animateFloatAsState(
@@ -507,7 +555,7 @@ fun ViewerScreen(
                         // Left detached circular Share button
                         GlassCircleButton(
                             icon = IosIcons.Share,
-                            contentDescription = "Bagikan",
+                            contentDescription = strings.share,
                             hazeState = hazeState,
                             liquidGlassEnabled = liquidGlassEnabled,
                             reduceDynamicBlur = reduceDynamicBlur,
@@ -535,7 +583,7 @@ fun ViewerScreen(
                         ) {
                             ViewerDockIcon(
                                 icon = if (isFavorite) IosIcons.HeartFilled else IosIcons.Heart,
-                                contentDescription = "Favorit",
+                                contentDescription = strings.favorite,
                                 tint = if (isFavorite) Color(0xFFFF375F) else Color.White,
                                 slotSize = slotWidth,
                                 iconSize = slotIconSize
@@ -544,7 +592,7 @@ fun ViewerScreen(
                             }
                             ViewerDockIcon(
                                 icon = IosIcons.InfoCircle,
-                                contentDescription = "Info Media",
+                                contentDescription = strings.mediaInfo,
                                 tint = Color.White,
                                 slotSize = slotWidth,
                                 iconSize = slotIconSize
@@ -553,21 +601,12 @@ fun ViewerScreen(
                             }
                             ViewerDockIcon(
                                 icon = IosIcons.Settings,
-                                contentDescription = if (currentItem.isVideo) "Potong Video" else "Edit Foto",
+                                contentDescription = if (currentItem.isVideo) strings.trimVideo else strings.editPhoto,
                                 tint = Color.White,
                                 slotSize = slotWidth,
                                 iconSize = slotIconSize
                             ) {
                                 onEditItem(currentItem)
-                            }
-                            ViewerDockIcon(
-                                icon = IosIcons.FolderMove,
-                                contentDescription = "Pindah Folder",
-                                tint = Color.White,
-                                slotSize = slotWidth,
-                                iconSize = slotIconSize
-                            ) {
-                                showMoveDialog = true
                             }
                             if (screenshotReveal > 0.01f) {
                                 Box(
@@ -584,7 +623,7 @@ fun ViewerScreen(
                                 ) {
                                     ViewerDockIcon(
                                         icon = IosIcons.CameraFrame,
-                                        contentDescription = "Screenshot Frame Video",
+                                        contentDescription = strings.screenshotFrame,
                                         tint = Color.White,
                                         slotSize = slotWidth,
                                         iconSize = slotIconSize
@@ -625,7 +664,7 @@ fun ViewerScreen(
                         // Right detached circular Trash button
                         GlassCircleButton(
                             icon = IosIcons.Trash,
-                            contentDescription = "Hapus ke Trash",
+                            contentDescription = strings.moveToTrash,
                             hazeState = hazeState,
                             liquidGlassEnabled = liquidGlassEnabled,
                             reduceDynamicBlur = reduceDynamicBlur,
@@ -691,21 +730,11 @@ fun ViewerScreen(
                         )
                         .padding(vertical = 8.dp)
                 ) {
-                    GlassMenuRow(
-                        icon = IosIcons.InfoCircle,
-                        label = "Info Media",
-                        onClick = {
-                            showMoreMenu = false
-                            showInfo = true
-                        }
-                    )
-
                     if (currentItem.isVideo) {
-                        GlassMenuDivider()
                         GlassMenuRow(
                             icon = Icons.Rounded.Speed,
-                            label = "Kecepatan",
-                            trailingText = if (playbackSpeed == 1f) "Normal" else "${playbackSpeed}×",
+                            label = strings.speed,
+                            trailingText = if (playbackSpeed == 1f) strings.normal else "${playbackSpeed}×",
                             onClick = { showSpeedPicker = !showSpeedPicker }
                         )
                         AnimatedVisibility(visible = showSpeedPicker) {
@@ -744,10 +773,9 @@ fun ViewerScreen(
                             }
                         }
                     } else {
-                        GlassMenuDivider()
                         GlassMenuRow(
                             icon = Icons.Rounded.Wallpaper,
-                            label = "Jadikan Wallpaper",
+                            label = strings.setAsWallpaper,
                             onClick = {
                                 showMoreMenu = false
                                 showWallpaperDialog = true
@@ -757,17 +785,8 @@ fun ViewerScreen(
 
                     GlassMenuDivider()
                     GlassMenuRow(
-                        icon = IosIcons.Lock,
-                        label = "Sembunyikan ke Brankas",
-                        onClick = {
-                            showMoreMenu = false
-                            onHideToVault(currentItem)
-                        }
-                    )
-                    GlassMenuDivider()
-                    GlassMenuRow(
                         icon = IosIcons.FolderMove,
-                        label = "Pindah ke Folder",
+                        label = strings.moveToFolder,
                         onClick = {
                             showMoreMenu = false
                             showMoveDialog = true
@@ -775,8 +794,17 @@ fun ViewerScreen(
                     )
                     GlassMenuDivider()
                     GlassMenuRow(
+                        icon = IosIcons.Lock,
+                        label = strings.hideToVault,
+                        onClick = {
+                            showMoreMenu = false
+                            onHideToVault(currentItem)
+                        }
+                    )
+                    GlassMenuDivider()
+                    GlassMenuRow(
                         icon = IosIcons.Share,
-                        label = "Bagikan",
+                        label = strings.share,
                         onClick = {
                             showMoreMenu = false
                             shareItem(currentItem)
@@ -785,7 +813,7 @@ fun ViewerScreen(
                     GlassMenuDivider()
                     GlassMenuRow(
                         icon = Icons.Rounded.VerifiedUser,
-                        label = "Bagikan Bersih",
+                        label = strings.shareClean,
                         onClick = {
                             showMoreMenu = false
                             scope.launch {
@@ -798,17 +826,8 @@ fun ViewerScreen(
                     )
                     GlassMenuDivider()
                     GlassMenuRow(
-                        icon = IosIcons.Lock,
-                        label = "Sembunyikan",
-                        onClick = {
-                            showMoreMenu = false
-                            onHideToVault(currentItem)
-                        }
-                    )
-                    GlassMenuDivider()
-                    GlassMenuRow(
                         icon = IosIcons.Trash,
-                        label = "Hapus ke Trash",
+                        label = strings.moveToTrash,
                         tint = Color(0xFFFF453A),
                         onClick = {
                             showMoreMenu = false
@@ -897,8 +916,8 @@ fun ViewerScreen(
             visible = showTrashConfirm,
             title = "Pindahkan ke Trash?",
             message = "Item ini akan disembunyikan dari semua galeri dan dihapus permanen otomatis setelah 15 hari.",
-            confirmLabel = "Pindah ke Trash",
-            cancelLabel = "Batal",
+            confirmLabel = strings.moveToTrash,
+            cancelLabel = strings.cancel,
             isDestructive = true,
             hazeState = hazeState,
             liquidGlassEnabled = liquidGlassEnabled,
@@ -918,16 +937,16 @@ fun ViewerScreen(
             onDismiss = { showWallpaperDialog = false }
         ) {
             Text(
-                text = "Jadikan Wallpaper",
+                text = strings.setAsWallpaper,
                 color = Color.White,
                 fontSize = 19.sp,
                 fontWeight = FontWeight.Bold
             )
             Spacer(Modifier.height(12.dp))
             listOf(
-                "Layar Utama" to WallpaperManager.FLAG_SYSTEM,
-                "Layar Kunci" to WallpaperManager.FLAG_LOCK,
-                "Layar Utama & Kunci" to (WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK)
+                strings.homeScreen to WallpaperManager.FLAG_SYSTEM,
+                strings.lockScreen to WallpaperManager.FLAG_LOCK,
+                strings.bothScreens to (WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK)
             ).forEachIndexed { idx, (label, flag) ->
                 if (idx > 0) GlassMenuDivider()
                 Row(
@@ -970,6 +989,280 @@ fun ViewerScreen(
                 )
             }
         }
+
+        // Live Text OCR interactive text block highlights over the displayed photo/frame
+        val activeOcr = ocrResult
+        if (liveTextActive && activeOcr != null && activeOcr.hasText) {
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.18f))
+            ) {
+                val cw = constraints.maxWidth.toFloat().coerceAtLeast(1f)
+                val ch = constraints.maxHeight.toFloat().coerceAtLeast(1f)
+                val imgAspect = if (currentItem.width > 0 && currentItem.height > 0) {
+                    currentItem.width.toFloat() / currentItem.height.toFloat()
+                } else {
+                    cw / ch
+                }
+                val containerAspect = cw / ch
+                val drawW: Float
+                val drawH: Float
+                val originX: Float
+                val originY: Float
+                if (imgAspect > containerAspect) {
+                    drawW = cw
+                    drawH = cw / imgAspect
+                    originX = 0f
+                    originY = (ch - drawH) / 2f
+                } else {
+                    drawH = ch
+                    drawW = ch * imgAspect
+                    originX = (cw - drawW) / 2f
+                    originY = 0f
+                }
+                val densityLocal = LocalDensity.current
+
+                activeOcr.blocks.forEach { blk ->
+                    val isSel = blk.id in selectedOcrBlockIds
+                    val bx = originX + blk.normLeft * drawW
+                    val by = originY + blk.normTop * drawH
+                    val bw = ((blk.normRight - blk.normLeft) * drawW).coerceAtLeast(24f)
+                    val bh = ((blk.normBottom - blk.normTop) * drawH).coerceAtLeast(18f)
+                    Box(
+                        modifier = Modifier
+                            .offset { IntOffset(bx.toInt(), by.toInt()) }
+                            .size(
+                                width = with(densityLocal) { bw.toDp() },
+                                height = with(densityLocal) { bh.toDp() }
+                            )
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(
+                                if (isSel) Color(0xFF0A84FF).copy(alpha = 0.42f)
+                                else Color.White.copy(alpha = 0.20f)
+                            )
+                            .border(
+                                width = if (isSel) 1.5.dp else 0.9.dp,
+                                color = if (isSel) Color(0xFF64D2FF) else Color.White.copy(alpha = 0.65f),
+                                shape = RoundedCornerShape(5.dp)
+                            )
+                            .clickable {
+                                selectedOcrBlockIds = if (isSel) {
+                                    selectedOcrBlockIds - blk.id
+                                } else {
+                                    selectedOcrBlockIds + blk.id
+                                }
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                    )
+                }
+
+                // Live Text floating Liquid Glass action bar (Copy / Copy All / Select Words / Smart Actions)
+                val chosenText = remember(activeOcr, selectedOcrBlockIds) {
+                    if (selectedOcrBlockIds.isEmpty()) activeOcr.fullText
+                    else activeOcr.blocks.filter { it.id in selectedOcrBlockIds }.joinToString("\n") { it.text }
+                }
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 92.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    // Smart detected entities (URL / Phone / Email / Translate)
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        activeOcr.urls.firstOrNull()?.let { url ->
+                            item {
+                                GlassPillButton(
+                                    text = strings.openLink,
+                                    hazeState = hazeState,
+                                    liquidGlassEnabled = liquidGlassEnabled,
+                                    reduceDynamicBlur = reduceDynamicBlur,
+                                    darkOverride = true,
+                                    onClick = {
+                                        val fixed = if (url.startsWith("http")) url else "https://$url"
+                                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(fixed))) }
+                                    }
+                                )
+                            }
+                        }
+                        activeOcr.phones.firstOrNull()?.let { phone ->
+                            item {
+                                GlassPillButton(
+                                    text = strings.callOrChat,
+                                    hazeState = hazeState,
+                                    liquidGlassEnabled = liquidGlassEnabled,
+                                    reduceDynamicBlur = reduceDynamicBlur,
+                                    darkOverride = true,
+                                    onClick = {
+                                        runCatching { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone"))) }
+                                    }
+                                )
+                            }
+                        }
+                        activeOcr.emails.firstOrNull()?.let { mail ->
+                            item {
+                                GlassPillButton(
+                                    text = strings.sendEmail,
+                                    hazeState = hazeState,
+                                    liquidGlassEnabled = liquidGlassEnabled,
+                                    reduceDynamicBlur = reduceDynamicBlur,
+                                    darkOverride = true,
+                                    onClick = {
+                                        runCatching { context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$mail"))) }
+                                    }
+                                )
+                            }
+                        }
+                        item {
+                            GlassPillButton(
+                                text = strings.translate,
+                                hazeState = hazeState,
+                                liquidGlassEnabled = liquidGlassEnabled,
+                                reduceDynamicBlur = reduceDynamicBlur,
+                                darkOverride = true,
+                                onClick = {
+                                    val encoded = Uri.encode(chosenText.take(600))
+                                    val targetLang = if (strings.language == com.app.framr.data.AppLanguage.INDONESIAN) "id" else "en"
+                                    val url = "https://translate.google.com/?sl=auto&tl=$targetLang&text=$encoded&op=translate"
+                                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                                }
+                            )
+                        }
+                    }
+
+                    // Primary Live Text Copy / Select Words bar
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        GlassPillButton(
+                            text = if (selectedOcrBlockIds.isNotEmpty()) strings.copy else strings.copyAll,
+                            hazeState = hazeState,
+                            liquidGlassEnabled = liquidGlassEnabled,
+                            reduceDynamicBlur = reduceDynamicBlur,
+                            darkOverride = true,
+                            contentColor = Color(0xFF64D2FF),
+                            onClick = {
+                                clipboardManager.setText(AnnotatedString(chosenText))
+                                Toast.makeText(context, strings.copiedTextToast, Toast.LENGTH_SHORT).show()
+                                liveTextActive = false
+                                selectedOcrBlockIds = emptySet()
+                            }
+                        )
+                        GlassPillButton(
+                            text = strings.selectWords,
+                            hazeState = hazeState,
+                            liquidGlassEnabled = liquidGlassEnabled,
+                            reduceDynamicBlur = reduceDynamicBlur,
+                            darkOverride = true,
+                            onClick = { showWordSelectSheet = true }
+                        )
+                    }
+                }
+            }
+        }
+
+        // Floating iOS Live Text Liquid Glass orb (bottom-right above filmstrip/video bar — ONLY appears when text is detected!)
+        AnimatedVisibility(
+            visible = chromeVisible && ocrResult?.hasText == true,
+            enter = fadeIn(tween(180)) + scaleIn(
+                initialScale = 0.78f,
+                animationSpec = spring(dampingRatio = 0.66f, stiffness = 420f)
+            ),
+            exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.84f, animationSpec = tween(140)),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .navigationBarsPadding()
+                .padding(end = 18.dp, bottom = if (currentItem.isVideo) 152.dp else 148.dp)
+        ) {
+            GlassCircleButton(
+                icon = IosIcons.LiveText,
+                contentDescription = strings.liveText,
+                hazeState = hazeState,
+                liquidGlassEnabled = liquidGlassEnabled,
+                reduceDynamicBlur = reduceDynamicBlur,
+                darkOverride = true,
+                size = 46.dp,
+                iconSize = 24.dp,
+                iconTintOverride = if (liveTextActive) Color(0xFF0A84FF) else Color.White,
+                onClick = {
+                    liveTextActive = !liveTextActive
+                    if (!liveTextActive) selectedOcrBlockIds = emptySet()
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+            )
+        }
+
+        // Native word-level selectable text sheet (Liquid Glass modal)
+        LiquidGlassModalOverlay(
+            visible = showWordSelectSheet && ocrResult?.hasText == true,
+            hazeState = hazeState,
+            liquidGlassEnabled = liquidGlassEnabled,
+            reduceDynamicBlur = reduceDynamicBlur,
+            darkOverride = true,
+            onDismiss = { showWordSelectSheet = false }
+        ) {
+            Text(
+                text = strings.liveText,
+                color = Color.White,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.height(10.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(220.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color.White.copy(alpha = 0.08f))
+                    .padding(12.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                SelectionContainer {
+                    Text(
+                        text = ocrResult?.fullText.orEmpty(),
+                        color = Color.White,
+                        fontSize = 14.5.sp,
+                        lineHeight = 21.sp
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = strings.copyAll,
+                    color = Color(0xFF64D2FF),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .bouncyClickable {
+                            clipboardManager.setText(AnnotatedString(ocrResult?.fullText.orEmpty()))
+                            Toast.makeText(context, strings.copiedTextToast, Toast.LENGTH_SHORT).show()
+                            showWordSelectSheet = false
+                        }
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                )
+                Text(
+                    text = strings.close,
+                    color = Color.White.copy(alpha = 0.72f),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .bouncyClickable { showWordSelectSheet = false }
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                )
+            }
+        }
+    }
     }
 }
 
@@ -981,19 +1274,22 @@ private fun ZoomablePhotoPage(
     onSwipeDownDismiss: () -> Unit
 ) {
     var scale by remember(item.uri) { mutableFloatStateOf(1f) }
+    var offsetX by remember(item.uri) { mutableFloatStateOf(0f) }
+    var offsetY by remember(item.uri) { mutableFloatStateOf(0f) }
 
     LaunchedEffect(scale) {
-        onZoomChange(scale > 1.05f)
+        onZoomChange(scale > 1.02f)
+        if (scale <= 1.02f) {
+            offsetX = 0f
+            offsetY = 0f
+        }
     }
 
     val animatedScale by animateFloatAsState(
         targetValue = scale,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMedium),
         label = "photoScale"
     )
-    val transformState = rememberTransformableState { zoomChange, _, _ ->
-        scale = (scale * zoomChange).coerceIn(1f, 4.5f)
-    }
 
     Box(
         modifier = Modifier
@@ -1002,9 +1298,42 @@ private fun ZoomablePhotoPage(
                 detectTapGestures(
                     onTap = { onTap() },
                     onDoubleTap = {
-                        scale = if (scale > 1.2f) 1f else 2.5f
+                        if (scale > 1.2f) {
+                            scale = 1f
+                            offsetX = 0f
+                            offsetY = 0f
+                        } else {
+                            scale = 2.6f
+                        }
                     }
                 )
+            }
+            .pointerInput(item.uri) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    do {
+                        val event = awaitPointerEvent()
+                        val pressedCount = event.changes.count { it.pressed }
+                        if (pressedCount >= 2 || scale > 1.02f) {
+                            val zoom = event.calculateZoom()
+                            val pan = event.calculatePan()
+                            val newScale = (scale * zoom).coerceIn(1f, 5f)
+                            scale = newScale
+                            if (newScale > 1.02f) {
+                                val maxX = (size.width * (newScale - 1f)) / 2f
+                                val maxY = (size.height * (newScale - 1f)) / 2f
+                                offsetX = (offsetX + pan.x).coerceIn(-maxX, maxX)
+                                offsetY = (offsetY + pan.y).coerceIn(-maxY, maxY)
+                            } else {
+                                offsetX = 0f
+                                offsetY = 0f
+                            }
+                            if (pressedCount >= 2 || (scale > 1.02f && (pan.x != 0f || pan.y != 0f))) {
+                                event.changes.forEach { it.consume() }
+                            }
+                        }
+                    } while (event.changes.any { it.pressed })
+                }
             },
         contentAlignment = Alignment.Center
     ) {
@@ -1014,10 +1343,11 @@ private fun ZoomablePhotoPage(
             contentScale = ContentScale.Fit,
             modifier = Modifier
                 .fillMaxSize()
-                .transformable(state = transformState, enabled = scale > 1.02f)
                 .graphicsLayer {
                     scaleX = animatedScale
                     scaleY = animatedScale
+                    translationX = offsetX
+                    translationY = offsetY
                 }
         )
     }

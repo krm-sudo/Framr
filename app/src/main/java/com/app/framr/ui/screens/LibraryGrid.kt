@@ -103,8 +103,6 @@ import coil.request.videoFrameMillis
 import coil.size.Precision
 import com.app.framr.R
 import com.app.framr.data.MediaItem
-import com.app.framr.ui.components.PeekHoldAction
-import com.app.framr.ui.components.MediaPeekOverlay
 import com.app.framr.data.AlbumFolder
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.CleaningServices
@@ -112,8 +110,13 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.scrollBy
 import com.app.framr.data.SmartCategory
+import androidx.compose.runtime.CompositionLocalProvider
 import com.app.framr.ui.components.GlassCircleButton
+import com.app.framr.ui.components.LocalLiquidBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.app.framr.ui.components.IosIcons
+import com.app.framr.ui.i18n.LocalStrings
 import com.app.framr.ui.components.GlassPillButton
 import com.app.framr.ui.components.bouncyClickable
 import com.app.framr.ui.components.liquidGlass
@@ -180,6 +183,11 @@ fun LibraryGrid(
     onItemLongClick: (MediaItem) -> Unit = {},
     onToggleSelectAll: () -> Unit = {},
     onClearSelection: () -> Unit = {},
+    onBatchShare: (() -> Unit)? = null,
+    onBatchToggleFavorite: (() -> Unit)? = null,
+    onBatchMoveFolder: (() -> Unit)? = null,
+    onBatchHideToVault: (() -> Unit)? = null,
+    onBatchMoveToTrash: (() -> Unit)? = null,
     onPullToUnlockVault: (() -> Unit)? = null,
     onDockCollapseChange: (Boolean) -> Unit = {},
     onBack: (() -> Unit)? = null,
@@ -193,20 +201,18 @@ fun LibraryGrid(
     val isDark = bg.luminance() < 0.5f
     val cols = columns.coerceIn(2, 6)
     val inSelectionMode = selectedPaths.isNotEmpty() || forceSelectionMode
+    val strings = LocalStrings.current
     var showMainMenu by remember { mutableStateOf(false) }
-    var peekItem by remember { mutableStateOf<MediaItem?>(null) }
-    var peekHoveredAction by remember { mutableStateOf<PeekHoldAction?>(null) }
-    var peekVideoScrubFrac by remember { mutableStateOf<Float?>(null) }
-    val peekActionBounds = remember { mutableMapOf<PeekHoldAction, Rect>() }
-    var peekCardBounds by remember { mutableStateOf<Rect?>(null) }
-    var gridOriginInRoot by remember { mutableStateOf(Offset.Zero) }
-    val peekBgBlur by animateDpAsState(
-        targetValue = if (peekItem != null && !reduceDynamicBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 14.dp else 0.dp,
-        animationSpec = spring(dampingRatio = 0.80f, stiffness = 420f),
-        label = "peekBgBlur"
-    )
+    var showSelectionMenu by remember { mutableStateOf(false) }
+    LaunchedEffect(inSelectionMode) {
+        if (!inSelectionMode) showSelectionMenu = false
+    }
     val gridState = rememberLazyGridState()
     val gridHazeState = remember { HazeState() }
+    val gridBackdrop = rememberLayerBackdrop {
+        drawRect(bg)
+        drawContent()
+    }
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
@@ -260,6 +266,7 @@ fun LibraryGrid(
         }
     }
     val latestSelectedPaths by rememberUpdatedState(selectedPaths)
+    val latestInSelectionMode by rememberUpdatedState(inSelectionMode)
     val latestOnSelectionChange by rememberUpdatedState(onSelectionChange)
     val latestOnDragSelectPath by rememberUpdatedState(onDragSelectPath)
     val latestOrderedMedia by rememberUpdatedState(orderedMedia)
@@ -443,6 +450,7 @@ fun LibraryGrid(
         }
     }
 
+    CompositionLocalProvider(LocalLiquidBackdrop provides gridBackdrop) {
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -459,7 +467,8 @@ fun LibraryGrid(
             label = "libraryLoadFade",
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (peekBgBlur > 0.dp) Modifier.blur(peekBgBlur) else Modifier)
+                .then(if (peekBgBlur > 0.dp) Modifier else Modifier)
+                .layerBackdrop(gridBackdrop)
                 .hazeSource(gridHazeState)
         ) { loadingSkeleton ->
             val gridGap = if (cols >= 6) 1.dp else 2.dp
@@ -507,235 +516,124 @@ fun LibraryGrid(
                     modifier = Modifier
                         .fillMaxSize()
                         .offset { IntOffset(0, (animatedPullPx * 0.48f).roundToInt()) }
-                        .let { base ->
-                            if (inSelectionMode) {
-                                base.pointerInput(Unit) {
-                                    val touchSlop = viewConfiguration.touchSlop
-                                    val holdStartMs = 200L
-                                    val autoScrollZonePx = 88.dp.toPx()
-                                    val maxAutoScrollPx = 26.dp.toPx()
+                        .pointerInput(Unit) {
+                            val touchSlop = viewConfiguration.touchSlop
+                            val inSelectHoldMs = 175L
+                            val enterSelectHoldMs = 260L
+                            val autoScrollZonePx = 88.dp.toPx()
+                            val maxAutoScrollPx = 26.dp.toPx()
 
-                                    awaitEachGesture {
-                                        val down = awaitFirstDown(requireUnconsumed = false)
-                                        val downId = down.id
-                                        val downPos = down.position
-                                        val anchorHit = hitTestMediaAt(downPos) ?: return@awaitEachGesture
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                val downId = down.id
+                                val downPos = down.position
+                                val anchorHit = hitTestMediaAt(downPos) ?: return@awaitEachGesture
 
-                                        var dragActivated = false
-                                        var currentPos = downPos
+                                var currentPos = downPos
+                                val wasInSelectMode = latestInSelectionMode
 
-                                        // Activate iOS-style range drag-select either by:
-                                        // (a) sliding horizontally past touchSlop immediately, OR
-                                        // (b) holding briefly (~200ms) then sliding in any direction.
-                                        // Immediate vertical swipes pass through untouched to scroll the grid!
-                                        val waitResult = withTimeoutOrNull(holdStartMs) {
-                                            while (true) {
-                                                val ev = awaitPointerEvent(PointerEventPass.Initial)
-                                                val pressed = ev.changes.filter { it.pressed }
-                                                if (pressed.size != 1) return@withTimeoutOrNull false
-                                                val ch = ev.changes.firstOrNull { it.id == downId }
-                                                if (ch == null || !ch.pressed) return@withTimeoutOrNull false
-                                                currentPos = ch.position
-                                                val dx = abs(ch.position.x - downPos.x)
-                                                val dy = abs(ch.position.y - downPos.y)
-                                                val dist = hypot(dx.toDouble(), dy.toDouble()).toFloat()
-                                                if (dist > touchSlop) {
-                                                    if (dx > dy * 1.15f) {
-                                                        ch.consume()
-                                                        return@withTimeoutOrNull true
-                                                    } else {
-                                                        // Vertical scroll gesture — let LazyVerticalGrid scroll normally
-                                                        return@withTimeoutOrNull false
-                                                    }
-                                                }
-                                            }
-                                        }
-
-                                        dragActivated = waitResult != false
-                                        if (!dragActivated) return@awaitEachGesture
-
-                                        val anchorIdx = anchorHit.first
-                                        val anchorMedia = anchorHit.second
-                                        val baseSelection = latestSelectedPaths
-                                        val selectMode = anchorMedia.path !in baseSelection
-                                        var lastRangeEndIdx = anchorIdx
-
-                                        fun applyRange(endIdx: Int) {
-                                            val list = latestOrderedMedia
-                                            val lo = minOf(anchorIdx, endIdx).coerceIn(0, (list.size - 1).coerceAtLeast(0))
-                                            val hi = maxOf(anchorIdx, endIdx).coerceIn(0, (list.size - 1).coerceAtLeast(0))
-                                            val cb = latestOnSelectionChange
-                                            if (cb != null) {
-                                                val updated = baseSelection.toMutableSet()
-                                                if (selectMode) {
-                                                    for (i in lo..hi) updated.add(list[i].path)
-                                                } else {
-                                                    for (i in lo..hi) updated.remove(list[i].path)
-                                                }
-                                                cb(updated)
+                                // Decide whether to enter Paint/Brush Drag-Select:
+                                // - If ALREADY in selection mode: slide horizontally past touchSlop OR hold 175ms.
+                                //   Immediate vertical swipes pass straight through to LazyVerticalGrid scroll!
+                                // - If NOT in selection mode: hold steady 260ms -> enters select mode immediately
+                                //   and lets you keep sliding your finger without lifting!
+                                val holdTimeout = if (wasInSelectMode) inSelectHoldMs else enterSelectHoldMs
+                                val waitResult = withTimeoutOrNull(holdTimeout) {
+                                    while (true) {
+                                        val ev = awaitPointerEvent(PointerEventPass.Initial)
+                                        val pressed = ev.changes.filter { it.pressed }
+                                        if (pressed.size != 1) return@withTimeoutOrNull false
+                                        val ch = ev.changes.firstOrNull { it.id == downId }
+                                        if (ch == null || !ch.pressed) return@withTimeoutOrNull false
+                                        currentPos = ch.position
+                                        val dx = abs(ch.position.x - downPos.x)
+                                        val dy = abs(ch.position.y - downPos.y)
+                                        val dist = hypot(dx.toDouble(), dy.toDouble()).toFloat()
+                                        if (dist > touchSlop) {
+                                            if (wasInSelectMode && dx > dy * 1.15f) {
+                                                ch.consume()
+                                                return@withTimeoutOrNull true
                                             } else {
-                                                for (i in lo..hi) latestOnDragSelectPath(list[i].path)
+                                                return@withTimeoutOrNull false
                                             }
-                                        }
-
-                                        applyRange(anchorIdx)
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-
-                                        var autoScrollJob: kotlinx.coroutines.Job? = null
-                                        try {
-                                            autoScrollJob = scope.launch {
-                                                while (true) {
-                                                    val vpH = size.height.toFloat()
-                                                    val y = currentPos.y
-                                                    val scrollDelta = when {
-                                                        y > vpH - autoScrollZonePx && vpH > 0f -> {
-                                                            val t = ((y - (vpH - autoScrollZonePx)) / autoScrollZonePx).coerceIn(0f, 1f)
-                                                            maxAutoScrollPx * t
-                                                        }
-                                                        y < autoScrollZonePx -> {
-                                                            val t = ((autoScrollZonePx - y) / autoScrollZonePx).coerceIn(0f, 1f)
-                                                            -maxAutoScrollPx * t
-                                                        }
-                                                        else -> 0f
-                                                    }
-                                                    if (scrollDelta != 0f) {
-                                                        gridState.scrollBy(scrollDelta)
-                                                        val h = hitTestMediaAt(currentPos)
-                                                        if (h != null && h.first != lastRangeEndIdx) {
-                                                            lastRangeEndIdx = h.first
-                                                            applyRange(h.first)
-                                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                        }
-                                                    }
-                                                    kotlinx.coroutines.delay(16L)
-                                                }
-                                            }
-
-                                            while (true) {
-                                                val ev = awaitPointerEvent(PointerEventPass.Initial)
-                                                val ch = ev.changes.firstOrNull { it.id == downId }
-                                                ev.changes.forEach { it.consume() }
-                                                if (ch == null || !ch.pressed) break
-                                                currentPos = ch.position
-                                                val h = hitTestMediaAt(currentPos)
-                                                if (h != null && h.first != lastRangeEndIdx) {
-                                                    lastRangeEndIdx = h.first
-                                                    applyRange(h.first)
-                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                }
-                                            }
-                                        } finally {
-                                            autoScrollJob?.cancel()
                                         }
                                     }
                                 }
-                            } else {
-                                base
-                                    .onGloballyPositioned { gridOriginInRoot = it.positionInRoot() }
-                                    .pointerInput(gridIndexToMedia) {
-                                        val touchSlop = viewConfiguration.touchSlop
-                                        val holdTimeoutMs = 340L
-                                        val hitPadPx = 20.dp.toPx()
-                                        awaitEachGesture {
-                                            val down = awaitFirstDown(requireUnconsumed = false)
-                                            val downPos = down.position
-                                            val downId = down.id
 
-                                            // Wait for steady single-finger hold (~340ms) without moving past touchSlop
-                                            var cancelled = false
-                                            val waited = withTimeoutOrNull(holdTimeoutMs) {
-                                                while (true) {
-                                                    val ev = awaitPointerEvent(PointerEventPass.Initial)
-                                                    val pressed = ev.changes.filter { it.pressed }
-                                                    if (pressed.size != 1) {
-                                                        cancelled = true
-                                                        return@withTimeoutOrNull true
-                                                    }
-                                                    val ch = ev.changes.firstOrNull { it.id == downId }
-                                                    if (ch == null || !ch.pressed) {
-                                                        cancelled = true
-                                                        return@withTimeoutOrNull true
-                                                    }
-                                                    val dist = hypot(
-                                                        (ch.position.x - downPos.x).toDouble(),
-                                                        (ch.position.y - downPos.y).toDouble()
-                                                    ).toFloat()
-                                                    if (dist > touchSlop) {
-                                                        cancelled = true
-                                                        return@withTimeoutOrNull true
-                                                    }
+                                val dragActivated = waitResult != false
+                                if (!dragActivated) return@awaitEachGesture
+
+                                val anchorMedia = anchorHit.second
+                                val selectMode = if (wasInSelectMode) {
+                                    anchorMedia.path !in latestSelectedPaths
+                                } else {
+                                    true
+                                }
+
+                                // Paint/Brush mode: ONLY tiles directly touched by your finger change state (once per stroke).
+                                // Never unselects upper rows or auto-selects skipped side tiles!
+                                val visited = HashSet<String>()
+                                var workingSet = latestSelectedPaths.toMutableSet()
+
+                                fun paintMedia(media: MediaItem) {
+                                    if (!visited.add(media.path)) return
+                                    val changed = if (selectMode) {
+                                        workingSet.add(media.path)
+                                    } else {
+                                        workingSet.remove(media.path)
+                                    }
+                                    val cb = latestOnSelectionChange
+                                    if (cb != null) {
+                                        cb(workingSet.toSet())
+                                    } else if (selectMode) {
+                                        latestOnDragSelectPath(media.path)
+                                    }
+                                    if (changed) {
+                                        haptic.performHapticFeedback(
+                                            if (!wasInSelectMode && visited.size == 1) HapticFeedbackType.LongPress
+                                            else HapticFeedbackType.TextHandleMove
+                                        )
+                                    }
+                                }
+
+                                paintMedia(anchorMedia)
+
+                                var autoScrollJob: kotlinx.coroutines.Job? = null
+                                try {
+                                    autoScrollJob = scope.launch {
+                                        while (true) {
+                                            val vpH = size.height.toFloat()
+                                            val y = currentPos.y
+                                            val scrollDelta = when {
+                                                y > vpH - autoScrollZonePx && vpH > 0f -> {
+                                                    val t = ((y - (vpH - autoScrollZonePx)) / autoScrollZonePx).coerceIn(0f, 1f)
+                                                    maxAutoScrollPx * t
                                                 }
+                                                y < autoScrollZonePx -> {
+                                                    val t = ((autoScrollZonePx - y) / autoScrollZonePx).coerceIn(0f, 1f)
+                                                    -maxAutoScrollPx * t
+                                                }
+                                                else -> 0f
                                             }
-                                            if (cancelled || waited != null) return@awaitEachGesture
-
-                                            // Long-press fired! Find the exact grid item under downPos
-                                            val heldMedia = hitTestMediaAt(downPos)?.second
-                                                ?: return@awaitEachGesture
-
-                                            peekActionBounds.clear()
-                                            peekCardBounds = null
-                                            peekHoveredAction = null
-                                            peekVideoScrubFrac = null
-                                            peekItem = heldMedia
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-
-                                            var lastHovered: PeekHoldAction? = null
-                                            try {
-                                                // Intercept in PointerEventPass.Initial so LazyVerticalGrid scroll & child clicks
-                                                // NEVER steal or cancel the gesture while sliding to the action pills!
-                                                while (true) {
-                                                    val ev = awaitPointerEvent(PointerEventPass.Initial)
-                                                    val ch = ev.changes.firstOrNull { it.id == downId }
-                                                    ev.changes.forEach { it.consume() }
-                                                    if (ch == null || !ch.pressed) break
-
-                                                    val fingerRoot = ch.position + gridOriginInRoot
-                                                    var hovered: PeekHoldAction? = null
-                                                    for ((act, rect) in peekActionBounds) {
-                                                        if (fingerRoot.x in (rect.left - 8f)..(rect.right + 8f) &&
-                                                            fingerRoot.y in (rect.top - hitPadPx)..(rect.bottom + hitPadPx)
-                                                        ) {
-                                                            hovered = act
-                                                            break
-                                                        }
-                                                    }
-                                                    if (hovered != lastHovered) {
-                                                        lastHovered = hovered
-                                                        peekHoveredAction = hovered
-                                                        if (hovered != null) {
-                                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                        }
-                                                    }
-
-                                                    // If holding a video and finger is over the preview card, scrub horizontally live!
-                                                    val cardRect = peekCardBounds
-                                                    if (heldMedia.isVideo && hovered == null && cardRect != null &&
-                                                        fingerRoot.y in cardRect.top..cardRect.bottom &&
-                                                        cardRect.width > 1f
-                                                    ) {
-                                                        val frac = ((fingerRoot.x - cardRect.left) / cardRect.width).coerceIn(0f, 1f)
-                                                        peekVideoScrubFrac = frac
-                                                    } else {
-                                                        peekVideoScrubFrac = null
-                                                    }
-                                                }
-                                            } finally {
-                                                val chosen = lastHovered
-                                                peekItem = null
-                                                peekHoveredAction = null
-                                                peekVideoScrubFrac = null
-                                                if (chosen != null) {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                    when (chosen) {
-                                                        PeekHoldAction.MOVE -> onMoveToFolder(heldMedia)
-                                                        PeekHoldAction.FAVORITE -> onToggleFavorite(heldMedia)
-                                                        PeekHoldAction.SELECT -> onItemLongClick(heldMedia)
-                                                        PeekHoldAction.TRASH -> onMoveToTrash(heldMedia)
-                                                    }
-                                                }
+                                            if (scrollDelta != 0f) {
+                                                gridState.scrollBy(scrollDelta)
+                                                hitTestMediaAt(currentPos)?.second?.let { paintMedia(it) }
                                             }
+                                            kotlinx.coroutines.delay(16L)
                                         }
                                     }
+
+                                    while (true) {
+                                        val ev = awaitPointerEvent(PointerEventPass.Initial)
+                                        val ch = ev.changes.firstOrNull { it.id == downId }
+                                        ev.changes.forEach { it.consume() }
+                                        if (ch == null || !ch.pressed) break
+                                        currentPos = ch.position
+                                        hitTestMediaAt(currentPos)?.second?.let { paintMedia(it) }
+                                    }
+                                } finally {
+                                    autoScrollJob?.cancel()
+                                }
                             }
                         },
                     contentPadding = PaddingValues(
@@ -855,7 +753,7 @@ fun LibraryGrid(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = "Belum ada foto atau video ditemukan.",
+                                    text = strings.emptyMedia,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     style = MaterialTheme.typography.bodyLarge
                                 )
@@ -1082,7 +980,7 @@ fun LibraryGrid(
                         )
                     }
                     Text(
-                        text = if (isUnlockedState) "Lepas untuk buka Brankas" else "Tarik untuk Brankas Privat",
+                        text = if (isUnlockedState) strings.releaseToOpenVault else strings.pullForVault,
                         color = MaterialTheme.colorScheme.onBackground,
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.SemiBold
@@ -1123,13 +1021,13 @@ fun LibraryGrid(
         ) {
             GlassCircleButton(
                 icon = IosIcons.Ellipsis,
-                contentDescription = "Menu",
+                contentDescription = strings.menu,
                 hazeState = gridHazeState,
                 liquidGlassEnabled = liquidGlassEnabled,
                 reduceDynamicBlur = reduceDynamicBlur,
                 onClick = { showMainMenu = !showMainMenu },
-                size = 42.dp,
-                iconSize = 21.dp
+                size = 48.dp,
+                iconSize = 25.dp
             )
         }
 
@@ -1192,7 +1090,7 @@ fun LibraryGrid(
             ) {
                 if (onStartSelectMode != null) {
                     IosMenuRow(
-                        label = "Pilih Item",
+                        label = strings.selectItems,
                         icon = Icons.Rounded.CheckCircle,
                         tint = menuFg,
                         onClick = {
@@ -1204,7 +1102,7 @@ fun LibraryGrid(
                 }
                 if (onOpenSwipeCleaner != null) {
                     IosMenuRow(
-                        label = "Swipe Sortir",
+                        label = strings.swipeSort,
                         icon = Icons.Rounded.AutoAwesome,
                         tint = Color(0xFF0A84FF),
                         labelColor = menuFg,
@@ -1217,7 +1115,7 @@ fun LibraryGrid(
                 }
                 if (onOpenScreenshotCleaner != null) {
                     IosMenuRow(
-                        label = "Bersihkan SS",
+                        label = strings.cleanScreenshots,
                         icon = Icons.Rounded.CleaningServices,
                         tint = Color(0xFFFF9F0A),
                         labelColor = menuFg,
@@ -1230,7 +1128,7 @@ fun LibraryGrid(
                 }
                 if (onOpenFavorites != null) {
                     IosMenuRow(
-                        label = "Favorit",
+                        label = strings.favorites,
                         icon = IosIcons.HeartFilled,
                         tint = Color(0xFFFF375F),
                         labelColor = menuFg,
@@ -1243,7 +1141,7 @@ fun LibraryGrid(
                 }
                 if (onOpenSettings != null) {
                     IosMenuRow(
-                        label = "Setelan",
+                        label = strings.tabSettings,
                         icon = IosIcons.Settings,
                         tint = menuFg,
                         onClick = {
@@ -1255,7 +1153,7 @@ fun LibraryGrid(
                 }
                 if (onOpenTrash != null) {
                     IosMenuRow(
-                        label = "Trash",
+                        label = strings.trash,
                         icon = IosIcons.Trash,
                         tint = Color(0xFFFF453A),
                         onClick = {
@@ -1300,45 +1198,165 @@ fun LibraryGrid(
                 ) {
                     GlassCircleButton(
                         icon = Icons.Rounded.Close,
-                        contentDescription = "Batal Pilih",
+                        contentDescription = strings.cancel,
                         hazeState = gridHazeState,
                         liquidGlassEnabled = liquidGlassEnabled,
                         reduceDynamicBlur = reduceDynamicBlur,
-                        onClick = onClearSelection,
-                        size = 40.dp,
-                        iconSize = 20.dp
+                        onClick = {
+                            showSelectionMenu = false
+                            onClearSelection()
+                        },
+                        size = 46.dp,
+                        iconSize = 22.dp
                     )
                     GlassPillButton(
-                        text = "${selectedPaths.size} dipilih",
+                        text = strings.selectedCount(selectedPaths.size),
                         hazeState = gridHazeState,
                         liquidGlassEnabled = liquidGlassEnabled,
                         reduceDynamicBlur = reduceDynamicBlur,
                         onClick = {}
                     )
                 }
-                val allSelected = items.isNotEmpty() && selectedPaths.size >= items.size
-                GlassPillButton(
-                    text = if (allSelected) "Batal Semua" else "Pilih Semua",
+                GlassCircleButton(
+                    icon = IosIcons.Ellipsis,
+                    contentDescription = strings.more,
                     hazeState = gridHazeState,
                     liquidGlassEnabled = liquidGlassEnabled,
                     reduceDynamicBlur = reduceDynamicBlur,
-                    onClick = onToggleSelectAll
+                    onClick = { showSelectionMenu = !showSelectionMenu },
+                    size = 48.dp,
+                    iconSize = 25.dp
                 )
             }
         }
 
-        // iOS 26 Liquid Glass Hold-Slide-Release Peek & Video Scrub Overlay
-        MediaPeekOverlay(
-            item = peekItem,
-            isFavorite = peekItem?.let { it.path in favorites } == true,
-            hoveredAction = peekHoveredAction,
-            videoScrubFraction = peekVideoScrubFrac,
-            hazeState = gridHazeState,
-            liquidGlassEnabled = liquidGlassEnabled,
-            reduceDynamicBlur = reduceDynamicBlur,
-            onActionBoundsChanged = { action, rect -> peekActionBounds[action] = rect },
-            onCardBoundsChanged = { rect -> peekCardBounds = rect }
-        )
+        // Scrim to dismiss Selection Action Menu
+        if (showSelectionMenu && inSelectionMode) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { showSelectionMenu = false }
+            )
+        }
+
+        // Liquid Glass Selection Actions Menu (replaces bottom selection dock!)
+        AnimatedVisibility(
+            visible = showSelectionMenu && inSelectionMode,
+            enter = fadeIn(tween(150)) + scaleIn(
+                initialScale = 0.86f,
+                transformOrigin = TransformOrigin(1f, 0f),
+                animationSpec = spring(dampingRatio = 0.72f, stiffness = 460f)
+            ),
+            exit = fadeOut(tween(120)) + scaleOut(
+                targetScale = 0.90f,
+                transformOrigin = TransformOrigin(1f, 0f),
+                animationSpec = tween(120)
+            ),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .statusBarsPadding()
+                .padding(top = 64.dp, end = 16.dp)
+        ) {
+            val menuShape = RoundedCornerShape(22.dp)
+            val menuFg = if (isDark) Color.White else Color(0xFF111113)
+            val dividerColor = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
+            val allSelected = items.isNotEmpty() && selectedPaths.size >= items.size
+            val hasSelected = selectedPaths.isNotEmpty()
+            Column(
+                modifier = Modifier
+                    .width(226.dp)
+                    .shadow(
+                        elevation = if (isDark) 24.dp else 14.dp,
+                        shape = menuShape,
+                        ambientColor = Color.Black.copy(alpha = 0.45f),
+                        spotColor = Color.Black.copy(alpha = 0.45f)
+                    )
+                    .liquidGlass(
+                        hazeState = gridHazeState,
+                        liquidGlassEnabled = liquidGlassEnabled,
+                        reduceDynamicBlur = reduceDynamicBlur,
+                        shape = menuShape,
+                        elevatedPopover = true
+                    )
+                    .padding(vertical = 6.dp)
+            ) {
+                IosMenuRow(
+                    label = if (allSelected) strings.deselectAll else strings.selectAll,
+                    icon = Icons.Rounded.CheckCircle,
+                    tint = menuFg,
+                    onClick = {
+                        showSelectionMenu = false
+                        onToggleSelectAll()
+                    }
+                )
+                if (hasSelected) {
+                    if (onBatchShare != null) {
+                        HorizontalDivider(thickness = 0.6.dp, color = dividerColor, modifier = Modifier.padding(horizontal = 14.dp))
+                        IosMenuRow(
+                            label = strings.share,
+                            icon = IosIcons.Share,
+                            tint = menuFg,
+                            onClick = {
+                                showSelectionMenu = false
+                                onBatchShare()
+                            }
+                        )
+                    }
+                    if (onBatchToggleFavorite != null) {
+                        HorizontalDivider(thickness = 0.6.dp, color = dividerColor, modifier = Modifier.padding(horizontal = 14.dp))
+                        IosMenuRow(
+                            label = strings.favorite,
+                            icon = IosIcons.HeartFilled,
+                            tint = Color(0xFFFF375F),
+                            labelColor = menuFg,
+                            onClick = {
+                                showSelectionMenu = false
+                                onBatchToggleFavorite()
+                            }
+                        )
+                    }
+                    if (onBatchMoveFolder != null) {
+                        HorizontalDivider(thickness = 0.6.dp, color = dividerColor, modifier = Modifier.padding(horizontal = 14.dp))
+                        IosMenuRow(
+                            label = strings.moveToFolder,
+                            icon = IosIcons.FolderMove,
+                            tint = menuFg,
+                            onClick = {
+                                showSelectionMenu = false
+                                onBatchMoveFolder()
+                            }
+                        )
+                    }
+                    if (onBatchHideToVault != null) {
+                        HorizontalDivider(thickness = 0.6.dp, color = dividerColor, modifier = Modifier.padding(horizontal = 14.dp))
+                        IosMenuRow(
+                            label = strings.hideToVault,
+                            icon = IosIcons.Lock,
+                            tint = menuFg,
+                            onClick = {
+                                showSelectionMenu = false
+                                onBatchHideToVault()
+                            }
+                        )
+                    }
+                    if (onBatchMoveToTrash != null) {
+                        HorizontalDivider(thickness = 0.6.dp, color = dividerColor, modifier = Modifier.padding(horizontal = 14.dp))
+                        IosMenuRow(
+                            label = strings.moveToTrash,
+                            icon = IosIcons.Trash,
+                            tint = Color(0xFFFF453A),
+                            onClick = {
+                                showSelectionMenu = false
+                                onBatchMoveToTrash()
+                            }
+                        )
+                    }
+                }
+            }
+        }
 
         // Floating circular Liquid Glass back button inside Albums (when not selecting)
         AnimatedVisibility(
@@ -1358,7 +1376,7 @@ fun LibraryGrid(
         ) {
             GlassCircleButton(
                 icon = IosIcons.ChevronLeft,
-                contentDescription = "Kembali",
+                contentDescription = strings.back,
                 hazeState = gridHazeState,
                 liquidGlassEnabled = liquidGlassEnabled,
                 reduceDynamicBlur = reduceDynamicBlur,
@@ -1657,6 +1675,7 @@ private fun formatDuration(ms: Long): String {
         String.format(Locale.US, "%d:%02d:%02d", hrs, min, sec)
     } else {
         String.format(Locale.US, "%d:%02d", min, sec)
+    }
     }
 }
 

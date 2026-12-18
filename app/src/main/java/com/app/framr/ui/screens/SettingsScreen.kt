@@ -81,11 +81,18 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.app.framr.R
+import androidx.compose.material.icons.outlined.Language
 import com.app.framr.data.AppIconVariant
+import com.app.framr.data.AppLanguage
+import com.app.framr.ui.i18n.LocalStrings
 import com.app.framr.data.FramrSettings
 import com.app.framr.data.ScrollDateMode
 import com.app.framr.data.ThemeMode
+import androidx.compose.runtime.CompositionLocalProvider
 import com.app.framr.ui.components.GlassCircleButton
+import com.app.framr.ui.components.LocalLiquidBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.app.framr.ui.components.LiquidGlassSlider
 import com.app.framr.ui.components.IosIcons
 import com.app.framr.ui.components.bouncyClickable
@@ -101,6 +108,7 @@ import kotlin.math.roundToInt
 fun SettingsScreen(
     settings: FramrSettings,
     trashCount: Int,
+    onLanguageChange: (AppLanguage) -> Unit = {},
     onGridColumnsChange: (Int) -> Unit,
     onScrollDateModeChange: (ScrollDateMode) -> Unit,
     onVideoSeekSecondsChange: (Int) -> Unit = {},
@@ -108,12 +116,14 @@ fun SettingsScreen(
     onOpenTrash: () -> Unit,
     onResetDefaults: () -> Unit
 ) {
+    val strings = LocalStrings.current
+    val isId = strings.language == AppLanguage.INDONESIAN
     val context = LocalContext.current
     val appVersion = remember(context) {
         runCatching {
             val v = context.packageManager.getPackageInfo(context.packageName, 0).versionName
-            if (!v.isNullOrBlank()) "v$v" else "v1.8.2"
-        }.getOrDefault("v1.8.2")
+            if (!v.isNullOrBlank()) "v$v" else "v1.0.0"
+        }.getOrDefault("v1.0.0")
     }
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val onBg = MaterialTheme.colorScheme.onBackground
@@ -129,35 +139,85 @@ fun SettingsScreen(
     ) {
         item {
             Text(
-                text = "Setelan",
+                text = strings.settingsTitle,
                 style = MaterialTheme.typography.displayLarge,
                 color = onBg,
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
             )
         }
 
+        // Group 0: Language (100% Pure Indonesian or Pure English)
+        item {
+            SettingsSection(title = strings.sectionLanguage.uppercase()) {
+                SettingsCard {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Outlined.Language,
+                                contentDescription = null,
+                                tint = onBg,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(Modifier.width(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = strings.languageLabel,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    color = onBg
+                                )
+                                Text(
+                                    text = strings.languageSub,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = muted
+                                )
+                            }
+                        }
+                        BouncySegmentedRow(
+                            options = listOf(
+                                AppLanguage.INDONESIAN to "Indonesia",
+                                AppLanguage.ENGLISH to "English"
+                            ),
+                            selected = settings.language,
+                            onSelect = onLanguageChange
+                        )
+                    }
+                }
+            }
+        }
+
         // Group 1: Storage & Privacy
         item {
-            SettingsSection(title = "PENYIMPANAN & PRIVASI") {
+            SettingsSection(title = if (isId) "PENYIMPANAN & PRIVASI" else "STORAGE & PRIVACY") {
                 SettingsCard {
                     SettingsNavRow(
                         icon = IosIcons.Trash,
-                        title = "Trash",
-                        subtitle = "$trashCount item · hapus otomatis 15 hari",
+                        title = strings.trash,
+                        subtitle = if (isId) "${strings.itemsCount(trashCount)} · hapus otomatis 15 hari" else "${strings.itemsCount(trashCount)} · auto-delete in 15 days",
                         onClick = onOpenTrash
                     )
                 }
             }
         }
 
-        // Group 2: Preferences (mirrors BitChord Appearance entry + quick grid density)
+        // Group 2: Preferences
         item {
-            SettingsSection(title = "PENGATURAN") {
+            SettingsSection(title = if (isId) "PENGATURAN" else "PREFERENCES") {
                 SettingsCard {
+                    val iconLabel = when (settings.iconVariant) {
+                        AppIconVariant.LIGHT -> if (isId) "Terang" else "Light"
+                        AppIconVariant.DARK -> if (isId) "Gelap" else "Dark"
+                        AppIconVariant.STONE -> if (isId) "Batu" else "Stone"
+                    }
                     SettingsNavRow(
                         icon = Icons.Outlined.Brush,
-                        title = "Tampilan",
-                        subtitle = "${settings.themeMode.label} · ${if (settings.liquidGlassEnabled) "Liquid Glass" else "Solid"} · Ikon ${settings.iconVariant.label}",
+                        title = strings.sectionAppearance,
+                        subtitle = "${strings.themeLabel(settings.themeMode)} · ${if (settings.liquidGlassEnabled) strings.liquidGlassTitle else if (isId) "Padat" else "Solid"} · ${if (isId) "Ikon" else "Icon"} $iconLabel",
                         onClick = onOpenAppearance
                     )
                     SettingsHairline()
@@ -188,7 +248,7 @@ fun SettingsScreen(
                             )
                             Spacer(Modifier.width(14.dp))
                             Text(
-                                text = "Ukuran Grid",
+                                text = strings.gridSize,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Medium,
                                 color = onBg,
@@ -201,7 +261,7 @@ fun SettingsScreen(
                                     .padding(horizontal = 10.dp, vertical = 4.dp)
                             ) {
                                 Text(
-                                    text = "$previewCols Kolom",
+                                    text = strings.gridColumnsLabel(previewCols),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = onBg,
                                     fontWeight = FontWeight.SemiBold
@@ -273,16 +333,16 @@ fun SettingsScreen(
                         Spacer(Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Scroll & Label Tanggal",
+                                text = strings.scrollDateIndicator,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Medium,
                                 color = onBg
                             )
                             Text(
                                 text = when (settings.scrollDateMode) {
-                                    ScrollDateMode.MONTH_YEAR -> "Tampilkan bulan & tahun saat scroll"
-                                    ScrollDateMode.FULL_DATE -> "Tampilkan tanggal lengkap saat scroll"
-                                    ScrollDateMode.OFF -> "Sembunyikan tombol scroll samping"
+                                    ScrollDateMode.MONTH_YEAR -> if (isId) "Tampilkan bulan & tahun saat gulir" else "Show month & year while scrolling"
+                                    ScrollDateMode.FULL_DATE -> if (isId) "Tampilkan tanggal lengkap saat gulir" else "Show full date while scrolling"
+                                    ScrollDateMode.OFF -> if (isId) "Sembunyikan tombol gulir samping" else "Hide side scroll scrubber"
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = muted
@@ -290,7 +350,7 @@ fun SettingsScreen(
                         }
                         Spacer(Modifier.width(8.dp))
                         CompactToggleChip(
-                            label = settings.scrollDateMode.shortLabel,
+                            label = strings.scrollDateLabel(settings.scrollDateMode),
                             isDark = isDark,
                             onClick = {
                                 val next = when (settings.scrollDateMode) {
@@ -331,13 +391,13 @@ fun SettingsScreen(
                             Spacer(Modifier.width(14.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Loncat Video",
+                                    text = strings.videoJumpSeconds,
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Medium,
                                     color = onBg
                                 )
                                 Text(
-                                    text = "Tap 2× sisi kiri/kanan & tombol lompat",
+                                    text = if (isId) "Ketuk 2× sisi kiri/kanan & tombol lompat" else "Double-tap left/right & skip buttons",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = muted
                                 )
@@ -350,7 +410,7 @@ fun SettingsScreen(
                                     .padding(horizontal = 10.dp, vertical = 4.dp)
                             ) {
                                 Text(
-                                    text = "$previewSec dtk",
+                                    text = strings.secondsShort(previewSec),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = onBg,
                                     fontWeight = FontWeight.SemiBold
@@ -390,7 +450,7 @@ fun SettingsScreen(
                             listOf(5, 10, 15, 30).forEach { presetSec ->
                                 val isCurrent = previewSec == presetSec
                                 Text(
-                                    text = "${presetSec} dtk",
+                                    text = strings.secondsShort(presetSec),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (isCurrent) onBg else muted,
                                     fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
@@ -412,7 +472,7 @@ fun SettingsScreen(
 
         // Group 3: Proper Card / Column for App & Creator Info (never loose plain text!)
         item {
-            SettingsSection(title = "TENTANG FRAMR") {
+            SettingsSection(title = if (isId) "TENTANG FRAMR" else "ABOUT FRAMR") {
                 SettingsCard {
                     Row(
                         modifier = Modifier
@@ -448,7 +508,7 @@ fun SettingsScreen(
                                 color = onBg
                             )
                             Text(
-                                text = "Aplikasi galeri untuk mengatur dan melihat foto serta video di perangkatmu.",
+                                text = if (isId) "Aplikasi galeri untuk mengatur dan melihat foto serta video di perangkatmu." else "Gallery app to organize and view photos and videos on your device.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = muted
                             )
@@ -469,7 +529,7 @@ fun SettingsScreen(
                         }
                     }
                     SettingsHairline()
-                    SettingsMetaRow(label = "Pembuat", value = "mfkm_")
+                    SettingsMetaRow(label = if (isId) "Pembuat" else "Creator", value = "mfkm_")
                     SettingsHairline()
                     Row(
                         modifier = Modifier
@@ -490,7 +550,7 @@ fun SettingsScreen(
                                 modifier = Modifier.size(20.dp)
                             )
                             Text(
-                                text = "Reset ke Setelan Default",
+                                text = strings.resetDefaults,
                                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
                                 color = Color(0xFFFF453A)
                             )
@@ -524,27 +584,35 @@ fun AppearanceScreen(
     onReduceAnimationChange: (Boolean) -> Unit,
     onIconChange: (AppIconVariant) -> Unit
 ) {
+    val strings = LocalStrings.current
+    val isId = strings.language == AppLanguage.INDONESIAN
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val onBg = MaterialTheme.colorScheme.onBackground
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
 
+    val appBg = MaterialTheme.colorScheme.background
+    val appearanceBackdrop = rememberLayerBackdrop {
+        drawRect(appBg)
+        drawContent()
+    }
     BackHandler(onBack = onBack)
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(appBg)
     ) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
+                .layerBackdrop(appearanceBackdrop)
                 .statusBarsPadding(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 64.dp, bottom = 140.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             item {
                 Text(
-                    text = "Tampilan",
+                    text = strings.sectionAppearance,
                     style = MaterialTheme.typography.displayLarge,
                     color = onBg,
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
@@ -569,14 +637,14 @@ fun AppearanceScreen(
                             )
                             Spacer(Modifier.width(12.dp))
                             Text(
-                                text = "Tema",
+                                text = strings.themeModeTitle,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Medium,
                                 color = onBg
                             )
                         }
                         BouncySegmentedRow(
-                            options = ThemeMode.entries.map { it to it.label },
+                            options = ThemeMode.entries.map { it to strings.themeLabel(it) },
                             selected = settings.themeMode,
                             onSelect = onThemeChange
                         )
@@ -592,9 +660,9 @@ fun AppearanceScreen(
                         }
                         val pct = (sliderValue * 100f).roundToInt()
                         val darknessLabel = when {
-                            sliderValue <= 0.25f -> "Abu-abu"
-                            sliderValue <= 0.75f -> "Gelap"
-                            else -> "Hitam Pekat"
+                            sliderValue <= 0.25f -> if (isId) "Abu-abu" else "Grey"
+                            sliderValue <= 0.75f -> if (isId) "Gelap" else "Dark"
+                            else -> if (isId) "Hitam Pekat" else "Pure Black"
                         }
                         val haptic = LocalHapticFeedback.current
                         Column(modifier = Modifier.fillMaxWidth()) {
@@ -617,7 +685,7 @@ fun AppearanceScreen(
                                     )
                                     Spacer(Modifier.width(12.dp))
                                     Text(
-                                        text = "Tingkat Kegelapan",
+                                        text = strings.darknessTitle,
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Medium,
                                         color = onBg,
@@ -661,9 +729,9 @@ fun AppearanceScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     listOf(
-                                        0.0f to "Abu-abu",
-                                        0.5f to "Sedang",
-                                        1.0f to "Hitam Pekat"
+                                        0.0f to (if (isId) "Abu-abu" else "Grey"),
+                                        0.5f to (if (isId) "Sedang" else "Medium"),
+                                        1.0f to (if (isId) "Hitam Pekat" else "Pure Black")
                                     ).forEach { (preset, label) ->
                                         val isNear = kotlin.math.abs(sliderValue - preset) < 0.12f
                                         Text(
@@ -702,19 +770,19 @@ fun AppearanceScreen(
                         Spacer(Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Font",
+                                text = if (isId) "Huruf" else "Font",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Medium,
                                 color = onBg
                             )
                             Text(
-                                text = "Inter · Proporsi & bobot bergaya iOS",
+                                text = if (isId) "Inter · Proporsi & bobot bergaya iOS" else "Inter · iOS-style proportions & weights",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = muted
                             )
                         }
                         Text(
-                            text = "Aktif",
+                            text = if (isId) "Aktif" else "Active",
                             style = MaterialTheme.typography.bodyMedium,
                             color = muted,
                             fontWeight = FontWeight.Medium
@@ -725,28 +793,28 @@ fun AppearanceScreen(
 
             // Card 2: Liquid Glass & Smoothness toggles (iOS bouncy green switches!)
             item {
-                SettingsSection(title = "EFEK & ANIMASI") {
+                SettingsSection(title = if (isId) "EFEK & ANIMASI" else "EFFECTS & MOTION") {
                     SettingsCard {
                         SettingsSwitchRow(
                             icon = Icons.Outlined.AutoAwesome,
-                            title = "Liquid Glass",
-                            subtitle = "Kaca buram & kilau lensa pada dock mengambang serta tombol kontrol",
+                            title = strings.liquidGlassTitle,
+                            subtitle = if (isId) "Efek kaca cair & bias lensa pada tombol serta bilah mengambang" else "Refractive glass lensing on floating controls and navigation bar",
                             checked = settings.liquidGlassEnabled,
                             onCheckedChange = onLiquidGlassChange
                         )
                         SettingsHairline()
                         SettingsSwitchRow(
                             icon = Icons.Outlined.BlurOff,
-                            title = "Kurangi Blur Dinamis",
-                            subtitle = "Gunakan latar kaca solid untuk performa ekstra ringan",
+                            title = strings.reduceBlurTitle,
+                            subtitle = if (isId) "Gunakan latar kaca padat untuk performa ekstra ringan" else "Use solid frosted surfaces for lighter GPU performance",
                             checked = settings.reduceDynamicBlur,
                             onCheckedChange = onReduceBlurChange
                         )
                         SettingsHairline()
                         SettingsSwitchRow(
                             icon = Icons.Outlined.Animation,
-                            title = "Kurangi Animasi",
-                            subtitle = "Mengurangi efek pegas & peregangan lensa dock",
+                            title = strings.reduceAnimTitle,
+                            subtitle = if (isId) "Mengurangi efek pegas dan transisi gerak" else "Reduce spring physics and motion transitions",
                             checked = settings.reduceAnimation,
                             onCheckedChange = onReduceAnimationChange
                         )
@@ -756,7 +824,7 @@ fun AppearanceScreen(
 
             // Card 3: Fluid F App Icon selector (neutral, flat, NO liquid glass on home icon!)
             item {
-                SettingsSection(title = "IKON APLIKASI (FLUID F)") {
+                SettingsSection(title = if (isId) "IKON APLIKASI" else "APP ICON") {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -809,7 +877,7 @@ fun AppearanceScreen(
                                     )
                                 }
                                 Text(
-                                    text = variant.label,
+                                    text = when (variant) { AppIconVariant.LIGHT -> if (isId) "Terang" else "Light"; AppIconVariant.DARK -> if (isId) "Gelap" else "Dark"; AppIconVariant.STONE -> if (isId) "Batu" else "Stone" },
                                     color = onBg,
                                     fontSize = 12.5.sp,
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
@@ -821,19 +889,21 @@ fun AppearanceScreen(
             }
         }
 
-        // Floating circular Liquid Glass back button (exact BitChord position!)
-        GlassCircleButton(
-            icon = IosIcons.ChevronLeft,
-            contentDescription = "Kembali",
-            hazeState = hazeState,
-            liquidGlassEnabled = settings.liquidGlassEnabled,
-            reduceDynamicBlur = settings.reduceDynamicBlur,
-            onClick = onBack,
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .statusBarsPadding()
-                .padding(start = 16.dp, top = 12.dp)
-        )
+        // Floating circular Liquid Glass back button (Kyant0 Refractive Liquid Glass!)
+        CompositionLocalProvider(LocalLiquidBackdrop provides appearanceBackdrop) {
+            GlassCircleButton(
+                icon = IosIcons.ChevronLeft,
+                contentDescription = strings.back,
+                hazeState = hazeState,
+                liquidGlassEnabled = settings.liquidGlassEnabled,
+                reduceDynamicBlur = settings.reduceDynamicBlur,
+                onClick = onBack,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .statusBarsPadding()
+                    .padding(start = 16.dp, top = 12.dp)
+            )
+        }
     }
 }
 

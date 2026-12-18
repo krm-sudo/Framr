@@ -14,6 +14,11 @@ import kotlinx.coroutines.flow.map
 
 private val Context.dataStore by preferencesDataStore(name = "framr_settings")
 
+enum class AppLanguage(val code: String, val nativeLabel: String) {
+    INDONESIAN("id", "Indonesia"),
+    ENGLISH("en", "English")
+}
+
 enum class ThemeMode(val label: String) {
     SYSTEM("Sistem"),
     LIGHT("Terang"),
@@ -34,6 +39,7 @@ enum class ScrollDateMode(val label: String, val shortLabel: String) {
 
 @Immutable
 data class FramrSettings(
+    val language: AppLanguage = AppLanguage.INDONESIAN,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val darknessLevel: Float = 1.0f,
     val liquidGlassEnabled: Boolean = true,
@@ -49,6 +55,7 @@ data class FramrSettings(
 
 class AppPreferences(private val context: Context) {
     private object Keys {
+        val LANGUAGE = stringPreferencesKey("app_language")
         val THEME = stringPreferencesKey("theme_mode")
         val DARKNESS_LEVEL = floatPreferencesKey("darkness_level")
         val LIQUID_GLASS = booleanPreferencesKey("liquid_glass_enabled")
@@ -64,6 +71,7 @@ class AppPreferences(private val context: Context) {
 
     val settingsFlow: Flow<FramrSettings> = context.dataStore.data.map { prefs ->
         FramrSettings(
+            language = prefs[Keys.LANGUAGE]?.let { runCatching { AppLanguage.valueOf(it) }.getOrNull() } ?: AppLanguage.INDONESIAN,
             themeMode = prefs[Keys.THEME]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.SYSTEM,
             darknessLevel = (prefs[Keys.DARKNESS_LEVEL] ?: 1.0f).coerceIn(0f, 1f),
             liquidGlassEnabled = prefs[Keys.LIQUID_GLASS] ?: true,
@@ -76,6 +84,10 @@ class AppPreferences(private val context: Context) {
             favorites = prefs[Keys.FAVORITES] ?: emptySet(),
             pinnedAlbums = prefs[Keys.PINNED_ALBUMS] ?: emptySet()
         )
+    }
+
+    suspend fun setLanguage(language: AppLanguage) {
+        context.dataStore.edit { it[Keys.LANGUAGE] = language.name }
     }
 
     suspend fun setThemeMode(mode: ThemeMode) {

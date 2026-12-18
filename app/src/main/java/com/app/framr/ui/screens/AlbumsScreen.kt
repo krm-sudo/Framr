@@ -66,7 +66,9 @@ import coil.request.CachePolicy
 import coil.request.ImageRequest
 import coil.size.Precision
 import com.app.framr.data.AlbumFolder
+import com.app.framr.data.AppLanguage
 import com.app.framr.data.SmartCategory
+import com.app.framr.ui.i18n.LocalStrings
 import com.app.framr.ui.components.bouncyClickable
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -82,6 +84,8 @@ fun AlbumsScreen(
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
+    val strings = LocalStrings.current
+    val isId = strings.language == AppLanguage.INDONESIAN
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
     var memoriesExpanded by remember { mutableStateOf(true) }
@@ -112,7 +116,7 @@ fun AlbumsScreen(
                     .padding(top = 14.dp, bottom = 2.dp)
             ) {
                 Text(
-                    text = "Collections",
+                    text = strings.collectionsTitle,
                     fontSize = 32.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = (-0.7).sp,
@@ -129,7 +133,7 @@ fun AlbumsScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     CollectionSectionHeader(
-                        title = "Sorotan",
+                        title = strings.memoriesTitle,
                         expanded = memoriesExpanded,
                         isDark = isDark,
                         onToggle = { memoriesExpanded = !memoriesExpanded }
@@ -195,7 +199,7 @@ fun AlbumsScreen(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
-                                            text = "${cat.count} item",
+                                            text = strings.itemsCount(cat.count),
                                             color = Color.White.copy(alpha = 0.82f),
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.Medium
@@ -219,7 +223,7 @@ fun AlbumsScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     CollectionSectionHeader(
-                        title = if (pinnedList.isNotEmpty()) "Disematkan & Smart" else "Smart Sortir",
+                        title = if (pinnedList.isNotEmpty()) strings.pinnedAndSmartTitle else (if (isId) "Kategori Pintar" else "Smart Categories"),
                         expanded = pinnedExpanded,
                         isDark = isDark,
                         onToggle = { pinnedExpanded = !pinnedExpanded }
@@ -344,7 +348,7 @@ fun AlbumsScreen(
         item(span = { GridItemSpan(2) }, contentType = "albums_title") {
             Box(modifier = Modifier.padding(top = 6.dp)) {
                 CollectionSectionHeader(
-                    title = "Albums",
+                    title = strings.albumsTitle,
                     subtitle = "${albums.size}",
                     expanded = albumsExpanded,
                     isDark = isDark,
@@ -411,7 +415,7 @@ fun AlbumsScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.PushPin,
-                                contentDescription = "Album disematkan",
+                                contentDescription = if (isId) "Album disematkan" else "Pinned album",
                                 tint = Color.White,
                                 modifier = Modifier.size(13.dp)
                             )
@@ -504,7 +508,7 @@ private fun CollectionSectionHeader(
         ) {
             Icon(
                 imageVector = Icons.Rounded.KeyboardArrowDown,
-                contentDescription = if (expanded) "Tutup bagian" else "Buka bagian",
+                contentDescription = if (expanded) (if (LocalStrings.current.language == AppLanguage.INDONESIAN) "Tutup bagian" else "Collapse section") else (if (LocalStrings.current.language == AppLanguage.INDONESIAN) "Buka bagian" else "Expand section"),
                 tint = if (isDark) Color.White.copy(alpha = 0.85f) else Color(0xFF007AFF),
                 modifier = Modifier
                     .size(18.dp)

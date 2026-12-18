@@ -78,6 +78,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import com.app.framr.ui.i18n.LocalStrings
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -117,6 +119,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.geometry.Size
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -324,24 +327,75 @@ fun Modifier.glassRefraction(
  * Low-haze optical clarity (6dp on floating glass controls, 20dp on elevated modals)
  * with 45-degree directional specular rim lighting.
  */
+/**
+ * Shared Kyant0 LayerBackdrop so EVERY floating button & pill across Framr gets the exact same
+ * refractive Liquid Glass lensing effect as the Search orb.
+ */
+val LocalLiquidBackdrop = staticCompositionLocalOf<Backdrop?> { null }
+
 @Composable
 fun Modifier.liquidGlass(
-    hazeState: HazeState,
+    hazeState: HazeState?,
     liquidGlassEnabled: Boolean = true,
     reduceDynamicBlur: Boolean = false,
     shape: Shape = CircleShape,
     darkOverride: Boolean? = null,
     elevatedPopover: Boolean = false
 ): Modifier {
-    val isDark = darkOverride ?: (MaterialTheme.colorScheme.background.luminance() < 0.5f)
+    val bgColor = MaterialTheme.colorScheme.background
+    val isDark = darkOverride ?: (bgColor.luminance() < 0.5f)
     val useRealBlur = liquidGlassEnabled && !reduceDynamicBlur
+    val sharedBackdrop = LocalLiquidBackdrop.current
 
-    val baseTint = if (isDark) Color(0xFF0A0A0E) else Color(0xFFFFFFFF)
+    // Adaptive glass surface tint: follows the user's grey/darkness theme instead of hardcoded pitch black!
+    val adaptiveDarkTint = if (darkOverride == true) {
+        Color(0xFF1A1A20)
+    } else {
+        Color(
+            red = (bgColor.red * 0.72f + 0.14f).coerceIn(0f, 1f),
+            green = (bgColor.green * 0.72f + 0.14f).coerceIn(0f, 1f),
+            blue = (bgColor.blue * 0.72f + 0.16f).coerceIn(0f, 1f),
+            alpha = 1f
+        )
+    }
+    val baseTint = if (isDark) adaptiveDarkTint else Color(0xFFFFFFFF)
+
+    // Authentic Kyant0 Refractive Liquid Glass (exact same optical lensing engine as the Search orb!)
+    if (useRealBlur && sharedBackdrop != null && !elevatedPopover) {
+        val surfaceTintColor = if (isDark) {
+            baseTint.copy(alpha = 0.24f)
+        } else {
+            Color.White.copy(alpha = 0.28f)
+        }
+        return this
+            .clip(shape)
+            .drawBackdrop(
+                backdrop = sharedBackdrop,
+                shape = { shape },
+                effects = {
+                    vibrancy()
+                    blur(8.dp.toPx())
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        lens(
+                            refractionHeight = 20.dp.toPx(),
+                            refractionAmount = 20.dp.toPx(),
+                            depthEffect = true,
+                            chromaticAberration = true
+                        )
+                    }
+                },
+                onDrawSurface = {
+                    drawRect(color = surfaceTintColor, size = size)
+                }
+            )
+            .bitChordDockHighlight(isDark = isDark)
+    }
+
     val tintAlpha = if (useRealBlur) {
         if (elevatedPopover) {
-            if (isDark) 0.48f else 0.72f
+            if (isDark) 0.58f else 0.78f
         } else {
-            if (isDark) 0.12f else 0.22f
+            if (isDark) 0.28f else 0.34f
         }
     } else {
         if (isDark) 0.88f else 0.94f
@@ -369,9 +423,9 @@ fun Modifier.liquidGlass(
         )
     }
 
-    val outerStroke = if (isDark) Color.Black.copy(alpha = 0.36f) else Color.Black.copy(alpha = 0.07f)
+    val outerStroke = if (isDark) Color.Black.copy(alpha = 0.28f) else Color.Black.copy(alpha = 0.07f)
 
-    val blurMod = if (useRealBlur) {
+    val blurMod = if (useRealBlur && hazeState != null) {
         this
             .clip(shape)
             .hazeEffect(
@@ -379,7 +433,7 @@ fun Modifier.liquidGlass(
                 style = HazeStyle(
                     backgroundColor = baseTint,
                     tint = HazeTint(baseTint.copy(alpha = tintAlpha)),
-                    blurRadius = if (elevatedPopover) 20.dp else 6.dp,
+                    blurRadius = if (elevatedPopover) 20.dp else 8.dp,
                     noiseFactor = 0f
                 )
             )
@@ -407,30 +461,21 @@ fun GlassCircleButton(
     reduceDynamicBlur: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    size: Dp = 46.dp,
-    iconSize: Dp = 21.dp,
+    size: Dp = 48.dp,
+    iconSize: Dp = 25.dp,
     darkOverride: Boolean? = null,
     iconTintOverride: Color? = null
 ) {
     val isDark = darkOverride ?: (MaterialTheme.colorScheme.background.luminance() < 0.5f)
     val iconTint = iconTintOverride ?: if (isDark) Color.White else Color(0xFF111113)
 
-    val glassMod = if (hazeState != null) {
-        Modifier.liquidGlass(
-            hazeState = hazeState,
-            liquidGlassEnabled = liquidGlassEnabled,
-            reduceDynamicBlur = reduceDynamicBlur,
-            shape = CircleShape,
-            darkOverride = darkOverride
-        )
-    } else {
-        val fill = if (isDark) Color(0xFF1C1C1E).copy(alpha = 0.85f) else Color.White.copy(alpha = 0.90f)
-        val rim = if (isDark) Color.White.copy(alpha = 0.30f) else Color.Black.copy(alpha = 0.08f)
-        Modifier
-            .clip(CircleShape)
-            .background(fill)
-            .border(0.85.dp, rim, CircleShape)
-    }
+    val glassMod = Modifier.liquidGlass(
+        hazeState = hazeState,
+        liquidGlassEnabled = liquidGlassEnabled,
+        reduceDynamicBlur = reduceDynamicBlur,
+        shape = CircleShape,
+        darkOverride = darkOverride
+    )
 
     Box(
         modifier = modifier
@@ -472,26 +517,17 @@ fun GlassPillButton(
     val isDark = darkOverride ?: (MaterialTheme.colorScheme.background.luminance() < 0.5f)
     val fg = contentColor ?: if (isDark) Color.White else Color(0xFF111113)
 
-    val glassMod = if (hazeState != null) {
-        Modifier.liquidGlass(
-            hazeState = hazeState,
-            liquidGlassEnabled = liquidGlassEnabled,
-            reduceDynamicBlur = reduceDynamicBlur,
-            shape = CircleShape,
-            darkOverride = darkOverride
-        )
-    } else {
-        val fill = if (isDark) Color(0xFF1C1C1E).copy(alpha = 0.88f) else Color.White.copy(alpha = 0.92f)
-        val rim = if (isDark) Color.White.copy(alpha = 0.28f) else Color.Black.copy(alpha = 0.08f)
-        Modifier
-            .clip(CircleShape)
-            .background(fill)
-            .border(0.85.dp, rim, CircleShape)
-    }
+    val glassMod = Modifier.liquidGlass(
+        hazeState = hazeState,
+        liquidGlassEnabled = liquidGlassEnabled,
+        reduceDynamicBlur = reduceDynamicBlur,
+        shape = CircleShape,
+        darkOverride = darkOverride
+    )
 
     Row(
         modifier = modifier
-            .height(40.dp)
+            .height(44.dp)
             .bouncyClickable(pressedScale = 0.93f, onClick = onClick)
             .shadow(
                 elevation = if (isDark) 10.dp else 6.dp,
@@ -1532,7 +1568,11 @@ fun FloatingGlassDock(
                             )
                             Spacer(Modifier.height(DOCK_ICON_LABEL_GAP))
                             Text(
-                                text = tab.label,
+                                text = when (tab) {
+                                                MainTab.LIBRARY -> LocalStrings.current.tabLibrary
+                                                MainTab.ALBUMS -> LocalStrings.current.tabCollections
+                                                MainTab.SETTINGS -> LocalStrings.current.tabSettings
+                                            },
                                 color = tint,
                                 fontSize = 10.5.sp,
                                 letterSpacing = 0.2.sp,
@@ -1633,7 +1673,7 @@ fun FloatingGlassDock(
                 ) {
                     Icon(
                         imageVector = IosIcons.Search,
-                        contentDescription = "Cari",
+                        contentDescription = LocalStrings.current.search,
                         tint = glassContentColor,
                         modifier = Modifier.size(25.dp)
                     )

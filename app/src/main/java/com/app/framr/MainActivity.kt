@@ -55,6 +55,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -93,8 +94,10 @@ import com.app.framr.data.TrashManager
 import com.app.framr.data.TrashedItem
 import com.app.framr.data.VaultItem
 import com.app.framr.data.VaultManager
+import com.app.framr.data.AppLanguage
 import com.app.framr.ui.components.FloatingGlassDock
-import com.app.framr.ui.components.FloatingSelectionActionBar
+import com.app.framr.ui.i18n.LocalStrings
+import com.app.framr.ui.i18n.stringsFor
 import com.app.framr.ui.components.IosIcons
 import com.app.framr.ui.components.LiquidGlassConfirmOverlay
 import com.app.framr.ui.components.LiquidGlassModalOverlay
@@ -234,6 +237,8 @@ private fun FramrRoot(
         drawRect(rootBgColor)
         drawContent()
     }
+    val strings = stringsFor(settings.language)
+    val isId = settings.language == AppLanguage.INDONESIAN
 
     var permissionGranted by remember { mutableStateOf(hasFullStoragePermission(activity)) }
     var selectedTab by remember { mutableStateOf(MainTab.LIBRARY) }
@@ -362,13 +367,25 @@ private fun FramrRoot(
     }
 
     val albums = remember(mediaItems) { MediaRepository.groupByFolder(mediaItems) }
-    val smartCategories = remember(mediaItems, settings.favorites) {
-        MediaRepository.buildSmartCategories(mediaItems, settings.favorites)
+    val smartCategories = remember(mediaItems, settings.favorites, settings.language) {
+        MediaRepository.buildSmartCategories(mediaItems, settings.favorites).map { cat ->
+            val localizedName = when (cat.id) {
+                "screenshots" -> strings.catScreenshots
+                "videos" -> strings.catVideos
+                "movies" -> strings.catMovies
+                "selfies" -> strings.catSelfies
+                "camera" -> strings.catCamera
+                "favorites" -> strings.catFavorites
+                "downloads" -> strings.catDownloads
+                else -> cat.name
+            }
+            cat.copy(name = localizedName)
+        }
     }
-    val activeSmartCategory = remember(smartCategories, activeSmartCategoryId, mediaItems, settings.favorites) {
+    val activeSmartCategory = remember(smartCategories, activeSmartCategoryId, mediaItems, settings.favorites, settings.language) {
         activeSmartCategoryId?.let { id ->
             smartCategories.find { it.id == id } ?: if (id == "favorites") {
-                com.app.framr.data.SmartCategory("favorites", "Favorit", mediaItems.filter { it.path in settings.favorites })
+                com.app.framr.data.SmartCategory("favorites", strings.catFavorites, mediaItems.filter { it.path in settings.favorites })
             } else null
         }
     }
@@ -428,9 +445,56 @@ private fun FramrRoot(
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
         }
-        activity.startActivity(Intent.createChooser(intent, "Bagikan ${uris.size} item"))
+        activity.startActivity(Intent.createChooser(intent, "${strings.share} ${strings.itemsCount(uris.size)}"))
     }
 
+    val batchShareAction: () -> Unit = {
+        shareMultiple(selectedMediaItems)
+    }
+    val batchToggleFavoriteAction: () -> Unit = {
+        val batchPaths = selectedMediaItems.map { it.path }
+        if (batchPaths.isNotEmpty()) {
+            scope.launch {
+                val added = prefs.toggleFavoritesBatch(batchPaths)
+                Toast.makeText(
+                    activity,
+                    if (added) {
+                        if (isId) "${batchPaths.size} item ditambahkan ke Favorit" else "${batchPaths.size} items added to Favorites"
+                    } else {
+                        if (isId) "${batchPaths.size} item dihapus dari Favorit" else "${batchPaths.size} items removed from Favorites"
+                    },
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+    val batchMoveFolderAction: () -> Unit = {
+        if (selectedMediaItems.isNotEmpty()) showBatchMoveDialog = true
+    }
+    val batchHideToVaultAction: () -> Unit = {
+        val batch = selectedMediaItems.toList()
+        if (batch.isNotEmpty()) {
+            scope.launch {
+                var okCount = 0
+                batch.forEach { if (VaultManager.hideItem(activity, it)) okCount++ }
+                selectedPaths = emptySet()
+                forceSelectionMode = false
+                Toast.makeText(
+                    activity,
+                    if (isId) "$okCount item dipindah ke Brankas Privat" else "$okCount items hidden in Private Vault",
+                    Toast.LENGTH_SHORT
+                ).show()
+                reloadAll()
+            }
+        }
+    }
+    val batchMoveToTrashAction: () -> Unit = {
+        if (selectedMediaItems.isNotEmpty()) showBatchTrashConfirm = true
+    }
+
+    CompositionLocalProvider(
+        LocalStrings provides strings
+    ) {
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
@@ -566,7 +630,7 @@ private fun FramrRoot(
                     route.startsWith("sub:smart:") && activeSmartCategory != null -> {
                     LibraryGrid(
                         title = activeSmartCategory.name,
-                        subtitle = "${activeSmartCategory.count} item",
+                        subtitle = strings.itemsCount(activeSmartCategory.count),
                         items = activeSmartCategory.items,
                         columns = settings.gridColumns,
                             onColumnsChange = { newCols -> scope.launch { prefs.setGridColumns(newCols) } },
@@ -588,8 +652,14 @@ private fun FramrRoot(
                             selectedPaths = if (selectedPaths.size >= activeSmartCategory.items.size) emptySet() else activeSmartCategory.items.map { it.path }.toSet()
                         },
                         onClearSelection = { selectedPaths = emptySet(); forceSelectionMode = false },
+                        onBatchShare = batchShareAction,
+                        onBatchToggleFavorite = batchToggleFavoriteAction,
+                        onBatchMoveFolder = batchMoveFolderAction,
+                        onBatchHideToVault = batchHideToVaultAction,
+                        onBatchMoveToTrash = batchMoveToTrashAction,
                         onBack = {
                             selectedPaths = emptySet()
+                            forceSelectionMode = false
                             activeSmartCategoryId = null
                         },
                         hazeState = hazeState,
@@ -602,7 +672,7 @@ private fun FramrRoot(
                     route.startsWith("sub:album:") && activeAlbum != null -> {
                     LibraryGrid(
                         title = activeAlbum.name,
-                        subtitle = "${activeAlbum.count} item",
+                        subtitle = strings.itemsCount(activeAlbum.count),
                         items = activeAlbum.items,
                         columns = settings.gridColumns,
                             onColumnsChange = { newCols -> scope.launch { prefs.setGridColumns(newCols) } },
@@ -635,10 +705,16 @@ private fun FramrRoot(
                             }
                         },
                         onClearSelection = { selectedPaths = emptySet(); forceSelectionMode = false },
+                        onBatchShare = batchShareAction,
+                        onBatchToggleFavorite = batchToggleFavoriteAction,
+                        onBatchMoveFolder = batchMoveFolderAction,
+                        onBatchHideToVault = batchHideToVaultAction,
+                        onBatchMoveToTrash = batchMoveToTrashAction,
                         onBack = {
                             selectedPaths = emptySet()
+                            forceSelectionMode = false
                             activeAlbumName = null
-                        activeSmartCategoryId = null
+                            activeSmartCategoryId = null
                         },
                         hazeState = hazeState,
                         scrollDateMode = settings.scrollDateMode,
@@ -675,7 +751,7 @@ private fun FramrRoot(
 
                     route == "tab:${MainTab.LIBRARY.ordinal}" -> LibraryGrid(
                             title = "Framr",
-                            subtitle = "${mediaItems.size} foto & video",
+                            subtitle = strings.photosAndVideosCount(mediaItems.size),
                             items = mediaItems,
                             columns = settings.gridColumns,
                             onColumnsChange = { newCols -> scope.launch { prefs.setGridColumns(newCols) } },
@@ -737,6 +813,11 @@ private fun FramrRoot(
                                 }
                             },
                             onClearSelection = { selectedPaths = emptySet(); forceSelectionMode = false },
+                            onBatchShare = batchShareAction,
+                            onBatchToggleFavorite = batchToggleFavoriteAction,
+                            onBatchMoveFolder = batchMoveFolderAction,
+                            onBatchHideToVault = batchHideToVaultAction,
+                            onBatchMoveToTrash = batchMoveToTrashAction,
                             onDockCollapseChange = { collapsed -> isDockCollapsed = collapsed },
                             onPullToUnlockVault = {
                                 activity.authenticateVault { showVault = true }
@@ -774,6 +855,9 @@ private fun FramrRoot(
                     else -> SettingsScreen(
                             settings = settings,
                             trashCount = trashItems.size,
+                            onLanguageChange = { lang ->
+                                scope.launch { prefs.setLanguage(lang) }
+                            },
                             onGridColumnsChange = { cols ->
                                 scope.launch { prefs.setGridColumns(cols) }
                             },
@@ -791,9 +875,8 @@ private fun FramrRoot(
             }
         }
 
-        // Bottom Floating Bar: Smooth iOS 26 spring swap between Dock & Selection Action Bar!
-        val showBottomDock = !showTrash && !showVault && !showSwipeCleaner && !showSearch && viewerItems == null && selectedPaths.isEmpty()
-        val showSelectionActions = !showTrash && !showVault && !showSwipeCleaner && viewerItems == null && selectedPaths.isNotEmpty()
+        // Bottom Floating Bar: Hidden in selection mode (all selection actions live in top-right '...' menu)
+        val showBottomDock = !showTrash && !showVault && !showSwipeCleaner && !showSearch && viewerItems == null && selectedPaths.isEmpty() && !forceSelectionMode
 
         AnimatedVisibility(
             visible = showBottomDock,
@@ -834,64 +917,6 @@ private fun FramrRoot(
                     selectedPaths = emptySet()
                     forceSelectionMode = false
                     selectedTab = tab
-                }
-            )
-        }
-
-        AnimatedVisibility(
-            visible = showSelectionActions,
-            enter = slideInVertically(
-                initialOffsetY = { it },
-                animationSpec = spring(dampingRatio = 0.68f, stiffness = 380f)
-            ) + scaleIn(
-                initialScale = 0.88f,
-                animationSpec = spring(dampingRatio = 0.68f, stiffness = 380f)
-            ) + fadeIn(tween(180)),
-            exit = slideOutVertically(
-                targetOffsetY = { it },
-                animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f)
-            ) + scaleOut(
-                targetScale = 0.90f,
-                animationSpec = tween(140)
-            ) + fadeOut(tween(140)),
-            modifier = Modifier.align(Alignment.BottomCenter)
-        ) {
-            FloatingSelectionActionBar(
-                hazeState = hazeState,
-                liquidGlassEnabled = settings.liquidGlassEnabled,
-                reduceDynamicBlur = settings.reduceDynamicBlur,
-                onShare = {
-                    shareMultiple(selectedMediaItems)
-                },
-                isAllFavorite = selectedMediaItems.isNotEmpty() && selectedMediaItems.all { it.path in settings.favorites },
-                onToggleFavorite = {
-                    val batchPaths = selectedMediaItems.map { it.path }
-                    if (batchPaths.isNotEmpty()) {
-                        scope.launch {
-                            val added = prefs.toggleFavoritesBatch(batchPaths)
-                            Toast.makeText(
-                                activity,
-                                if (added) "${batchPaths.size} item ditambahkan ke Favorit" else "${batchPaths.size} item dihapus dari Favorit",
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        }
-                    }
-                },
-                onMoveFolder = {
-                    showBatchMoveDialog = true
-                },
-                onHideToVault = {
-                    val batch = selectedMediaItems.toList()
-                    scope.launch {
-                        var okCount = 0
-                        batch.forEach { if (VaultManager.hideItem(activity, it)) okCount++ }
-                        selectedPaths = emptySet()
-                        Toast.makeText(activity, "$okCount item dipindah ke Brankas Privat", Toast.LENGTH_SHORT).show()
-                        reloadAll()
-                    }
-                },
-                onMoveToTrash = {
-                    showBatchTrashConfirm = true
                 }
             )
         }
@@ -950,10 +975,10 @@ private fun FramrRoot(
         val peekTrash = pendingPeekTrashItem
         LiquidGlassConfirmOverlay(
             visible = peekTrash != null,
-            title = "Pindahkan ke Trash?",
-            message = "Item ini akan disembunyikan dari semua galeri dan dihapus permanen otomatis setelah 15 hari.",
-            confirmLabel = "Pindah ke Trash",
-            cancelLabel = "Batal",
+            title = strings.trashConfirmTitle,
+            message = strings.trashConfirmMessage,
+            confirmLabel = strings.moveToTrash,
+            cancelLabel = strings.cancel,
             isDestructive = true,
             hazeState = hazeState,
             liquidGlassEnabled = settings.liquidGlassEnabled,
@@ -977,10 +1002,10 @@ private fun FramrRoot(
         // Reset Settings Confirmation Liquid Glass Overlay
         LiquidGlassConfirmOverlay(
             visible = showResetSettingsConfirm,
-            title = "Reset ke Setelan Default?",
-            message = "Semua tampilan dan pengaturan grid akan kembali ke bawaan. Foto, album, dan favoritmu tetap aman.",
-            confirmLabel = "Reset",
-            cancelLabel = "Batal",
+            title = strings.resetConfirmTitle,
+            message = strings.resetConfirmMessage,
+            confirmLabel = strings.resetAction,
+            cancelLabel = strings.cancel,
             isDestructive = true,
             hazeState = hazeState,
             liquidGlassEnabled = settings.liquidGlassEnabled,
@@ -998,10 +1023,10 @@ private fun FramrRoot(
         // Batch Trash Confirmation Liquid Glass Overlay
         LiquidGlassConfirmOverlay(
             visible = showBatchTrashConfirm,
-            title = "Pindahkan ${selectedMediaItems.size} Item ke Trash?",
-            message = "Item yang dipilih akan disembunyikan dari semua galeri dan dihapus permanen otomatis setelah 15 hari.",
-            confirmLabel = "Pindah ke Trash",
-            cancelLabel = "Batal",
+            title = strings.batchTrashConfirmTitle(selectedMediaItems.size),
+            message = strings.trashConfirmMessage,
+            confirmLabel = strings.moveToTrash,
+            cancelLabel = strings.cancel,
             isDestructive = true,
             hazeState = hazeState,
             liquidGlassEnabled = settings.liquidGlassEnabled,
@@ -1026,7 +1051,7 @@ private fun FramrRoot(
         }
         LiquidGlassMoveFolderOverlay(
             visible = showBatchMoveDialog,
-            title = "Pindah ${selectedMediaItems.size} Item ke Folder",
+            title = "${strings.moveToFolder} (${selectedMediaItems.size})",
             currentParentPath = commonMoveParent,
             albums = albums,
             hazeState = hazeState,
@@ -1060,7 +1085,7 @@ private fun FramrRoot(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = "Akses Penyimpanan",
+                    text = if (isId) "Akses Penyimpanan" else "Storage Access",
                     color = MaterialTheme.colorScheme.onBackground,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold
@@ -1083,7 +1108,7 @@ private fun FramrRoot(
                     )
                 }
                 Text(
-                    text = "Izinkan Framr mengakses foto & video di perangkat agar semua album, Trash (15 hari), dan Brankas Privat dapat berfungsi.",
+                    text = if (isId) "Izinkan Framr mengakses foto & video di perangkat agar semua album, Sampah (15 hari), dan Brankas Privat dapat berfungsi." else "Allow Framr to access photos and videos on your device so all albums, Trash (15 days), and Private Vault work properly.",
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 13.5.sp,
@@ -1114,7 +1139,7 @@ private fun FramrRoot(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Izinkan Akses",
+                        text = if (isId) "Izinkan Akses" else "Allow Access",
                         color = Color.White,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold
@@ -1131,7 +1156,7 @@ private fun FramrRoot(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Saya Sudah Mengizinkan",
+                        text = if (isId) "Saya Sudah Mengizinkan" else "I Already Allowed",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 13.5.sp,
                         fontWeight = FontWeight.Medium
@@ -1268,8 +1293,8 @@ private fun FramrRoot(
             }
         }
     }
+    }
 }
-
 
 private fun resolveExternalMediaItem(
     context: android.content.Context,
