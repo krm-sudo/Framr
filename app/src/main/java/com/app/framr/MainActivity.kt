@@ -574,6 +574,7 @@ private fun FramrRoot(
                         selectedPaths = selectedPaths,
                         favorites = settings.favorites,
                         forceSelectionMode = forceSelectionMode,
+                        onSelectionChange = { next -> selectedPaths = next },
                         onItemClick = { item ->
                             if (selectedPaths.isNotEmpty() || forceSelectionMode) {
                                 selectedPaths = if (item.path in selectedPaths) selectedPaths - item.path else selectedPaths + item.path
@@ -610,6 +611,7 @@ private fun FramrRoot(
                         selectedPaths = selectedPaths,
                         favorites = settings.favorites,
                         forceSelectionMode = forceSelectionMode,
+                        onSelectionChange = { next -> selectedPaths = next },
                         onItemClick = { item ->
                             if (selectedPaths.isNotEmpty() || forceSelectionMode) {
                                 selectedPaths = if (item.path in selectedPaths) {
@@ -711,6 +713,7 @@ private fun FramrRoot(
                                 showBatchMoveDialog = true
                             },
                             onDragSelectPath = { path -> selectedPaths = selectedPaths + path },
+                            onSelectionChange = { next -> selectedPaths = next },
                             onItemClick = { item ->
                                 if (selectedPaths.isNotEmpty() || forceSelectionMode) {
                                     selectedPaths = if (item.path in selectedPaths) {

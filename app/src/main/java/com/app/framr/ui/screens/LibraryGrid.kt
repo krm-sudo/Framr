@@ -110,6 +110,7 @@ import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.scrollBy
 import com.app.framr.data.SmartCategory
 import com.app.framr.ui.components.GlassCircleButton
 import com.app.framr.ui.components.IosIcons
@@ -144,6 +145,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
@@ -173,6 +175,7 @@ fun LibraryGrid(
     onMoveToTrash: (MediaItem) -> Unit = {},
     onMoveToFolder: (MediaItem) -> Unit = {},
     onDragSelectPath: (String) -> Unit = {},
+    onSelectionChange: ((Set<String>) -> Unit)? = null,
     onItemClick: (MediaItem) -> Unit,
     onItemLongClick: (MediaItem) -> Unit = {},
     onToggleSelectAll: () -> Unit = {},
@@ -241,8 +244,38 @@ fun LibraryGrid(
     }
     val showMonthHeaders = isMainLibrary && monthSections.isNotEmpty()
     // Precompute linear grid index -> MediaItem? so fast-scroll bubble reflects exact visible date
-    val leadingHeaderCount = remember(isMainLibrary, inSelectionMode, smartCategories.size) {
-        1 + if (isMainLibrary && !inSelectionMode && smartCategories.isNotEmpty()) 1 else 0
+    val leadingHeaderCount = remember(isMainLibrary, inSelectionMode, smartCategories.size, pinnedAlbums.size) {
+        1 +
+            (if (isMainLibrary && smartCategories.isNotEmpty()) 1 else 0) +
+            (if (isMainLibrary && !inSelectionMode && pinnedAlbums.isNotEmpty()) 1 else 0)
+    }
+    val orderedMedia = remember(showMonthHeaders, monthSections, items) {
+        if (showMonthHeaders) monthSections.flatMap { it.items } else items
+    }
+    val keyToMediaIndex = remember(orderedMedia) {
+        HashMap<Any, Int>(orderedMedia.size * 2).apply {
+            orderedMedia.forEachIndexed { idx, m ->
+                put(m.id * 2 + if (m.isVideo) 1 else 0, idx)
+            }
+        }
+    }
+    val latestSelectedPaths by rememberUpdatedState(selectedPaths)
+    val latestOnSelectionChange by rememberUpdatedState(onSelectionChange)
+    val latestOnDragSelectPath by rememberUpdatedState(onDragSelectPath)
+    val latestOrderedMedia by rememberUpdatedState(orderedMedia)
+    val latestKeyToMediaIndex by rememberUpdatedState(keyToMediaIndex)
+
+    fun hitTestMediaAt(pos: Offset): Pair<Int, MediaItem>? {
+        val layoutInfo = gridState.layoutInfo
+        val adjX = pos.x.toInt()
+        val adjY = pos.y.toInt() - layoutInfo.beforeContentPadding
+        val hit = layoutInfo.visibleItemsInfo.firstOrNull { info ->
+            adjX in info.offset.x..(info.offset.x + info.size.width) &&
+                adjY in info.offset.y..(info.offset.y + info.size.height)
+        } ?: return null
+        val idx = latestKeyToMediaIndex[hit.key] ?: return null
+        val media = latestOrderedMedia.getOrNull(idx) ?: return null
+        return idx to media
     }
     val totalGridItemCount = remember(leadingHeaderCount, showMonthHeaders, monthSections, items.size) {
         if (showMonthHeaders) {
@@ -476,39 +509,129 @@ fun LibraryGrid(
                         .offset { IntOffset(0, (animatedPullPx * 0.48f).roundToInt()) }
                         .let { base ->
                             if (inSelectionMode) {
-                                base.pointerInput(gridIndexToMedia) {
-                                    var lastDraggedPath: String? = null
-                                    detectDragGesturesAfterLongPress(
-                                        onDragStart = { startOffset ->
-                                            lastDraggedPath = null
-                                            val hit = gridState.layoutInfo.visibleItemsInfo.firstOrNull { info ->
-                                                startOffset.x.toInt() in info.offset.x..(info.offset.x + info.size.width) &&
-                                                    startOffset.y.toInt() in info.offset.y..(info.offset.y + info.size.height)
-                                            }
-                                            val m = hit?.let { gridIndexToMedia.getOrNull(it.index) }
-                                            if (m != null) {
-                                                lastDraggedPath = m.path
-                                                onDragSelectPath(m.path)
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            }
-                                        },
-                                        onDragEnd = { lastDraggedPath = null },
-                                        onDragCancel = { lastDraggedPath = null },
-                                        onDrag = { change, _ ->
-                                            change.consume()
-                                            val pos = change.position
-                                            val hit = gridState.layoutInfo.visibleItemsInfo.firstOrNull { info ->
-                                                pos.x.toInt() in info.offset.x..(info.offset.x + info.size.width) &&
-                                                    pos.y.toInt() in info.offset.y..(info.offset.y + info.size.height)
-                                            }
-                                            val m = hit?.let { gridIndexToMedia.getOrNull(it.index) }
-                                            if (m != null && m.path != lastDraggedPath) {
-                                                lastDraggedPath = m.path
-                                                onDragSelectPath(m.path)
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                base.pointerInput(Unit) {
+                                    val touchSlop = viewConfiguration.touchSlop
+                                    val holdStartMs = 200L
+                                    val autoScrollZonePx = 88.dp.toPx()
+                                    val maxAutoScrollPx = 26.dp.toPx()
+
+                                    awaitEachGesture {
+                                        val down = awaitFirstDown(requireUnconsumed = false)
+                                        val downId = down.id
+                                        val downPos = down.position
+                                        val anchorHit = hitTestMediaAt(downPos) ?: return@awaitEachGesture
+
+                                        var dragActivated = false
+                                        var currentPos = downPos
+
+                                        // Activate iOS-style range drag-select either by:
+                                        // (a) sliding horizontally past touchSlop immediately, OR
+                                        // (b) holding briefly (~200ms) then sliding in any direction.
+                                        // Immediate vertical swipes pass through untouched to scroll the grid!
+                                        val waitResult = withTimeoutOrNull(holdStartMs) {
+                                            while (true) {
+                                                val ev = awaitPointerEvent(PointerEventPass.Initial)
+                                                val pressed = ev.changes.filter { it.pressed }
+                                                if (pressed.size != 1) return@withTimeoutOrNull false
+                                                val ch = ev.changes.firstOrNull { it.id == downId }
+                                                if (ch == null || !ch.pressed) return@withTimeoutOrNull false
+                                                currentPos = ch.position
+                                                val dx = abs(ch.position.x - downPos.x)
+                                                val dy = abs(ch.position.y - downPos.y)
+                                                val dist = hypot(dx.toDouble(), dy.toDouble()).toFloat()
+                                                if (dist > touchSlop) {
+                                                    if (dx > dy * 1.15f) {
+                                                        ch.consume()
+                                                        return@withTimeoutOrNull true
+                                                    } else {
+                                                        // Vertical scroll gesture — let LazyVerticalGrid scroll normally
+                                                        return@withTimeoutOrNull false
+                                                    }
+                                                }
                                             }
                                         }
-                                    )
+
+                                        dragActivated = when (waitResult) {
+                                            true -> true
+                                            false -> false
+                                            null -> true // 200ms hold elapsed cleanly
+                                        }
+                                        if (!dragActivated) return@awaitEachGesture
+
+                                        val anchorIdx = anchorHit.first
+                                        val anchorMedia = anchorHit.second
+                                        val baseSelection = latestSelectedPaths
+                                        val selectMode = anchorMedia.path !in baseSelection
+                                        var lastRangeEndIdx = anchorIdx
+
+                                        fun applyRange(endIdx: Int) {
+                                            val list = latestOrderedMedia
+                                            val lo = minOf(anchorIdx, endIdx).coerceIn(0, (list.size - 1).coerceAtLeast(0))
+                                            val hi = maxOf(anchorIdx, endIdx).coerceIn(0, (list.size - 1).coerceAtLeast(0))
+                                            val cb = latestOnSelectionChange
+                                            if (cb != null) {
+                                                val updated = baseSelection.toMutableSet()
+                                                if (selectMode) {
+                                                    for (i in lo..hi) updated.add(list[i].path)
+                                                } else {
+                                                    for (i in lo..hi) updated.remove(list[i].path)
+                                                }
+                                                cb(updated)
+                                            } else {
+                                                for (i in lo..hi) latestOnDragSelectPath(list[i].path)
+                                            }
+                                        }
+
+                                        applyRange(anchorIdx)
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+
+                                        var autoScrollJob: kotlinx.coroutines.Job? = null
+                                        try {
+                                            autoScrollJob = scope.launch {
+                                                while (true) {
+                                                    val vpH = size.height.toFloat()
+                                                    val y = currentPos.y
+                                                    val scrollDelta = when {
+                                                        y > vpH - autoScrollZonePx && vpH > 0f -> {
+                                                            val t = ((y - (vpH - autoScrollZonePx)) / autoScrollZonePx).coerceIn(0f, 1f)
+                                                            maxAutoScrollPx * t
+                                                        }
+                                                        y < autoScrollZonePx -> {
+                                                            val t = ((autoScrollZonePx - y) / autoScrollZonePx).coerceIn(0f, 1f)
+                                                            -maxAutoScrollPx * t
+                                                        }
+                                                        else -> 0f
+                                                    }
+                                                    if (scrollDelta != 0f) {
+                                                        gridState.scrollBy(scrollDelta)
+                                                        val h = hitTestMediaAt(currentPos)
+                                                        if (h != null && h.first != lastRangeEndIdx) {
+                                                            lastRangeEndIdx = h.first
+                                                            applyRange(h.first)
+                                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        }
+                                                    }
+                                                    kotlinx.coroutines.delay(16L)
+                                                }
+                                            }
+
+                                            while (true) {
+                                                val ev = awaitPointerEvent(PointerEventPass.Initial)
+                                                val ch = ev.changes.firstOrNull { it.id == downId }
+                                                ev.changes.forEach { it.consume() }
+                                                if (ch == null || !ch.pressed) break
+                                                currentPos = ch.position
+                                                val h = hitTestMediaAt(currentPos)
+                                                if (h != null && h.first != lastRangeEndIdx) {
+                                                    lastRangeEndIdx = h.first
+                                                    applyRange(h.first)
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                }
+                                            }
+                                        } finally {
+                                            autoScrollJob?.cancel()
+                                        }
+                                    }
                                 }
                             } else {
                                 base
@@ -549,12 +672,8 @@ fun LibraryGrid(
                                             }
                                             if (cancelled || waited != null) return@awaitEachGesture
 
-                                            // Long-press fired! Find the grid item under downPos
-                                            val hit = gridState.layoutInfo.visibleItemsInfo.firstOrNull { info ->
-                                                downPos.x.toInt() in info.offset.x..(info.offset.x + info.size.width) &&
-                                                    downPos.y.toInt() in info.offset.y..(info.offset.y + info.size.height)
-                                            }
-                                            val heldMedia = hit?.let { gridIndexToMedia.getOrNull(it.index) }
+                                            // Long-press fired! Find the exact grid item under downPos
+                                            val heldMedia = hitTestMediaAt(downPos)?.second
                                                 ?: return@awaitEachGesture
 
                                             peekActionBounds.clear()

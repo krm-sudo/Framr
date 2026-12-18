@@ -3,6 +3,7 @@ package com.app.framr.ui.components
 import android.view.LayoutInflater
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -10,6 +11,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +39,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -102,22 +106,20 @@ fun MediaPeekOverlay(
     onActionBoundsChanged: (PeekHoldAction, Rect) -> Unit,
     onCardBoundsChanged: (Rect) -> Unit,
 ) {
+    // Retain last displayed item during exit so the liquid shrink & fade-out actually plays smoothly
+    var cachedItem by remember { mutableStateOf<MediaItem?>(null) }
+    if (item != null) cachedItem = item
+
     AnimatedVisibility(
         visible = item != null,
-        enter = fadeIn(tween(140)) + scaleIn(
-            initialScale = 0.86f,
-            animationSpec = spring(dampingRatio = 0.66f, stiffness = 460f)
-        ),
-        exit = fadeOut(tween(120)) + scaleOut(
-            targetScale = 0.90f,
-            animationSpec = tween(120)
-        )
+        enter = fadeIn(tween(220, easing = FastOutSlowInEasing)),
+        exit = fadeOut(tween(180, easing = FastOutSlowInEasing))
     ) {
-        val current = item ?: return@AnimatedVisibility
+        val current = item ?: cachedItem ?: return@AnimatedVisibility
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.44f))
+                .background(Color.Black.copy(alpha = 0.46f))
                 .padding(horizontal = 22.dp),
             contentAlignment = Alignment.Center
         ) {
@@ -139,6 +141,19 @@ fun MediaPeekOverlay(
 
                 Box(
                     modifier = Modifier
+                        .animateEnterExit(
+                            enter = scaleIn(
+                                initialScale = 0.78f,
+                                animationSpec = spring(dampingRatio = 0.62f, stiffness = 360f)
+                            ) + slideInVertically(
+                                initialOffsetY = { it / 16 },
+                                animationSpec = spring(dampingRatio = 0.66f, stiffness = 360f)
+                            ) + fadeIn(tween(180, easing = FastOutSlowInEasing)),
+                            exit = scaleOut(
+                                targetScale = 0.84f,
+                                animationSpec = tween(170, easing = FastOutSlowInEasing)
+                            ) + fadeOut(tween(150, easing = FastOutSlowInEasing))
+                        )
                         .fillMaxWidth()
                         .aspectRatio(aspect)
                         .graphicsLayer {
@@ -183,9 +198,25 @@ fun MediaPeekOverlay(
 
                 Spacer(Modifier.height(16.dp))
 
-                // Frosted Liquid Glass slide-to-select action bar
+                // Frosted Liquid Glass slide-to-select action bar (floats up smoothly with liquid spring)
                 Row(
                     modifier = Modifier
+                        .animateEnterExit(
+                            enter = slideInVertically(
+                                initialOffsetY = { (it * 0.65f).toInt() },
+                                animationSpec = spring(dampingRatio = 0.62f, stiffness = 320f)
+                            ) + scaleIn(
+                                initialScale = 0.82f,
+                                animationSpec = spring(dampingRatio = 0.62f, stiffness = 320f)
+                            ) + fadeIn(tween(210, easing = FastOutSlowInEasing)),
+                            exit = slideOutVertically(
+                                targetOffsetY = { (it * 0.45f).toInt() },
+                                animationSpec = tween(160, easing = FastOutSlowInEasing)
+                            ) + scaleOut(
+                                targetScale = 0.86f,
+                                animationSpec = tween(160, easing = FastOutSlowInEasing)
+                            ) + fadeOut(tween(140, easing = FastOutSlowInEasing))
+                        )
                         .shadow(18.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.45f))
                         .liquidGlass(
                             hazeState = hazeState,
@@ -201,7 +232,7 @@ fun MediaPeekOverlay(
                 ) {
                     PeekSlidePill(
                         action = PeekHoldAction.MOVE,
-                        icon = Icons.Rounded.Folder,
+                        icon = IosIcons.FolderMove,
                         label = "Pindah",
                         baseTint = Color.White,
                         isHovered = hoveredAction == PeekHoldAction.MOVE,
