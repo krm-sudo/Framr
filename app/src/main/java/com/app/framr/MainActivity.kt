@@ -432,7 +432,16 @@ private fun FramrRoot(
                 .fillMaxSize()
                 .layerBackdrop(rootBackdrop)
                 .then(
-                    if (showBatchMoveDialog || !permissionGranted || selectedPaths.isNotEmpty() || forceSelectionMode || showAppearance || activeAlbum != null || activeSmartCategory != null || settings.scrollDateMode != com.app.framr.data.ScrollDateMode.OFF || selectedTab == MainTab.LIBRARY) {
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                        showBatchMoveDialog ||
+                        !permissionGranted ||
+                        selectedPaths.isNotEmpty() ||
+                        forceSelectionMode ||
+                        showAppearance ||
+                        showSearch ||
+                        activeAlbum != null ||
+                        activeSmartCategory != null
+                    ) {
                         Modifier.hazeSource(hazeState)
                     } else {
                         Modifier

@@ -248,27 +248,34 @@ private val IosAccentBlue = Color(0xFF0A84FF)
  */
 fun Modifier.bouncyClickable(
     enabled: Boolean = true,
-    pressedScale: Float = 0.87f,
+    pressedScale: Float = 0.88f,
     hapticTick: Boolean = true,
     onClick: () -> Unit
 ): Modifier = composed {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val haptic = LocalHapticFeedback.current
-    val scale by animateFloatAsState(
-        targetValue = if (pressed && enabled) pressedScale else 1f,
-        animationSpec = spring(dampingRatio = 0.44f, stiffness = 400f),
-        label = "bouncyPress"
+    val targetX = if (pressed && enabled) (pressedScale + 0.035f).coerceAtMost(0.97f) else 1f
+    val targetY = if (pressed && enabled) (pressedScale - 0.025f).coerceAtLeast(0.78f) else 1f
+    val scaleXAnim by animateFloatAsState(
+        targetValue = targetX,
+        animationSpec = spring(dampingRatio = 0.40f, stiffness = 330f),
+        label = "liquidBounceX"
+    )
+    val scaleYAnim by animateFloatAsState(
+        targetValue = targetY,
+        animationSpec = spring(dampingRatio = 0.38f, stiffness = 310f),
+        label = "liquidBounceY"
     )
     val pressAlpha by animateFloatAsState(
-        targetValue = if (pressed && enabled) 0.84f else 1f,
-        animationSpec = tween(durationMillis = if (pressed) 70 else 160),
+        targetValue = if (pressed && enabled) 0.90f else 1f,
+        animationSpec = tween(durationMillis = if (pressed) 80 else 200),
         label = "bouncyAlpha"
     )
     this
         .graphicsLayer {
-            scaleX = scale
-            scaleY = scale
+            scaleX = scaleXAnim
+            scaleY = scaleYAnim
             alpha = pressAlpha
         }
         .clickable(
@@ -396,7 +403,7 @@ fun GlassCircleButton(
     reduceDynamicBlur: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    size: Dp = 44.dp,
+    size: Dp = 48.dp,
     iconSize: Dp = 23.dp,
     darkOverride: Boolean? = null,
     iconTintOverride: Color? = null
@@ -1135,11 +1142,11 @@ enum class MainTab(val label: String) {
  * - Authentic semi-implicit Euler physics (GlassPillMotion) with acceleration squash & handover.
  * - Pure black/white adaptive contrast tint on glass (0.65 alpha unselected).
  */
-private val DOCK_WIDTH = 248.dp
+private val DOCK_WIDTH = 266.dp
 private val DOCK_PILL_INSET = 4.dp
-private val DOCK_NAV_LIFT = 10.dp
-private val DOCK_TAB_VERTICAL_PADDING = 5.5.dp
-private val DOCK_ICON_LABEL_GAP = 1.dp
+private val DOCK_NAV_LIFT = 12.dp
+private val DOCK_TAB_VERTICAL_PADDING = 5.dp
+private val DOCK_ICON_LABEL_GAP = 2.5.dp
 private val DOCK_ICON_SIZE = 24.dp
 
 /**
@@ -1289,16 +1296,16 @@ fun FloatingGlassDock(
 
     val collapseProgress by animateFloatAsState(
         targetValue = if (isCollapsed) 1f else 0f,
-        animationSpec = if (reduceAnimation) tween(140) else spring(dampingRatio = 0.72f, stiffness = 360f),
+        animationSpec = if (reduceAnimation) tween(180) else spring(dampingRatio = 0.76f, stiffness = 130f),
         label = "dockCenterMorph"
     )
-    val collapsedOrbSize = 56.dp
+    val collapsedOrbSize = 64.dp
     val currentDockWidth = DOCK_WIDTH - (DOCK_WIDTH - collapsedOrbSize) * collapseProgress
     val expandedTabsAlpha = (1f - collapseProgress * 1.55f).coerceIn(0f, 1f)
-    val collapsedIconAlpha = ((collapseProgress - 0.35f) / 0.65f).coerceIn(0f, 1f)
-    val searchSlotWidth = (collapsedOrbSize + 10.dp) * (1f - collapseProgress)
-    val searchOrbAlpha = (1f - collapseProgress * 1.45f).coerceIn(0f, 1f)
-    val searchOrbScale = (1f - 0.52f * collapseProgress).coerceIn(0.42f, 1f)
+    val collapsedIconAlpha = ((collapseProgress - 0.38f) / 0.62f).coerceIn(0f, 1f)
+    val searchSlotWidth = (collapsedOrbSize + 12.dp) * (1f - collapseProgress)
+    val searchOrbAlpha = (1f - collapseProgress * 1.35f).coerceIn(0f, 1f)
+    val searchOrbScale = (1f - 0.48f * collapseProgress).coerceIn(0.46f, 1f)
 
     Box(
         modifier = modifier
@@ -1317,11 +1324,7 @@ fun FloatingGlassDock(
                 .width(currentDockWidth)
                 .then(
                     if (isCollapsed) {
-                        Modifier.clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        Modifier.bouncyClickable(pressedScale = 0.87f) {
                             onExpandDock()
                         }
                     } else Modifier
@@ -1380,7 +1383,7 @@ fun FloatingGlassDock(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(56.dp)
+                        .height(collapsedOrbSize)
                         .padding(DOCK_PILL_INSET),
                     contentAlignment = Alignment.Center
                 ) {
@@ -1390,7 +1393,7 @@ fun FloatingGlassDock(
                             contentDescription = selectedTab.label,
                             tint = glassContentColor,
                             modifier = Modifier
-                                .size(24.dp)
+                                .size(26.dp)
                                 .graphicsLayer {
                                     alpha = collapsedIconAlpha
                                     val s = 0.72f + 0.28f * collapsedIconAlpha
@@ -1518,8 +1521,8 @@ fun FloatingGlassDock(
                             Text(
                                 text = tab.label,
                                 color = tint,
-                                fontSize = 10.sp,
-                                letterSpacing = 0.3.sp,
+                                fontSize = 10.5.sp,
+                                letterSpacing = 0.2.sp,
                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                                 maxLines = 1,
                                 softWrap = false
@@ -1558,21 +1561,29 @@ fun FloatingGlassDock(
                     .height(collapsedOrbSize),
                 contentAlignment = Alignment.CenterEnd
             ) {
-                val searchBgMod = if (useRealGlass) {
-                    Modifier
-                        .size(collapsedOrbSize)
-                        .graphicsLayer {
-                            alpha = searchOrbAlpha
-                            scaleX = searchOrbScale
-                            scaleY = searchOrbScale
-                            translationX = -16.dp.toPx() * collapseProgress
-                        }
-                        .shadow(
-                            elevation = 8.dp,
-                            shape = CircleShape,
-                            ambientColor = Color.Black.copy(alpha = if (isDark) 0.32f else 0.12f),
-                            spotColor = Color.Black.copy(alpha = if (isDark) 0.32f else 0.12f)
-                        )
+                val outerBounceMod = Modifier
+                    .size(collapsedOrbSize)
+                    .graphicsLayer {
+                        alpha = searchOrbAlpha
+                        scaleX = searchOrbScale
+                        scaleY = searchOrbScale
+                        translationX = -20.dp.toPx() * collapseProgress
+                    }
+                    .bouncyClickable(
+                        enabled = !isCollapsed,
+                        pressedScale = 0.86f
+                    ) {
+                        onSearchClick()
+                    }
+                    .shadow(
+                        elevation = 8.dp,
+                        shape = CircleShape,
+                        ambientColor = Color.Black.copy(alpha = if (isDark) 0.32f else 0.12f),
+                        spotColor = Color.Black.copy(alpha = if (isDark) 0.32f else 0.12f)
+                    )
+
+                val searchGlassMod = if (useRealGlass) {
+                    outerBounceMod
                         .clip(CircleShape)
                         .drawBackdrop(
                             backdrop = backdrop,
@@ -1595,42 +1606,23 @@ fun FloatingGlassDock(
                         )
                         .bitChordDockHighlight(isDark = isDark)
                 } else {
-                    Modifier
-                        .size(collapsedOrbSize)
-                        .graphicsLayer {
-                            alpha = searchOrbAlpha
-                            scaleX = searchOrbScale
-                            scaleY = searchOrbScale
-                            translationX = -16.dp.toPx() * collapseProgress
-                        }
-                        .shadow(
-                            elevation = 8.dp,
-                            shape = CircleShape,
-                            ambientColor = Color.Black.copy(alpha = if (isDark) 0.32f else 0.12f),
-                            spotColor = Color.Black.copy(alpha = if (isDark) 0.32f else 0.12f)
-                        )
-                        .liquidGlass(
-                            hazeState = hazeState,
-                            liquidGlassEnabled = liquidGlassEnabled,
-                            reduceDynamicBlur = reduceDynamicBlur,
-                            shape = CircleShape
-                        )
+                    outerBounceMod.liquidGlass(
+                        hazeState = hazeState,
+                        liquidGlassEnabled = liquidGlassEnabled,
+                        reduceDynamicBlur = reduceDynamicBlur,
+                        shape = CircleShape
+                    )
                 }
 
                 Box(
-                    modifier = searchBgMod.bouncyClickable(pressedScale = 0.86f) {
-                        if (!isCollapsed) {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSearchClick()
-                        }
-                    },
+                    modifier = searchGlassMod,
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Search,
+                        imageVector = IosIcons.Search,
                         contentDescription = "Cari",
                         tint = glassContentColor,
-                        modifier = Modifier.size(23.dp)
+                        modifier = Modifier.size(25.dp)
                     )
                 }
             }
@@ -1888,6 +1880,96 @@ fun LiquidGlassSlider(
                     color = Color.White.copy(alpha = if (bloomProgress > 0.05f) 0.34f * bloomProgress else 0.12f),
                     shape = pillShape
                 )
+        )
+    }
+}
+
+
+/**
+ * Crystal-clear iOS 26 / BitChord Liquid Glass circular video control orb (-10s, Play/Pause, +10s).
+ * Uses real GPU vibrancy + blur + refractive lens + chromatic aberration + 45° AGSL specular rim
+ * over the playing video backdrop on Android 13+, and clean low-tint Haze liquid blur on Android 12-.
+ * Outer liquid jelly bounce scales the entire glass orb smoothly at 60 fps.
+ */
+@Composable
+fun VideoLiquidGlassOrb(
+    icon: ImageVector,
+    contentDescription: String,
+    backdrop: Backdrop,
+    hazeState: HazeState,
+    liquidGlassEnabled: Boolean,
+    reduceDynamicBlur: Boolean,
+    size: Dp,
+    iconSize: Dp,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val useRealGlass = liquidGlassEnabled && !reduceDynamicBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    val surfaceTint = Color(0xFF141418).copy(alpha = 0.16f)
+
+    val outerMod = modifier
+        .size(size)
+        .bouncyClickable(pressedScale = 0.85f, onClick = onClick)
+        .shadow(
+            elevation = 16.dp,
+            shape = CircleShape,
+            ambientColor = Color.Black.copy(alpha = 0.42f),
+            spotColor = Color.Black.copy(alpha = 0.42f)
+        )
+
+    val glassMod = if (useRealGlass) {
+        outerMod
+            .clip(CircleShape)
+            .drawBackdrop(
+                backdrop = backdrop,
+                shape = { CircleShape },
+                effects = {
+                    vibrancy()
+                    blur(8.dp.toPx())
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        lens(
+                            refractionHeight = 20.dp.toPx(),
+                            refractionAmount = 24.dp.toPx(),
+                            depthEffect = true,
+                            chromaticAberration = true
+                        )
+                    }
+                },
+                onDrawSurface = {
+                    drawRect(color = surfaceTint, size = this.size)
+                }
+            )
+            .bitChordDockHighlight(isDark = true)
+            .border(
+                width = 0.8.dp,
+                brush = Brush.linearGradient(
+                    0.0f to Color.White.copy(alpha = 0.58f),
+                    0.35f to Color.White.copy(alpha = 0.14f),
+                    0.70f to Color.White.copy(alpha = 0.10f),
+                    1.0f to Color.White.copy(alpha = 0.42f)
+                ),
+                shape = CircleShape
+            )
+    } else {
+        outerMod.liquidGlass(
+            hazeState = hazeState,
+            liquidGlassEnabled = liquidGlassEnabled,
+            reduceDynamicBlur = reduceDynamicBlur,
+            shape = CircleShape,
+            darkOverride = true,
+            elevatedPopover = false
+        )
+    }
+
+    Box(
+        modifier = glassMod,
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = Color.White,
+            modifier = Modifier.size(iconSize)
         )
     }
 }

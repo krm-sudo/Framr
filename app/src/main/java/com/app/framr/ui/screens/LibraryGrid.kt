@@ -78,6 +78,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -293,14 +294,13 @@ fun LibraryGrid(
     var showScrollbar by remember { mutableStateOf(false) }
     val canFastScroll = scrollDateMode != ScrollDateMode.OFF && items.size >= cols * 6 && !inSelectionMode
 
-    val scrollFraction by remember(totalGridItemCount) {
+    val scrollFractionState = remember(totalGridItemCount) {
         derivedStateOf {
             val total = (totalGridItemCount - 1).coerceAtLeast(1)
             val idx = gridState.firstVisibleItemIndex
             (idx.toFloat() / total.toFloat()).coerceIn(0f, 1f)
         }
     }
-    val activeFraction = if (isDraggingScrollbar) dragFraction else scrollFraction
 
     // Single conflated coroutine drives grid jumping while scrubbing (zero coroutine spam, 1:1 finger tracking!)
     LaunchedEffect(isDraggingScrollbar, totalGridItemCount) {
@@ -317,7 +317,7 @@ fun LibraryGrid(
             }
     }
 
-    val currentDateLabel by remember(gridIndexToMedia, scrollDateMode, totalGridItemCount) {
+    val currentDateLabelState = remember(gridIndexToMedia, scrollDateMode, totalGridItemCount) {
         derivedStateOf {
             if (gridIndexToMedia.isEmpty()) return@derivedStateOf ""
             val idx = if (isDraggingScrollbar) {
@@ -911,15 +911,17 @@ fun LibraryGrid(
                 ) {
                     val thumbHeightDp = 44.dp
                     val trackPx = with(density) { (maxHeight - thumbHeightDp).coerceAtLeast(1.dp).toPx() }
-                    val thumbOffsetY = (activeFraction * trackPx).roundToInt()
 
                     Row(
                         modifier = Modifier
-                            .offset { IntOffset(0, thumbOffsetY) }
+                            .offset {
+                                val frac = if (isDraggingScrollbar) dragFraction else scrollFractionState.value
+                                IntOffset(0, (frac * trackPx).roundToInt())
+                            }
                             .pointerInput(trackPx) {
                                 detectVerticalDragGestures(
                                     onDragStart = {
-                                        dragFraction = scrollFraction
+                                        dragFraction = scrollFractionState.value
                                         isDraggingScrollbar = true
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     },
@@ -934,7 +936,8 @@ fun LibraryGrid(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        if (currentDateLabel.isNotEmpty() && (isDraggingScrollbar || showScrollbar)) {
+                        val labelNow = currentDateLabelState.value
+                        if (labelNow.isNotEmpty() && (isDraggingScrollbar || showScrollbar)) {
                             Box(
                                 modifier = Modifier
                                     .shadow(14.dp, CircleShape, ambientColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.16f))
@@ -956,7 +959,7 @@ fun LibraryGrid(
                                     .padding(horizontal = 13.dp, vertical = 7.dp)
                             ) {
                                 Text(
-                                    text = currentDateLabel,
+                                    text = labelNow,
                                     color = if (isDark) Color.White else Color(0xFF111113),
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -1328,6 +1331,9 @@ fun LibraryGrid(
     }
 }
 
+private val TileCornerRest = RoundedCornerShape(3.dp)
+private val TileCornerSelected = RoundedCornerShape(10.dp)
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MediaThumbTile(
@@ -1367,7 +1373,7 @@ fun MediaThumbTile(
     Box(
         modifier = Modifier
             .aspectRatio(1f)
-            .clip(RoundedCornerShape(if (isSelected) 10.dp else 3.dp))
+            .clip(if (isSelected) TileCornerSelected else TileCornerRest)
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -1376,17 +1382,22 @@ fun MediaThumbTile(
             )
     ) {
         if (!isScrubbing || !item.isVideo) {
-            AsyncImage(
-                model = request,
-                contentDescription = item.displayName,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
+            val imgMod = if (inSelectionMode && tileScale != 1f) {
+                Modifier
                     .fillMaxSize()
                     .graphicsLayer {
                         scaleX = tileScale
                         scaleY = tileScale
                     }
-                    .clip(RoundedCornerShape(if (isSelected) 10.dp else 0.dp))
+                    .clip(TileCornerSelected)
+            } else {
+                Modifier.fillMaxSize()
+            }
+            AsyncImage(
+                model = request,
+                contentDescription = item.displayName,
+                contentScale = ContentScale.Crop,
+                modifier = imgMod
             )
         }
 
@@ -1462,30 +1473,32 @@ fun MediaThumbTile(
         if (item.isVideo && !compactMode) {
             Box(
                 modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(28.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.48f))
+                        )
+                    )
+            )
+            Text(
+                text = formatDuration(item.durationMs),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    color = Color.White,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.1.sp,
+                    shadow = Shadow(
+                        color = Color.Black.copy(alpha = 0.60f),
+                        offset = Offset(0f, 1f),
+                        blurRadius = 4f
+                    )
+                ),
+                modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(5.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(Color.Black.copy(alpha = 0.62f))
-                    .padding(horizontal = 5.dp, vertical = 2.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Icon(
-                        imageVector = IosIcons.PlayFill,
-                        contentDescription = "Video",
-                        tint = Color.White,
-                        modifier = Modifier.size(12.dp)
-                    )
-                    Text(
-                        text = formatDuration(item.durationMs),
-                        color = Color.White,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-            }
+                    .padding(end = 6.dp, bottom = 4.dp)
+            )
         }
     }
 }

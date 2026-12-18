@@ -496,4 +496,45 @@ object IosIcons {
             }
         }
     }
+
+    /** SF `info.circle` — clean thin-stroke iOS 26 info icon */
+    val InfoCircle: ImageVector by lazy {
+        icon("IosInfoCircle") {
+            path(
+                stroke = Ink,
+                strokeLineWidth = 1.85f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                circle(12f, 12f, 9f)
+            }
+            path(fill = Ink) {
+                circle(12f, 8.1f, 1.15f)
+            }
+            path(
+                stroke = Ink,
+                strokeLineWidth = 1.9f,
+                strokeLineCap = StrokeCap.Round
+            ) {
+                moveTo(12f, 11.4f)
+                lineTo(12f, 16.4f)
+            }
+        }
+    }
+
+    /** SF `magnifyingglass` — crisp iOS 26 Search icon */
+    val Search: ImageVector by lazy {
+        icon("IosSearch") {
+            path(
+                stroke = Ink,
+                strokeLineWidth = 2.0f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                circle(10.6f, 10.6f, 6.4f)
+                moveTo(15.4f, 15.4f)
+                lineTo(20.2f, 20.2f)
+            }
+        }
+    }
 }

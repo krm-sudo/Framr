@@ -109,12 +109,15 @@ import com.app.framr.data.AlbumFolder
 import com.app.framr.data.MediaItem
 import com.app.framr.data.PrivacyShareHelper
 import com.app.framr.ui.components.GlassCircleButton
+import com.app.framr.ui.components.VideoLiquidGlassOrb
 import com.app.framr.ui.components.IosIcons
 import com.app.framr.ui.components.LiquidGlassConfirmOverlay
 import com.app.framr.ui.components.LiquidGlassModalOverlay
 import com.app.framr.ui.components.LiquidGlassMoveFolderOverlay
 import com.app.framr.ui.components.bouncyClickable
 import com.app.framr.ui.components.liquidGlass
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.Dispatchers
@@ -274,14 +277,14 @@ fun ViewerScreen(
                     Text(
                         text = dateTitle,
                         color = Color.White,
-                        fontSize = 15.5.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
                         maxLines = 1
                     )
                     Text(
                         text = timeSub,
-                        color = Color.White.copy(alpha = 0.72f),
-                        fontSize = 11.5.sp,
+                        color = Color.White.copy(alpha = 0.78f),
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1
                     )
@@ -317,19 +320,19 @@ fun ViewerScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Horizontal photo filmstrip scrubber (shown for photos when > 1 item; videos use the playback scrubber)
+                // Horizontal photo filmstrip scrubber matching iOS 26 Photos proportions
                 if (!currentItem.isVideo && items.size > 1) {
                     val stripState = rememberLazyListState()
                     LaunchedEffect(pagerState.currentPage) {
-                        stripState.animateScrollToItem((pagerState.currentPage - 3).coerceAtLeast(0))
+                        stripState.animateScrollToItem((pagerState.currentPage - 2).coerceAtLeast(0))
                     }
                     LazyRow(
                         state = stripState,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = 12.dp),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp),
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            .padding(bottom = 14.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         itemsIndexed(
@@ -338,20 +341,20 @@ fun ViewerScreen(
                         ) { idx, thumb ->
                             val isCurrent = idx == pagerState.currentPage
                             val thumbW by animateDpAsState(
-                                targetValue = if (isCurrent) 42.dp else 30.dp,
-                                animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
+                                targetValue = if (isCurrent) 50.dp else 42.dp,
+                                animationSpec = spring(dampingRatio = 0.68f, stiffness = 260f),
                                 label = "stripW"
                             )
                             val thumbH by animateDpAsState(
-                                targetValue = if (isCurrent) 46.dp else 38.dp,
-                                animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
+                                targetValue = if (isCurrent) 54.dp else 42.dp,
+                                animationSpec = spring(dampingRatio = 0.68f, stiffness = 260f),
                                 label = "stripH"
                             )
-                            val shape = RoundedCornerShape(7.dp)
+                            val shape = RoundedCornerShape(8.dp)
                             val req = remember(thumb.uri) {
                                 ImageRequest.Builder(context)
                                     .data(thumb.uri)
-                                    .size(96)
+                                    .size(128)
                                     .precision(Precision.INEXACT)
                                     .allowRgb565(true)
                                     .crossfade(false)
@@ -361,18 +364,21 @@ fun ViewerScreen(
                             }
                             Box(
                                 modifier = Modifier
+                                    .bouncyClickable(pressedScale = 0.88f) {
+                                        scope.launch { pagerState.animateScrollToPage(idx) }
+                                    }
                                     .width(thumbW)
                                     .height(thumbH)
+                                    .graphicsLayer {
+                                        alpha = if (isCurrent) 1f else 0.84f
+                                    }
                                     .clip(shape)
                                     .background(Color(0xFF1E1E22))
                                     .border(
-                                        width = if (isCurrent) 1.5.dp else 0.5.dp,
-                                        color = if (isCurrent) Color.White else Color.White.copy(alpha = 0.16f),
+                                        width = if (isCurrent) 1.dp else 0.5.dp,
+                                        color = if (isCurrent) Color.White.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.14f),
                                         shape = shape
                                     )
-                                    .clickable {
-                                        scope.launch { pagerState.animateScrollToPage(idx) }
-                                    }
                             ) {
                                 AsyncImage(
                                     model = req,
@@ -385,11 +391,11 @@ fun ViewerScreen(
                     }
                 }
 
-                // 3-Piece iOS 26 Floating Liquid Glass Action Row
+                // 3-Piece iOS 26 Floating Liquid Glass Action Row (plush 56dp orbs & pill)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 22.dp),
+                        .padding(horizontal = 20.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -401,15 +407,15 @@ fun ViewerScreen(
                         liquidGlassEnabled = liquidGlassEnabled,
                         reduceDynamicBlur = reduceDynamicBlur,
                         darkOverride = true,
-                        size = 52.dp,
-                        iconSize = 21.dp,
+                        size = 56.dp,
+                        iconSize = 23.dp,
                         onClick = { shareItem(currentItem) }
                     )
 
-                    // Center Liquid Glass pill: Favorit · Info · Pindah Folder
+                    // Center Liquid Glass pill: Favorit · Info (SF outline) · Pindah Folder
                     Row(
                         modifier = Modifier
-                            .height(52.dp)
+                            .height(56.dp)
                             .shadow(18.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.58f))
                             .liquidGlass(
                                 hazeState = hazeState,
@@ -418,8 +424,8 @@ fun ViewerScreen(
                                 shape = CircleShape,
                                 darkOverride = true
                             )
-                            .padding(horizontal = 14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            .padding(horizontal = 18.dp),
+                        horizontalArrangement = Arrangement.spacedBy(18.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         ViewerDockIcon(
@@ -429,7 +435,7 @@ fun ViewerScreen(
                         ) {
                             onToggleFavorite(currentItem)
                         }
-                        ViewerDockIcon(Icons.Rounded.Info, "Info Media", Color.White) {
+                        ViewerDockIcon(IosIcons.InfoCircle, "Info Media", Color.White) {
                             showInfo = true
                         }
                         ViewerDockIcon(IosIcons.FolderMove, "Pindah Folder", Color.White) {
@@ -437,28 +443,18 @@ fun ViewerScreen(
                         }
                     }
 
-                    // Right detached circular Trash button
-                    Box(
-                        modifier = Modifier
-                            .size(52.dp)
-                            .shadow(18.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.58f))
-                            .liquidGlass(
-                                hazeState = hazeState,
-                                liquidGlassEnabled = liquidGlassEnabled,
-                                reduceDynamicBlur = reduceDynamicBlur,
-                                shape = CircleShape,
-                                darkOverride = true
-                            )
-                            .bouncyClickable(pressedScale = 0.86f) { showTrashConfirm = true },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = IosIcons.Trash,
-                            contentDescription = "Hapus ke Trash",
-                            tint = Color(0xFFFF453A),
-                            modifier = Modifier.size(21.dp)
-                        )
-                    }
+                    // Right detached circular Trash button (outer liquid bounce + crisp white SF outline)
+                    GlassCircleButton(
+                        icon = IosIcons.Trash,
+                        contentDescription = "Hapus ke Trash",
+                        hazeState = hazeState,
+                        liquidGlassEnabled = liquidGlassEnabled,
+                        reduceDynamicBlur = reduceDynamicBlur,
+                        darkOverride = true,
+                        size = 56.dp,
+                        iconSize = 23.dp,
+                        onClick = { showTrashConfirm = true }
+                    )
                 }
             }
         }
@@ -516,7 +512,7 @@ fun ViewerScreen(
                         .padding(vertical = 8.dp)
                 ) {
                     GlassMenuRow(
-                        icon = Icons.Rounded.Info,
+                        icon = IosIcons.InfoCircle,
                         label = "Info Media",
                         onClick = {
                             showMoreMenu = false
@@ -924,6 +920,7 @@ private fun CustomGlassVideoPlayer(
     }
 
     val videoHazeState = remember { HazeState() }
+    val videoBackdrop = rememberLayerBackdrop()
 
     Box(
         modifier = Modifier
@@ -964,6 +961,7 @@ private fun CustomGlassVideoPlayer(
             },
             modifier = Modifier
                 .fillMaxSize()
+                .layerBackdrop(videoBackdrop)
                 .hazeSource(videoHazeState)
         )
 
@@ -984,98 +982,59 @@ private fun CustomGlassVideoPlayer(
                 horizontalArrangement = Arrangement.spacedBy(26.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Rewind 10 seconds Liquid Glass orb
-                Box(
-                    modifier = Modifier
-                        .size(54.dp)
-                        .shadow(16.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.50f))
-                        .liquidGlass(
-                            hazeState = videoHazeState,
-                            liquidGlassEnabled = liquidGlassEnabled,
-                            reduceDynamicBlur = reduceDynamicBlur,
-                            shape = CircleShape,
-                            darkOverride = true,
-                            elevatedPopover = true
-                        )
-                        .bouncyClickable(pressedScale = 0.84f) {
-                            val target = (player.currentPosition - 10_000L).coerceAtLeast(0L)
-                            player.seekTo(target)
-                            positionMs = target
-                            seekFeedbackLabel = "−10 dtk"
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Replay10,
-                        contentDescription = "Mundur 10 detik",
-                        tint = Color.White,
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
+                VideoLiquidGlassOrb(
+                    icon = Icons.Rounded.Replay10,
+                    contentDescription = "Mundur 10 detik",
+                    backdrop = videoBackdrop,
+                    hazeState = videoHazeState,
+                    liquidGlassEnabled = liquidGlassEnabled,
+                    reduceDynamicBlur = reduceDynamicBlur,
+                    size = 56.dp,
+                    iconSize = 27.dp,
+                    onClick = {
+                        val target = (player.currentPosition - 10_000L).coerceAtLeast(0L)
+                        player.seekTo(target)
+                        positionMs = target
+                        seekFeedbackLabel = "−10 dtk"
+                    }
+                )
 
-                // Center Play / Pause Liquid Glass orb
-                Box(
-                    modifier = Modifier
-                        .size(70.dp)
-                        .shadow(20.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.55f))
-                        .liquidGlass(
-                            hazeState = videoHazeState,
-                            liquidGlassEnabled = liquidGlassEnabled,
-                            reduceDynamicBlur = reduceDynamicBlur,
-                            shape = CircleShape,
-                            darkOverride = true,
-                            elevatedPopover = true
-                        )
-                        .bouncyClickable(pressedScale = 0.84f) {
-                            if (player.isPlaying) {
-                                player.pause()
-                                isPlaying = false
-                            } else {
-                                player.play()
-                                isPlaying = true
-                            }
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = if (isPlaying) IosIcons.PauseFill else IosIcons.PlayFill,
-                        contentDescription = if (isPlaying) "Jeda" else "Putar",
-                        tint = Color.White,
-                        modifier = Modifier.size(32.dp)
-                    )
-                }
+                VideoLiquidGlassOrb(
+                    icon = if (isPlaying) IosIcons.PauseFill else IosIcons.PlayFill,
+                    contentDescription = if (isPlaying) "Jeda" else "Putar",
+                    backdrop = videoBackdrop,
+                    hazeState = videoHazeState,
+                    liquidGlassEnabled = liquidGlassEnabled,
+                    reduceDynamicBlur = reduceDynamicBlur,
+                    size = 74.dp,
+                    iconSize = 34.dp,
+                    onClick = {
+                        if (player.isPlaying) {
+                            player.pause()
+                            isPlaying = false
+                        } else {
+                            player.play()
+                            isPlaying = true
+                        }
+                    }
+                )
 
-                // Forward 10 seconds Liquid Glass orb
-                Box(
-                    modifier = Modifier
-                        .size(54.dp)
-                        .shadow(16.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.50f))
-                        .liquidGlass(
-                            hazeState = videoHazeState,
-                            liquidGlassEnabled = liquidGlassEnabled,
-                            reduceDynamicBlur = reduceDynamicBlur,
-                            shape = CircleShape,
-                            darkOverride = true,
-                            elevatedPopover = true
-                        )
-                        .bouncyClickable(pressedScale = 0.84f) {
-                            val target = (player.currentPosition + 10_000L).coerceAtMost(durationMs)
-                            player.seekTo(target)
-                            positionMs = target
-                            seekFeedbackLabel = "+10 dtk"
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Forward10,
-                        contentDescription = "Maju 10 detik",
-                        tint = Color.White,
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
+                VideoLiquidGlassOrb(
+                    icon = Icons.Rounded.Forward10,
+                    contentDescription = "Maju 10 detik",
+                    backdrop = videoBackdrop,
+                    hazeState = videoHazeState,
+                    liquidGlassEnabled = liquidGlassEnabled,
+                    reduceDynamicBlur = reduceDynamicBlur,
+                    size = 56.dp,
+                    iconSize = 27.dp,
+                    onClick = {
+                        val target = (player.currentPosition + 10_000L).coerceAtMost(durationMs)
+                        player.seekTo(target)
+                        positionMs = target
+                        seekFeedbackLabel = "+10 dtk"
+                    }
+                )
             }
         }
 
@@ -1259,7 +1218,7 @@ private fun ViewerDockIcon(
             .bouncyClickable(pressedScale = 0.84f, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(22.dp))
+        Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(24.dp))
     }
 }
 
