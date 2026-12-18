@@ -366,7 +366,6 @@ fun TrashScreen(
                         liquidGlassEnabled = liquidGlassEnabled,
                         reduceDynamicBlur = reduceDynamicBlur,
                         onClick = { showMenu = !showMenu },
-                        modifier = Modifier.graphicsLayer { alpha = if (showMenu) 0f else 1f },
                         size = 48.dp,
                         iconSize = 25.dp
                     )
@@ -396,7 +395,7 @@ fun TrashScreen(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .statusBarsPadding()
-                .padding(top = 12.dp, end = 16.dp)
+                .padding(top = 60.dp, end = 16.dp)
         ) {
             val menuFg = if (isDark) Color.White else Color(0xFF111113)
             val dividerColor = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
@@ -432,41 +431,6 @@ fun TrashScreen(
                     ) {
                         Icon(Icons.Rounded.CheckCircle, null, tint = menuFg, modifier = Modifier.size(20.dp))
                         Text(if (allSelected) strings.deselectAll else strings.selectAll, color = menuFg, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
-                    }
-                    if (selectedItems.isNotEmpty()) {
-                        HorizontalDivider(thickness = 0.6.dp, color = dividerColor, modifier = Modifier.padding(horizontal = 14.dp))
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .bouncyClickable(pressedScale = 0.96f) {
-                                    showMenu = false
-                                    val batch = selectedItems.toList()
-                                    selectionMode = false
-                                    selectedPaths = emptySet()
-                                    onRestoreSelected(batch)
-                                }
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Icon(Icons.Rounded.RestoreFromTrash, null, tint = menuFg, modifier = Modifier.size(20.dp))
-                            Text(strings.restore, color = menuFg, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
-                        }
-                        HorizontalDivider(thickness = 0.6.dp, color = dividerColor, modifier = Modifier.padding(horizontal = 14.dp))
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .bouncyClickable(pressedScale = 0.96f) {
-                                    showMenu = false
-                                    pendingPermanentDelete = selectedItems.toList()
-                                }
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Icon(IosIcons.Trash, null, tint = Color(0xFFFF453A), modifier = Modifier.size(20.dp))
-                            Text(strings.deletePermanently, color = Color(0xFFFF453A), fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
-                        }
                     }
                     HorizontalDivider(thickness = 0.6.dp, color = dividerColor, modifier = Modifier.padding(horizontal = 14.dp))
                 }

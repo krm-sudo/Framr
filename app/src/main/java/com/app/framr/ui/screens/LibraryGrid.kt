@@ -1028,7 +1028,6 @@ fun LibraryGrid(
                 liquidGlassEnabled = liquidGlassEnabled,
                 reduceDynamicBlur = reduceDynamicBlur,
                 onClick = { showMainMenu = !showMainMenu },
-                modifier = Modifier.graphicsLayer { alpha = if (showMainMenu) 0f else 1f },
                 size = 48.dp,
                 iconSize = 25.dp
             )
@@ -1059,7 +1058,7 @@ fun LibraryGrid(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .statusBarsPadding()
-                .padding(top = 8.dp, end = 16.dp)
+                .padding(top = 56.dp, end = 16.dp)
         ) {
             val menuFg = mainMenuFg
             val dividerColor = mainDividerColor
@@ -1230,7 +1229,6 @@ fun LibraryGrid(
                         liquidGlassEnabled = liquidGlassEnabled,
                         reduceDynamicBlur = reduceDynamicBlur,
                         onClick = { showSelectionMenu = !showSelectionMenu },
-                        modifier = Modifier.graphicsLayer { alpha = if (showSelectionMenu) 0f else 1f },
                         size = 48.dp,
                         iconSize = 25.dp
                     )
@@ -1261,7 +1259,7 @@ fun LibraryGrid(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .statusBarsPadding()
-                .padding(top = 12.dp, end = 16.dp)
+                .padding(top = 60.dp, end = 16.dp)
         ) {
             val menuFg = if (isDark) Color.White else Color(0xFF111113)
             val dividerColor = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)

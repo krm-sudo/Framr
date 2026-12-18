@@ -179,6 +179,7 @@ import com.app.framr.ui.i18n.LocalStrings
 import com.app.framr.data.PrivacyShareHelper
 import com.app.framr.ui.components.GlassCircleButton
 import com.app.framr.ui.components.MorphingLiquidGlassMenu
+import com.app.framr.ui.components.liquidElasticInteractive
 import com.app.framr.ui.components.GlassPillButton
 import com.app.framr.ui.components.VideoLiquidGlassOrb
 import com.app.framr.ui.components.VideoSeekLiquidGlassOrb
@@ -472,7 +473,6 @@ fun ViewerScreen(
                     liquidGlassEnabled = liquidGlassEnabled,
                     reduceDynamicBlur = reduceDynamicBlur,
                     darkOverride = true,
-                    modifier = Modifier.graphicsLayer { alpha = if (showMoreMenu) 0f else 1f },
                     size = 50.dp,
                     iconSize = 26.dp,
                     onClick = {
@@ -799,7 +799,7 @@ fun ViewerScreen(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .statusBarsPadding()
-                .padding(top = 12.dp, end = 16.dp)
+                .padding(top = 62.dp, end = 16.dp)
         ) {
             run {
                 run {
@@ -1145,7 +1145,7 @@ fun ViewerScreen(
                 // Real Liquid Metaball Pull-Apart & Snap Separation OCR Menu!
                 val ocrMorph by animateFloatAsState(
                     targetValue = if (showOcrMenu) 1f else 0f,
-                    animationSpec = spring(dampingRatio = 0.66f, stiffness = 285f),
+                    animationSpec = spring(dampingRatio = 0.64f, stiffness = 210f),
                     label = "ocrLiquidMetaball"
                 )
                 val ocrClamped = ocrMorph.coerceIn(0f, 1f)
@@ -1299,13 +1299,13 @@ fun ViewerScreen(
                                         // Frosted liquid glass fill matching the dark glass pills
                                         drawPath(
                                             path = ocrBridgePath,
-                                            color = Color(0xFF1E1E26).copy(alpha = 0.68f * neckAlpha)
+                                            color = Color(0xFF23232C).copy(alpha = 0.80f * neckAlpha)
                                         )
                                         // Specular liquid meniscus highlight along the stretching neck
                                         drawPath(
                                             path = ocrBridgePath,
-                                            color = Color.White.copy(alpha = 0.34f * neckAlpha),
-                                            style = Stroke(width = 1.1.dp.toPx())
+                                            color = Color.White.copy(alpha = 0.56f * neckAlpha),
+                                            style = Stroke(width = 1.3.dp.toPx())
                                         )
                                     }
                                 }
@@ -1322,9 +1322,8 @@ fun ViewerScreen(
                                 scaleY = 1f + 0.075f * pullTension
                             }
                             .height(44.dp)
-                            .bouncyClickable(pressedScale = 0.88f) {
+                            .liquidElasticInteractive(maxDragDp = 8.dp) {
                                 showOcrMenu = !showOcrMenu
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             }
                             .shadow(14.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.45f))
                             .liquidGlass(

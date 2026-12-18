@@ -92,6 +92,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import kotlin.math.hypot
+import kotlin.math.tanh
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Constraints
@@ -297,6 +299,111 @@ fun Modifier.bouncyClickable(
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             }
             onClick()
+        }
+}
+
+
+/**
+ * iOS 26 / Liquid Glass omnidirectional press-and-drag elastic jelly modifier:
+ * Pressing swells the glass droplet; holding and dragging in any direction rubber-bands
+ * the button toward your finger with volume-conserving squash & stretch; releasing
+ * wobbles it cleanly back into place with spring physics and triggers onClick if not dragged away.
+ */
+fun Modifier.liquidElasticInteractive(
+    enabled: Boolean = true,
+    maxDragDp: Dp = 9.5.dp,
+    hapticTick: Boolean = true,
+    onClick: () -> Unit
+): Modifier = composed {
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val maxPx = with(density) { maxDragDp.toPx() }
+    val tapSlopPx = with(density) { 46.dp.toPx() }
+    val dragConsumeSlopPx = with(density) { 6.dp.toPx() }
+
+    val tx = remember { Animatable(0f) }
+    val ty = remember { Animatable(0f) }
+    val sx = remember { Animatable(1f) }
+    val sy = remember { Animatable(1f) }
+
+    val latestOnClick = rememberUpdatedState(onClick)
+    val latestEnabled = rememberUpdatedState(enabled)
+
+    this
+        .graphicsLayer {
+            translationX = tx.value
+            translationY = ty.value
+            scaleX = sx.value
+            scaleY = sy.value
+        }
+        .pointerInput(maxPx) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                if (!latestEnabled.value) return@awaitEachGesture
+
+                val startPos = down.position
+                var totalDx = 0f
+                var totalDy = 0f
+
+                // Initial juicy liquid swell on finger contact
+                scope.launch {
+                    launch { sx.animateTo(1.07f, spring(dampingRatio = 0.52f, stiffness = 460f)) }
+                    launch { sy.animateTo(1.07f, spring(dampingRatio = 0.52f, stiffness = 460f)) }
+                }
+
+                var pointerId = down.id
+                var cancelled = false
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                    if (!change.pressed) {
+                        if (change.isConsumed) cancelled = true
+                        break
+                    }
+                    totalDx = change.position.x - startPos.x
+                    totalDy = change.position.y - startPos.y
+
+                    val dist = hypot(totalDx.toDouble(), totalDy.toDouble()).toFloat()
+                    if (dist > dragConsumeSlopPx) {
+                        change.consume()
+                    }
+
+                    // Rubber-band damping in all directions (soft viscous resistance)
+                    val rx = (maxPx * tanh((totalDx / (maxPx * 2.1f)).toDouble())).toFloat()
+                    val ry = (maxPx * tanh((totalDy / (maxPx * 2.1f)).toDouble())).toFloat()
+                    val nx = (abs(rx) / maxPx).coerceIn(0f, 1f)
+                    val ny = (abs(ry) / maxPx).coerceIn(0f, 1f)
+
+                    // Volume-conserving liquid squash & stretch along drag axis
+                    val targetSx = (1.06f + 0.14f * nx - 0.065f * ny).coerceIn(0.92f, 1.20f)
+                    val targetSy = (1.06f + 0.14f * ny - 0.065f * nx).coerceIn(0.92f, 1.20f)
+
+                    scope.launch {
+                        tx.snapTo(rx)
+                        ty.snapTo(ry)
+                        sx.snapTo(targetSx)
+                        sy.snapTo(targetSy)
+                    }
+                }
+
+                // Elastic jelly spring-back wobble on release
+                val springSpec = spring<Float>(dampingRatio = 0.40f, stiffness = 360f)
+                scope.launch {
+                    launch { tx.animateTo(0f, springSpec) }
+                    launch { ty.animateTo(0f, springSpec) }
+                    launch { sx.animateTo(1f, springSpec) }
+                    launch { sy.animateTo(1f, springSpec) }
+                }
+
+                val releaseDist = hypot(totalDx.toDouble(), totalDy.toDouble()).toFloat()
+                if (!cancelled && releaseDist <= tapSlopPx) {
+                    if (hapticTick) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                    latestOnClick.value()
+                }
+            }
         }
 }
 
@@ -511,7 +618,7 @@ fun GlassCircleButton(
     Box(
         modifier = modifier
             .size(size)
-            .bouncyClickable(pressedScale = 0.88f, onClick = onClick)
+            .liquidElasticInteractive(maxDragDp = 9.5.dp, onClick = onClick)
             .shadow(
                 elevation = if (isDark) 12.dp else 7.dp,
                 shape = CircleShape,
@@ -559,7 +666,7 @@ fun GlassPillButton(
     Row(
         modifier = modifier
             .height(44.dp)
-            .bouncyClickable(pressedScale = 0.93f, onClick = onClick)
+            .liquidElasticInteractive(maxDragDp = 8.dp, onClick = onClick)
             .shadow(
                 elevation = if (isDark) 10.dp else 6.dp,
                 shape = CircleShape,
@@ -2182,10 +2289,11 @@ fun VideoSeekLiquidGlassOrb(
 }
 
 /**
- * Authentic iOS 26 Liquid Glass Menu Morph (matches @oofus reference):
- * Anchored directly on top of the circular `...` button, ONE continuous Liquid Glass surface
- * physically morphs its width, height, and shadow out of the 48dp circle into the full menu
- * and gets sucked cleanly back into the circle on close.
+ * Authentic iOS 26 Liquid Glass Oil-Drop Separation Menu (matches Video 6 top toolbar):
+ * The circular `...` button STAYS VISIBLE at the top-right while the menu oozes downward
+ * out of it, connected by a glossy concave liquid meniscus bridge that stretches, pinches
+ * razor-thin, and SNAPS cleanly apart into two floating Liquid Glass droplets (and melts
+ * smoothly back into the button on close).
  */
 @Composable
 fun MorphingLiquidGlassMenu(
@@ -2202,101 +2310,120 @@ fun MorphingLiquidGlassMenu(
 ) {
     val morph by animateFloatAsState(
         targetValue = if (expanded) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 360f),
-        label = "liquidMenuMorph"
+        animationSpec = spring(dampingRatio = 0.66f, stiffness = 225f),
+        label = "liquidOilMenuMorph"
     )
     if (!expanded && morph <= 0.01f) return
 
     val p = morph.coerceIn(0f, 1.06f)
     val clampedP = morph.coerceIn(0f, 1f)
     val isDark = darkOverride ?: (MaterialTheme.colorScheme.background.luminance() < 0.5f)
-    val cornerDp = 24.dp
-    val shape = RoundedCornerShape(cornerDp)
+    val shape = RoundedCornerShape(24.dp)
+    val bridgePath = remember { Path() }
 
-    Layout(
+    Column(
         modifier = modifier,
-        content = {
-            // Child 0: Morphing Liquid Glass shell (sized dynamically from circle -> full menu)
+        horizontalAlignment = Alignment.End
+    ) {
+        // Concave Liquid Oil Bridge directly underneath the `...` button:
+        // Stretches -> pinches razor-thin -> SNAPS cleanly into two separate floating glass drops!
+        val gapDp = (11f * clampedP).dp
+        if (gapDp > 0.5.dp) {
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .shadow(
-                        elevation = (10f + 16f * clampedP).dp,
-                        shape = shape,
-                        ambientColor = Color.Black.copy(alpha = if (isDark) 0.52f else 0.24f),
-                        spotColor = Color.Black.copy(alpha = if (isDark) 0.52f else 0.24f)
-                    )
-                    .liquidGlass(
-                        hazeState = hazeState,
-                        liquidGlassEnabled = liquidGlassEnabled,
-                        reduceDynamicBlur = reduceDynamicBlur,
-                        shape = shape,
-                        darkOverride = darkOverride,
-                        elevatedPopover = clampedP > 0.12f
-                    )
-            )
-            // Child 1: Full menu Column (measured at natural target size, revealed smoothly inside clipped morph)
-            Column(
-                modifier = Modifier
-                    .width(menuWidth)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {}
-                    )
-                    .padding(vertical = verticalPadding)
-                    .graphicsLayer {
-                        val contentAlpha = ((clampedP - 0.14f) / 0.58f).coerceIn(0f, 1f)
-                        alpha = contentAlpha
-                        val s = 0.78f + 0.22f * clampedP
-                        scaleX = s
-                        scaleY = s
-                        transformOrigin = TransformOrigin(0.92f, 0.06f)
-                    },
-                content = content
-            )
-            // Child 2: Ellipsis icon inside the top-right 48dp circle that melts into the menu
-            Box(
-                modifier = Modifier
-                    .size(buttonSize)
-                    .graphicsLayer {
-                        alpha = (1f - clampedP * 3.8f).coerceIn(0f, 1f)
-                        val s = (1f - clampedP * 0.35f).coerceAtLeast(0.5f)
-                        scaleX = s
-                        scaleY = s
-                    },
+                    .padding(end = 2.dp)
+                    .width(buttonSize)
+                    .height(gapDp),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = IosIcons.Ellipsis,
-                    contentDescription = null,
-                    tint = if (isDark) Color.White else Color(0xFF111113),
-                    modifier = Modifier.size(25.dp)
+                if (clampedP in 0.05f..0.82f) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val w = size.width
+                        val h = size.height
+                        val cx = w / 2f
+                        // 0 = thick merged oil neck -> 1 = razor-thin pinch right before snap
+                        val pinchT = ((clampedP - 0.14f) / 0.66f).coerceIn(0f, 1f)
+                        val inv = 1f - pinchT
+                        val topHalfW = (w * 0.40f) * (0.38f + 0.62f * inv)
+                        val botHalfW = (w * 0.44f) * (0.38f + 0.62f * inv)
+                        val waistHalfW = (w * 0.28f) * (inv * inv)
+                        val neckAlpha = ((1f - pinchT * 0.90f) * ((clampedP - 0.04f) / 0.12f).coerceIn(0f, 1f)).coerceIn(0f, 1f)
+
+                        if (neckAlpha > 0.02f) {
+                            bridgePath.reset()
+                            bridgePath.moveTo(cx - topHalfW, -3f)
+                            bridgePath.cubicTo(
+                                cx - topHalfW * 0.52f, h * 0.36f,
+                                cx - waistHalfW, h * 0.44f,
+                                cx - waistHalfW, h * 0.50f
+                            )
+                            bridgePath.cubicTo(
+                                cx - waistHalfW, h * 0.56f,
+                                cx - botHalfW * 0.52f, h * 0.64f,
+                                cx - botHalfW, h + 3f
+                            )
+                            bridgePath.lineTo(cx + botHalfW, h + 3f)
+                            bridgePath.cubicTo(
+                                cx + botHalfW * 0.52f, h * 0.64f,
+                                cx + waistHalfW, h * 0.56f,
+                                cx + waistHalfW, h * 0.50f
+                            )
+                            bridgePath.cubicTo(
+                                cx + waistHalfW, h * 0.44f,
+                                cx + topHalfW * 0.52f, h * 0.36f,
+                                cx + topHalfW, -3f
+                            )
+                            bridgePath.close()
+
+                            val fillColor = if (isDark) Color(0xFF23232C).copy(alpha = 0.78f * neckAlpha)
+                            else Color.White.copy(alpha = 0.84f * neckAlpha)
+                            drawPath(path = bridgePath, color = fillColor)
+                            // Bright glossy liquid specular highlight along the stretching meniscus
+                            drawPath(
+                                path = bridgePath,
+                                color = Color.White.copy(alpha = (if (isDark) 0.55f else 0.90f) * neckAlpha),
+                                style = Stroke(width = 1.25.dp.toPx())
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Emerging Liquid Glass menu droplet (pulls out from behind the ... button and settles cleanly)
+        Column(
+            modifier = Modifier
+                .width(menuWidth)
+                .graphicsLayer {
+                    val sx = (0.34f + 0.66f * p).coerceAtLeast(0.24f)
+                    val sy = (0.20f + 0.80f * p).coerceAtLeast(0.16f)
+                    scaleX = sx
+                    scaleY = sy
+                    translationY = -(1f - p) * 32.dp.toPx()
+                    alpha = ((clampedP - 0.03f) / 0.22f).coerceIn(0f, 1f)
+                    transformOrigin = TransformOrigin(0.90f, 0f)
+                }
+                .shadow(
+                    elevation = (10f + 16f * clampedP).dp,
+                    shape = shape,
+                    ambientColor = Color.Black.copy(alpha = if (isDark) 0.52f else 0.24f),
+                    spotColor = Color.Black.copy(alpha = if (isDark) 0.52f else 0.24f)
                 )
-            }
-        }
-    ) { measurables, constraints ->
-        val btnPx = buttonSize.roundToPx()
-        val menuPlaceable = measurables[1].measure(
-            constraints.copy(minWidth = 0, minHeight = 0)
+                .liquidGlass(
+                    hazeState = hazeState,
+                    liquidGlassEnabled = liquidGlassEnabled,
+                    reduceDynamicBlur = reduceDynamicBlur,
+                    shape = shape,
+                    darkOverride = darkOverride,
+                    elevatedPopover = true
+                )
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {}
+                )
+                .padding(vertical = verticalPadding),
+            content = content
         )
-        val fullW = menuPlaceable.width.coerceAtLeast(btnPx)
-        val fullH = menuPlaceable.height.coerceAtLeast(btnPx)
-
-        val curW = (btnPx + (fullW - btnPx) * p).roundToInt().coerceAtLeast(btnPx)
-        val curH = (btnPx + (fullH - btnPx) * p).roundToInt().coerceAtLeast(btnPx)
-
-        val shellPlaceable = measurables[0].measure(Constraints.fixed(curW, curH))
-        val iconPlaceable = measurables[2].measure(Constraints.fixed(btnPx, btnPx))
-
-        layout(curW, curH) {
-            shellPlaceable.placeRelative(0, 0)
-            // Clip & anchor menu content to top-right so it visually expands down-left from the button
-            menuPlaceable.placeRelativeWithLayer(curW - fullW, 0) {
-                clip = true
-                this.shape = shape
-            }
-            iconPlaceable.placeRelative(curW - btnPx, 0)
-        }
     }
 }
