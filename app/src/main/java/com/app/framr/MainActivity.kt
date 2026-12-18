@@ -9,6 +9,7 @@ import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import android.provider.OpenableColumns
 import kotlinx.coroutines.Job
 import android.os.Bundle
 import android.os.Environment
@@ -101,6 +102,7 @@ import com.app.framr.ui.components.MainTab
 import com.app.framr.ui.screens.AlbumsScreen
 import com.app.framr.ui.screens.AppearanceScreen
 import com.app.framr.ui.screens.LibraryGrid
+import com.app.framr.ui.screens.SearchOverlay
 import com.app.framr.ui.screens.SettingsScreen
 import com.app.framr.ui.screens.SwipeFilter
 import com.app.framr.ui.screens.SwipeCleanerScreen
@@ -119,6 +121,20 @@ import java.io.File
 class MainActivity : FragmentActivity() {
 
     private lateinit var prefs: AppPreferences
+    private val externalViewRequestState = mutableStateOf<Pair<Uri, String?>?>(null)
+
+    private fun handleIncomingIntent(incoming: Intent?) {
+        if (incoming?.action == Intent.ACTION_VIEW) {
+            val uri = incoming.data ?: return
+            externalViewRequestState.value = uri to incoming.type
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingIntent(intent)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
@@ -126,10 +142,18 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge()
         prefs = AppPreferences(applicationContext)
         TrashManager.cleanupExpired(applicationContext)
+        handleIncomingIntent(intent)
 
         setContent {
             val settings by prefs.settingsFlow.collectAsState(initial = FramrSettings())
-            FramrTheme(themeMode = settings.themeMode) {
+            var liveDarknessOverride by remember { mutableStateOf<Float?>(null) }
+            LaunchedEffect(settings.darknessLevel) {
+                liveDarknessOverride = null
+            }
+            FramrTheme(
+                themeMode = settings.themeMode,
+                darknessLevel = liveDarknessOverride ?: settings.darknessLevel
+            ) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background,
@@ -138,7 +162,10 @@ class MainActivity : FragmentActivity() {
                     FramrRoot(
                         activity = this,
                         prefs = prefs,
-                        settings = settings
+                        settings = settings,
+                        externalViewRequest = externalViewRequestState.value,
+                        onConsumeExternalView = { externalViewRequestState.value = null },
+                        onDarknessPreview = { liveDarknessOverride = it }
                     )
                 }
             }
@@ -191,7 +218,10 @@ private fun hasFullStoragePermission(activity: FragmentActivity): Boolean {
 private fun FramrRoot(
     activity: MainActivity,
     prefs: AppPreferences,
-    settings: FramrSettings
+    settings: FramrSettings,
+    externalViewRequest: Pair<Uri, String?>? = null,
+    onConsumeExternalView: () -> Unit = {},
+    onDarknessPreview: (Float) -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
     val hazeState = remember { HazeState() }
@@ -218,6 +248,8 @@ private fun FramrRoot(
     var showBatchTrashConfirm by remember { mutableStateOf(false) }
     var showResetSettingsConfirm by remember { mutableStateOf(false) }
     var showSwipeCleaner by remember { mutableStateOf(false) }
+    var showSearch by remember { mutableStateOf(false) }
+    var isDockCollapsed by remember { mutableStateOf(false) }
     var swipeInitialFilter by remember { mutableStateOf(SwipeFilter.ALL) }
     var pendingPeekTrashItem by remember { mutableStateOf<MediaItem?>(null) }
 
@@ -237,13 +269,35 @@ private fun FramrRoot(
         isLoading = false
     }
 
-    var showSplashIntro by remember { mutableStateOf(true) }
+    var showSplashIntro by remember { mutableStateOf(externalViewRequest == null) }
     var splashLogoEntered by remember { mutableStateOf(false) }
+    var launchedFromExternal by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        splashLogoEntered = true
-        delay(480L)
+        if (showSplashIntro) {
+            splashLogoEntered = true
+            delay(480L)
+            showSplashIntro = false
+        }
+    }
+
+    LaunchedEffect(externalViewRequest) {
+        val req = externalViewRequest ?: return@LaunchedEffect
+        val (extUri, intentMime) = req
         showSplashIntro = false
+        val item = resolveExternalMediaItem(activity, extUri, intentMime)
+        val matchedIndex = mediaItems.indexOfFirst {
+            it.uri == extUri || (item.sizeBytes > 0L && it.displayName == item.displayName && it.sizeBytes == item.sizeBytes)
+        }
+        if (matchedIndex >= 0) {
+            viewerItems = mediaItems
+            viewerInitialIndex = matchedIndex
+        } else {
+            viewerItems = listOf(item)
+            viewerInitialIndex = 0
+        }
+        launchedFromExternal = true
+        onConsumeExternalView()
     }
 
     // Automatically re-check storage permission & silently refresh media when returning to Framr
@@ -332,6 +386,7 @@ private fun FramrRoot(
     ) {
         when {
             pendingPeekTrashItem != null -> pendingPeekTrashItem = null
+            showSearch -> showSearch = false
             showSwipeCleaner -> showSwipeCleaner = false
             showResetSettingsConfirm -> showResetSettingsConfirm = false
             showBatchTrashConfirm -> showBatchTrashConfirm = false
@@ -522,6 +577,11 @@ private fun FramrRoot(
                             hazeState = hazeState,
                             onBack = { showAppearance = false },
                             onThemeChange = { scope.launch { prefs.setThemeMode(it) } },
+                            onDarknessPreview = onDarknessPreview,
+                            onDarknessCommit = { lvl ->
+                                onDarknessPreview(lvl)
+                                scope.launch { prefs.setDarknessLevel(lvl) }
+                            },
                             onLiquidGlassChange = { scope.launch { prefs.setLiquidGlassEnabled(it) } },
                             onReduceBlurChange = { scope.launch { prefs.setReduceDynamicBlur(it) } },
                             onReduceAnimationChange = { scope.launch { prefs.setReduceAnimation(it) } },
@@ -601,6 +661,7 @@ private fun FramrRoot(
                                 }
                             },
                             onClearSelection = { selectedPaths = emptySet(); forceSelectionMode = false },
+                            onDockCollapseChange = { collapsed -> isDockCollapsed = collapsed },
                             onPullToUnlockVault = {
                                 activity.authenticateVault { showVault = true }
                             },
@@ -648,7 +709,7 @@ private fun FramrRoot(
         }
 
         // Bottom Floating Bar: Smooth iOS 26 spring swap between Dock & Selection Action Bar!
-        val showBottomDock = !showTrash && !showVault && !showSwipeCleaner && viewerItems == null && selectedPaths.isEmpty()
+        val showBottomDock = !showTrash && !showVault && !showSwipeCleaner && !showSearch && viewerItems == null && selectedPaths.isEmpty()
         val showSelectionActions = !showTrash && !showVault && !showSwipeCleaner && viewerItems == null && selectedPaths.isNotEmpty()
 
         AnimatedVisibility(
@@ -676,7 +737,14 @@ private fun FramrRoot(
                 liquidGlassEnabled = settings.liquidGlassEnabled,
                 reduceDynamicBlur = settings.reduceDynamicBlur,
                 reduceAnimation = settings.reduceAnimation,
+                isCollapsed = isDockCollapsed && selectedTab == MainTab.LIBRARY,
+                onExpandDock = { isDockCollapsed = false },
+                onSearchClick = {
+                    isDockCollapsed = false
+                    showSearch = true
+                },
                 onSelect = { tab ->
+                    isDockCollapsed = false
                     activeAlbumName = null
                     activeSmartCategoryId = null
                     showAppearance = false
@@ -744,6 +812,21 @@ private fun FramrRoot(
                 }
             )
         }
+
+        // Fullscreen iOS 26 Liquid Glass Smart Search Overlay
+        SearchOverlay(
+            visible = showSearch,
+            allItems = mediaItems,
+            favorites = settings.favorites,
+            hazeState = hazeState,
+            liquidGlassEnabled = settings.liquidGlassEnabled,
+            reduceDynamicBlur = settings.reduceDynamicBlur,
+            onSelectItem = { item, list ->
+                viewerItems = list
+                viewerInitialIndex = list.indexOfFirst { it.path == item.path }.coerceAtLeast(0)
+            },
+            onClose = { showSearch = false }
+        )
 
         // Fullscreen iOS 26 Liquid Glass Swipe Cleaner (with Smart Screenshot & Large Video filters)
         AnimatedVisibility(
@@ -1012,7 +1095,13 @@ private fun FramrRoot(
                 liquidGlassEnabled = settings.liquidGlassEnabled,
                 reduceDynamicBlur = settings.reduceDynamicBlur,
                 albums = albums,
-                onClose = { viewerItems = null },
+                onClose = {
+                    viewerItems = null
+                    if (launchedFromExternal) {
+                        launchedFromExternal = false
+                        activity.finish()
+                    }
+                },
                 onToggleFavorite = { item -> scope.launch { prefs.toggleFavorite(item.path) } },
                 onMoveToFolder = { item, targetDir ->
                     scope.launch {
@@ -1059,4 +1148,54 @@ private fun FramrRoot(
             )
         }
     }
+}
+
+
+private fun resolveExternalMediaItem(
+    context: android.content.Context,
+    uri: Uri,
+    intentMime: String?
+): MediaItem {
+    var displayName = uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { null } ?: "Media"
+    var sizeBytes = 0L
+    runCatching {
+        context.contentResolver.query(
+            uri,
+            arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+            null,
+            null,
+            null
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                if (nameIdx >= 0) cursor.getString(nameIdx)?.takeIf { it.isNotBlank() }?.let { displayName = it }
+                if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) sizeBytes = cursor.getLong(sizeIdx)
+            }
+        }
+    }
+    val resolvedMime = intentMime?.takeIf { it.isNotBlank() && it != "*/*" }
+        ?: runCatching { context.contentResolver.getType(uri) }.getOrNull()
+        ?: run {
+            val lower = displayName.lowercase()
+            if (lower.endsWith(".mp4") || lower.endsWith(".mkv") || lower.endsWith(".webm") ||
+                lower.endsWith(".mov") || lower.endsWith(".3gp") || lower.endsWith(".avi")
+            ) "video/*" else "image/*"
+        }
+    val isVideo = resolvedMime.startsWith("video/", ignoreCase = true)
+    val pathStr = if (uri.scheme == "file") (uri.path ?: uri.toString()) else uri.toString()
+    return MediaItem(
+        id = uri.toString().hashCode().toLong(),
+        uri = uri,
+        path = pathStr,
+        displayName = displayName,
+        bucketName = "Eksternal",
+        mimeType = resolvedMime,
+        isVideo = isVideo,
+        durationMs = 0L,
+        sizeBytes = sizeBytes,
+        width = 0,
+        height = 0,
+        dateModifiedSec = System.currentTimeMillis() / 1000L
+    )
 }

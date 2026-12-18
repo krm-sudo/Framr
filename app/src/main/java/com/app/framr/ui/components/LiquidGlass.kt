@@ -61,6 +61,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -69,7 +70,8 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedStateCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -122,6 +124,7 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.launch
 import java.io.File
 import kotlin.math.abs
@@ -1132,7 +1135,7 @@ enum class MainTab(val label: String) {
  * - Authentic semi-implicit Euler physics (GlassPillMotion) with acceleration squash & handover.
  * - Pure black/white adaptive contrast tint on glass (0.65 alpha unselected).
  */
-private val DOCK_WIDTH = 276.dp
+private val DOCK_WIDTH = 248.dp
 private val DOCK_PILL_INSET = 4.dp
 private val DOCK_NAV_LIFT = 10.dp
 private val DOCK_TAB_VERTICAL_PADDING = 5.5.dp
@@ -1219,6 +1222,9 @@ fun FloatingGlassDock(
     reduceDynamicBlur: Boolean,
     reduceAnimation: Boolean,
     onSelect: (MainTab) -> Unit,
+    isCollapsed: Boolean = false,
+    onExpandDock: () -> Unit = {},
+    onSearchClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -1281,6 +1287,19 @@ fun FloatingGlassDock(
     val currentIsRtlState = androidx.compose.runtime.rememberUpdatedState(isRtl)
     val currentOnSelectState = androidx.compose.runtime.rememberUpdatedState(onSelect)
 
+    val collapseProgress by animateFloatAsState(
+        targetValue = if (isCollapsed) 1f else 0f,
+        animationSpec = if (reduceAnimation) tween(140) else spring(dampingRatio = 0.72f, stiffness = 360f),
+        label = "dockCenterMorph"
+    )
+    val collapsedOrbSize = 56.dp
+    val currentDockWidth = DOCK_WIDTH - (DOCK_WIDTH - collapsedOrbSize) * collapseProgress
+    val expandedTabsAlpha = (1f - collapseProgress * 1.55f).coerceIn(0f, 1f)
+    val collapsedIconAlpha = ((collapseProgress - 0.35f) / 0.65f).coerceIn(0f, 1f)
+    val searchSlotWidth = (collapsedOrbSize + 10.dp) * (1f - collapseProgress)
+    val searchOrbAlpha = (1f - collapseProgress * 1.45f).coerceIn(0f, 1f)
+    val searchOrbScale = (1f - 0.52f * collapseProgress).coerceIn(0.42f, 1f)
+
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -1288,8 +1307,26 @@ fun FloatingGlassDock(
             .padding(bottom = DOCK_NAV_LIFT),
         contentAlignment = Alignment.Center
     ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
         // Outer Box is UNCLIPPED so the lifted GlassSelectionPill inflates past the bar edges!
-        Box(modifier = Modifier.width(DOCK_WIDTH)) {
+        Box(
+            modifier = Modifier
+                .width(currentDockWidth)
+                .then(
+                    if (isCollapsed) {
+                        Modifier.clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onExpandDock()
+                        }
+                    } else Modifier
+                )
+        ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1340,7 +1377,37 @@ fun FloatingGlassDock(
                 }
                 Box(modifier = glassBgMod)
 
-                Box(modifier = Modifier.fillMaxWidth().padding(DOCK_PILL_INSET)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp)
+                        .padding(DOCK_PILL_INSET),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (collapsedIconAlpha > 0.01f) {
+                        Icon(
+                            imageVector = selectedTab.icon,
+                            contentDescription = selectedTab.label,
+                            tint = glassContentColor,
+                            modifier = Modifier
+                                .size(24.dp)
+                                .graphicsLayer {
+                                    alpha = collapsedIconAlpha
+                                    val s = 0.72f + 0.28f * collapsedIconAlpha
+                                    scaleX = s
+                                    scaleY = s
+                                }
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .graphicsLayer {
+                                alpha = expandedTabsAlpha
+                                scaleX = 1f - 0.22f * collapseProgress
+                                scaleY = 1f - 0.14f * collapseProgress
+                            }
+                    ) {
                 // Flat resting selection pill (visible when settled or when glass is disabled)
                 if (tabWidthPx > 0f && (!useRealGlass || pill.isFlat)) {
                     FlatSelectionPill(
@@ -1464,8 +1531,10 @@ fun FloatingGlassDock(
 
             }
 
+            }
+
             // Lifted Liquid Glass lens rendered ABOVE the clipped bar capsule!
-            if (useRealGlass && tabWidthPx > 0f && !pill.isFlat) {
+            if (useRealGlass && tabWidthPx > 0f && !pill.isFlat && collapseProgress < 0.15f) {
                 GlassSelectionPill(
                     motion = pill,
                     fillColor = indicatorColor,
@@ -1480,5 +1549,345 @@ fun FloatingGlassDock(
                 )
             }
         }
+
+        // Detached circular Liquid Glass Search orb that morphs/absorbs into the center orb on scroll down!
+        if (searchSlotWidth > 1.dp) {
+            Box(
+                modifier = Modifier
+                    .width(searchSlotWidth)
+                    .height(collapsedOrbSize),
+                contentAlignment = Alignment.CenterEnd
+            ) {
+                val searchBgMod = if (useRealGlass) {
+                    Modifier
+                        .size(collapsedOrbSize)
+                        .graphicsLayer {
+                            alpha = searchOrbAlpha
+                            scaleX = searchOrbScale
+                            scaleY = searchOrbScale
+                            translationX = -16.dp.toPx() * collapseProgress
+                        }
+                        .shadow(
+                            elevation = 8.dp,
+                            shape = CircleShape,
+                            ambientColor = Color.Black.copy(alpha = if (isDark) 0.32f else 0.12f),
+                            spotColor = Color.Black.copy(alpha = if (isDark) 0.32f else 0.12f)
+                        )
+                        .clip(CircleShape)
+                        .drawBackdrop(
+                            backdrop = backdrop,
+                            shape = { CircleShape },
+                            effects = {
+                                vibrancy()
+                                blur(8.dp.toPx())
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    lens(
+                                        refractionHeight = 24.dp.toPx(),
+                                        refractionAmount = 24.dp.toPx(),
+                                        depthEffect = true,
+                                        chromaticAberration = true
+                                    )
+                                }
+                            },
+                            onDrawSurface = {
+                                drawRect(color = surfaceTintColor, size = size)
+                            }
+                        )
+                        .bitChordDockHighlight(isDark = isDark)
+                } else {
+                    Modifier
+                        .size(collapsedOrbSize)
+                        .graphicsLayer {
+                            alpha = searchOrbAlpha
+                            scaleX = searchOrbScale
+                            scaleY = searchOrbScale
+                            translationX = -16.dp.toPx() * collapseProgress
+                        }
+                        .shadow(
+                            elevation = 8.dp,
+                            shape = CircleShape,
+                            ambientColor = Color.Black.copy(alpha = if (isDark) 0.32f else 0.12f),
+                            spotColor = Color.Black.copy(alpha = if (isDark) 0.32f else 0.12f)
+                        )
+                        .liquidGlass(
+                            hazeState = hazeState,
+                            liquidGlassEnabled = liquidGlassEnabled,
+                            reduceDynamicBlur = reduceDynamicBlur,
+                            shape = CircleShape
+                        )
+                }
+
+                Box(
+                    modifier = searchBgMod.bouncyClickable(pressedScale = 0.86f) {
+                        if (!isCollapsed) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSearchClick()
+                        }
+                    },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = "Cari",
+                        tint = glassContentColor,
+                        modifier = Modifier.size(23.dp)
+                    )
+                }
+            }
+        }
+        }
+    }
+}
+
+
+/**
+ * macOS / iOS 26 style Liquid Glass Slider:
+ * - At rest: crisp white floating capsule pill over a two-tone rounded track.
+ * - On press & drag: blooms 1.5x with spring overshoot + velocity squash-stretch wobble
+ *   + rubber-band overdrag past the track ends, dissolving into a real BitChord Liquid Glass
+ *   refractive lens (vibrancy + blur + chromatic-aberration lens + 45° AGSL specular rim on API 33+,
+ *   with clean Haze liquid blur fallback on Android 12 and below).
+ */
+@Composable
+fun LiquidGlassSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    onValueChangeFinished: () -> Unit = {},
+    modifier: Modifier = Modifier,
+    liquidGlassEnabled: Boolean = true,
+    reduceDynamicBlur: Boolean = false,
+    reduceAnimation: Boolean = false,
+    activeColor: Color = Color.White,
+    trackColor: Color = Color.White.copy(alpha = 0.18f),
+    surfaceColor: Color = MaterialTheme.colorScheme.surface
+) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val latestOnValueChange by rememberUpdatedState(onValueChange)
+    val latestOnFinished by rememberUpdatedState(onValueChangeFinished)
+
+    val useRealGlass = liquidGlassEnabled && !reduceDynamicBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    val sliderTrackBackdrop = rememberLayerBackdrop()
+    val trackHazeState = remember { HazeState() }
+
+    val thumbBaseW = 44.dp
+    val thumbBaseH = 22.dp
+    val trackHeight = 6.dp
+    val containerHeight = 46.dp
+
+    var isDragging by remember { mutableStateOf(false) }
+    val thumbXAnim = remember { Animatable(0f) }
+    val wobbleAnim = remember { Animatable(0f) }
+
+    val bloomProgress by animateFloatAsState(
+        targetValue = if (isDragging) 1f else 0f,
+        animationSpec = if (reduceAnimation) {
+            tween(90)
+        } else if (isDragging) {
+            spring(dampingRatio = 0.58f, stiffness = 420f)
+        } else {
+            spring(dampingRatio = 0.80f, stiffness = 240f)
+        },
+        label = "glassSliderBloom"
+    )
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(containerHeight),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        val widthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
+        val thumbWPx = with(density) { thumbBaseW.toPx() }
+        val travelPx = (widthPx - thumbWPx).coerceAtLeast(1f)
+        val rubberLimitPx = widthPx * 0.045f
+        val rubberRangePx = rubberLimitPx * 24f
+
+        fun rubberBand(over: Float): Float {
+            if (over <= 0f) return 0f
+            return (over * rubberLimitPx) / (over + rubberRangePx)
+        }
+
+        LaunchedEffect(value, travelPx, isDragging) {
+            if (!isDragging) {
+                val targetX = value.coerceIn(0f, 1f) * travelPx
+                thumbXAnim.snapTo(targetX)
+            }
+        }
+
+        val currentThumbX = thumbXAnim.value
+        val fillPx = (thumbWPx * 0.5f + currentThumbX).coerceIn(0f, widthPx)
+        val fillDp = with(density) { fillPx.toDp() }
+
+        // Layer 1: Track backdrop captured for real-time BitChord lens refraction / Haze blur
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(surfaceColor)
+                .then(
+                    if (useRealGlass) Modifier.layerBackdrop(sliderTrackBackdrop)
+                    else Modifier.hazeSource(trackHazeState)
+                ),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            // Unfilled track
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(trackHeight)
+                    .clip(CircleShape)
+                    .background(trackColor)
+            )
+            // Active filled track
+            Box(
+                modifier = Modifier
+                    .width(fillDp)
+                    .height(trackHeight)
+                    .clip(CircleShape)
+                    .background(activeColor)
+            )
+        }
+
+        // Layer 2: Interactive gesture hit-zone (instant tap-to-bloom + smooth drag + rubber-band)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(travelPx, thumbWPx) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        down.consume()
+                        isDragging = true
+                        val initialX = (down.position.x - thumbWPx * 0.5f).coerceIn(0f, travelPx)
+                        scope.launch {
+                            thumbXAnim.snapTo(initialX)
+                            if (!reduceAnimation) {
+                                wobbleAnim.snapTo(0.16f)
+                                wobbleAnim.animateTo(
+                                    0f,
+                                    spring(dampingRatio = 0.52f, stiffness = 360f)
+                                )
+                            }
+                        }
+                        latestOnValueChange((initialX / travelPx).coerceIn(0f, 1f))
+
+                        var rawX = initialX
+                        var lastPosX = down.position.x
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) {
+                                change.consume()
+                                break
+                            }
+                            val dx = change.position.x - lastPosX
+                            lastPosX = change.position.x
+                            change.consume()
+
+                            rawX += dx
+                            val visualX = when {
+                                rawX < 0f -> -rubberBand(-rawX)
+                                rawX > travelPx -> travelPx + rubberBand(rawX - travelPx)
+                                else -> rawX
+                            }
+                            val clampedVal = (rawX / travelPx).coerceIn(0f, 1f)
+                            latestOnValueChange(clampedVal)
+
+                            scope.launch {
+                                thumbXAnim.snapTo(visualX)
+                                if (!reduceAnimation && abs(dx) > 0.5f) {
+                                    val impulse = (abs(dx) / 26f).coerceIn(0f, 0.42f)
+                                    wobbleAnim.snapTo(impulse)
+                                    wobbleAnim.animateTo(
+                                        0f,
+                                        spring(dampingRatio = 0.50f, stiffness = 340f)
+                                    )
+                                }
+                            }
+                        }
+
+                        isDragging = false
+                        val settledX = rawX.coerceIn(0f, travelPx)
+                        scope.launch {
+                            thumbXAnim.animateTo(
+                                settledX,
+                                if (reduceAnimation) tween(80)
+                                else spring(dampingRatio = 0.78f, stiffness = 280f)
+                            )
+                            wobbleAnim.animateTo(0f, spring(dampingRatio = 0.65f, stiffness = 300f))
+                        }
+                        latestOnFinished()
+                    }
+                }
+        )
+
+        // Layer 3: Morphing Liquid Glass Pill Thumb (white pill at rest -> BitChord glass lens on drag)
+        val wobble = wobbleAnim.value
+        val scaleBase = 1f + 0.50f * bloomProgress
+        val currentW = thumbBaseW * scaleBase * (1f + 0.16f * wobble)
+        val currentH = thumbBaseH * scaleBase * (1f - 0.14f * wobble)
+        val currentWPx = with(density) { currentW.toPx() }
+        val thumbCenterX = thumbWPx * 0.5f + currentThumbX
+        val thumbLeftPx = (thumbCenterX - currentWPx * 0.5f).roundToInt()
+
+        val pillShape = CircleShape
+        val tintAlpha = (1f - bloomProgress * 0.94f).coerceIn(0f, 1f)
+        val glassTint = if (isDark) Color(0xFF141416).copy(alpha = 0.14f * bloomProgress)
+        else Color(0xFFFAFAFA).copy(alpha = 0.18f * bloomProgress)
+
+        Box(
+            modifier = Modifier
+                .offset { IntOffset(thumbLeftPx, 0) }
+                .size(width = currentW, height = currentH)
+                .shadow(
+                    elevation = (3.dp + 7.dp * bloomProgress),
+                    shape = pillShape,
+                    ambientColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.18f),
+                    spotColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.18f)
+                )
+                .clip(pillShape)
+                .then(
+                    if (bloomProgress > 0.02f) {
+                        if (useRealGlass) {
+                            Modifier
+                                .drawBackdrop(
+                                    backdrop = sliderTrackBackdrop,
+                                    shape = { pillShape },
+                                    effects = {
+                                        vibrancy()
+                                        blur((5.dp * bloomProgress).toPx())
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                            lens(
+                                                refractionHeight = (16.dp * bloomProgress).toPx(),
+                                                refractionAmount = (20.dp * bloomProgress).toPx(),
+                                                depthEffect = true,
+                                                chromaticAberration = true
+                                            )
+                                        }
+                                    },
+                                    onDrawSurface = {
+                                        drawRect(color = glassTint, size = size)
+                                    }
+                                )
+                                .bitChordDockHighlight(isDark = isDark)
+                        } else {
+                            Modifier.liquidGlass(
+                                hazeState = trackHazeState,
+                                liquidGlassEnabled = liquidGlassEnabled,
+                                reduceDynamicBlur = reduceDynamicBlur,
+                                shape = pillShape
+                            )
+                        }
+                    } else {
+                        Modifier
+                    }
+                )
+                .background(Color.White.copy(alpha = tintAlpha))
+                .border(
+                    width = 0.6.dp,
+                    color = Color.White.copy(alpha = if (bloomProgress > 0.05f) 0.34f * bloomProgress else 0.12f),
+                    shape = pillShape
+                )
+        )
     }
 }

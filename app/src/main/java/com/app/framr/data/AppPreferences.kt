@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.Immutable
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
@@ -34,6 +35,7 @@ enum class ScrollDateMode(val label: String, val shortLabel: String) {
 @Immutable
 data class FramrSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val darknessLevel: Float = 1.0f,
     val liquidGlassEnabled: Boolean = true,
     val reduceDynamicBlur: Boolean = false,
     val reduceAnimation: Boolean = false,
@@ -47,6 +49,7 @@ data class FramrSettings(
 class AppPreferences(private val context: Context) {
     private object Keys {
         val THEME = stringPreferencesKey("theme_mode")
+        val DARKNESS_LEVEL = floatPreferencesKey("darkness_level")
         val LIQUID_GLASS = booleanPreferencesKey("liquid_glass_enabled")
         val REDUCE_BLUR = booleanPreferencesKey("reduce_dynamic_blur")
         val REDUCE_ANIM = booleanPreferencesKey("reduce_animation")
@@ -60,6 +63,7 @@ class AppPreferences(private val context: Context) {
     val settingsFlow: Flow<FramrSettings> = context.dataStore.data.map { prefs ->
         FramrSettings(
             themeMode = prefs[Keys.THEME]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.SYSTEM,
+            darknessLevel = (prefs[Keys.DARKNESS_LEVEL] ?: 1.0f).coerceIn(0f, 1f),
             liquidGlassEnabled = prefs[Keys.LIQUID_GLASS] ?: true,
             reduceDynamicBlur = prefs[Keys.REDUCE_BLUR] ?: false,
             reduceAnimation = prefs[Keys.REDUCE_ANIM] ?: false,
@@ -73,6 +77,10 @@ class AppPreferences(private val context: Context) {
 
     suspend fun setThemeMode(mode: ThemeMode) {
         context.dataStore.edit { it[Keys.THEME] = mode.name }
+    }
+
+    suspend fun setDarknessLevel(level: Float) {
+        context.dataStore.edit { it[Keys.DARKNESS_LEVEL] = level.coerceIn(0f, 1f) }
     }
 
     suspend fun setLiquidGlassEnabled(enabled: Boolean) {
@@ -142,6 +150,7 @@ class AppPreferences(private val context: Context) {
     suspend fun resetToDefaults() {
         context.dataStore.edit { prefs ->
             prefs.remove(Keys.THEME)
+            prefs.remove(Keys.DARKNESS_LEVEL)
             prefs.remove(Keys.LIQUID_GLASS)
             prefs.remove(Keys.REDUCE_BLUR)
             prefs.remove(Keys.REDUCE_ANIM)

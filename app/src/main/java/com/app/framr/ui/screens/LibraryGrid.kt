@@ -176,6 +176,7 @@ fun LibraryGrid(
     onToggleSelectAll: () -> Unit = {},
     onClearSelection: () -> Unit = {},
     onPullToUnlockVault: (() -> Unit)? = null,
+    onDockCollapseChange: (Boolean) -> Unit = {},
     onBack: (() -> Unit)? = null,
     hazeState: HazeState? = null,
     scrollDateMode: ScrollDateMode = ScrollDateMode.MONTH_YEAR,
@@ -355,7 +356,32 @@ fun LibraryGrid(
 
     val vaultNestedScroll = remember(pullEnabled, unlockThresholdPx, maxPullPx) {
         object : NestedScrollConnection {
+            private var scrollAccumY = 0f
+            private var lastCollapsed = false
+
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput && available.y != 0f) {
+                    val atTopNow = gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset < 40
+                    if (atTopNow) {
+                        scrollAccumY = 0f
+                        if (lastCollapsed) {
+                            lastCollapsed = false
+                            onDockCollapseChange(false)
+                        }
+                    } else {
+                        if ((available.y < 0f && scrollAccumY > 0f) || (available.y > 0f && scrollAccumY < 0f)) {
+                            scrollAccumY = 0f
+                        }
+                        scrollAccumY += available.y
+                        if (scrollAccumY < -48f && !lastCollapsed) {
+                            lastCollapsed = true
+                            onDockCollapseChange(true)
+                        } else if (scrollAccumY > 36f && lastCollapsed) {
+                            lastCollapsed = false
+                            onDockCollapseChange(false)
+                        }
+                    }
+                }
                 if (!pullEnabled) return Offset.Zero
                 // If user is pushing back up while pulled, retract the pull indicator smoothly
                 if (available.y < 0f && pullPx > 0f) {
@@ -1082,15 +1108,15 @@ fun LibraryGrid(
         // iOS 26 Liquid Glass Popover Menu (Select / Favorites / Settings / Trash)
         AnimatedVisibility(
             visible = showMainMenu && isMainLibrary && !inSelectionMode,
-            enter = fadeIn(tween(140)) + scaleIn(
-                initialScale = 0.86f,
-                transformOrigin = TransformOrigin(1f, 0f),
-                animationSpec = spring(dampingRatio = 0.70f, stiffness = 480f)
+            enter = fadeIn(tween(150)) + scaleIn(
+                initialScale = 0.22f,
+                transformOrigin = TransformOrigin(0.92f, 0.04f),
+                animationSpec = spring(dampingRatio = 0.72f, stiffness = 380f)
             ),
-            exit = fadeOut(tween(110)) + scaleOut(
-                targetScale = 0.90f,
-                transformOrigin = TransformOrigin(1f, 0f),
-                animationSpec = tween(110)
+            exit = fadeOut(tween(130)) + scaleOut(
+                targetScale = 0.26f,
+                transformOrigin = TransformOrigin(0.92f, 0.04f),
+                animationSpec = tween(130)
             ),
             modifier = Modifier
                 .align(Alignment.TopEnd)

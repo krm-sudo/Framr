@@ -7,6 +7,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -104,17 +105,17 @@ private val FramrTypography = Typography(
 
 val AccentGreen = Color(0xFF34C759)
 
-private val DarkColors = darkColorScheme(
+private fun buildDarkColors(darknessLevel: Float) = darkColorScheme(
     primary = Color(0xFFFFFFFF),
     onPrimary = Color(0xFF0A0A0C),
     secondary = AccentGreen,
-    background = Color(0xFF000000),
+    background = lerp(Color(0xFF242529), Color(0xFF000000), darknessLevel.coerceIn(0f, 1f)),
     onBackground = Color(0xFFF5F5F7),
-    surface = Color(0xFF1C1C1E),
+    surface = lerp(Color(0xFF33343A), Color(0xFF161618), darknessLevel.coerceIn(0f, 1f)),
     onSurface = Color(0xFFF5F5F7),
-    surfaceVariant = Color(0xFF2C2C2E),
-    onSurfaceVariant = Color(0xFF98989D),
-    outline = Color(0xFF2E2E32)
+    surfaceVariant = lerp(Color(0xFF42434A), Color(0xFF242428), darknessLevel.coerceIn(0f, 1f)),
+    onSurfaceVariant = lerp(Color(0xFFB0B1B8), Color(0xFF98989D), darknessLevel.coerceIn(0f, 1f)),
+    outline = lerp(Color(0xFF52545C), Color(0xFF2C2C30), darknessLevel.coerceIn(0f, 1f))
 )
 
 private val LightColors = lightColorScheme(
@@ -133,6 +134,7 @@ private val LightColors = lightColorScheme(
 @Composable
 fun FramrTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
+    darknessLevel: Float = 1.0f,
     content: @Composable () -> Unit
 ) {
     val darkTheme = when (themeMode) {
@@ -142,7 +144,7 @@ fun FramrTheme(
     }
 
     MaterialTheme(
-        colorScheme = if (darkTheme) DarkColors else LightColors,
+        colorScheme = if (darkTheme) buildDarkColors(darknessLevel) else LightColors,
         typography = FramrTypography,
         content = content
     )

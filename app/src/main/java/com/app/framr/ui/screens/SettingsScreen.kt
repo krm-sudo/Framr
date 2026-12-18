@@ -1,7 +1,12 @@
 package com.app.framr.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -41,6 +46,7 @@ import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BlurOff
 import androidx.compose.material.icons.outlined.Brush
 import androidx.compose.material.icons.outlined.Contrast
+import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.CalendarMonth
@@ -53,7 +59,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -76,6 +85,7 @@ import com.app.framr.data.FramrSettings
 import com.app.framr.data.ScrollDateMode
 import com.app.framr.data.ThemeMode
 import com.app.framr.ui.components.GlassCircleButton
+import com.app.framr.ui.components.LiquidGlassSlider
 import com.app.framr.ui.components.IosIcons
 import com.app.framr.ui.components.bouncyClickable
 import com.app.framr.ui.theme.AccentGreen
@@ -343,6 +353,8 @@ fun AppearanceScreen(
     hazeState: HazeState,
     onBack: () -> Unit,
     onThemeChange: (ThemeMode) -> Unit,
+    onDarknessPreview: (Float) -> Unit = {},
+    onDarknessCommit: (Float) -> Unit = {},
     onLiquidGlassChange: (Boolean) -> Unit,
     onReduceBlurChange: (Boolean) -> Unit,
     onReduceAnimationChange: (Boolean) -> Unit,
@@ -404,6 +416,111 @@ fun AppearanceScreen(
                             selected = settings.themeMode,
                             onSelect = onThemeChange
                         )
+                    }
+                    AnimatedVisibility(
+                        visible = isDark,
+                        enter = expandVertically(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(tween(180)),
+                        exit = shrinkVertically(animationSpec = spring(stiffness = Spring.StiffnessMedium)) + fadeOut(tween(140))
+                    ) {
+                        var sliderValue by remember { mutableFloatStateOf(settings.darknessLevel) }
+                        LaunchedEffect(settings.darknessLevel) {
+                            sliderValue = settings.darknessLevel
+                        }
+                        val pct = (sliderValue * 100f).roundToInt()
+                        val darknessLabel = when {
+                            sliderValue <= 0.25f -> "Abu-abu"
+                            sliderValue <= 0.75f -> "Gelap"
+                            else -> "Hitam Pekat"
+                        }
+                        val haptic = LocalHapticFeedback.current
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            SettingsHairline()
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.DarkMode,
+                                        contentDescription = null,
+                                        tint = onBg,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(Modifier.width(12.dp))
+                                    Text(
+                                        text = "Tingkat Kegelapan",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        color = onBg,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(50))
+                                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                                    ) {
+                                        Text(
+                                            text = "$darknessLabel · $pct%",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = onBg,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+                                LiquidGlassSlider(
+                                    value = sliderValue,
+                                    onValueChange = { v ->
+                                        sliderValue = v
+                                        onDarknessPreview(v)
+                                    },
+                                    onValueChangeFinished = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onDarknessCommit(sliderValue)
+                                    },
+                                    liquidGlassEnabled = settings.liquidGlassEnabled,
+                                    reduceDynamicBlur = settings.reduceDynamicBlur,
+                                    reduceAnimation = settings.reduceAnimation,
+                                    activeColor = Color.White,
+                                    trackColor = Color.White.copy(alpha = 0.18f),
+                                    surfaceColor = MaterialTheme.colorScheme.surface,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    listOf(
+                                        0.0f to "Abu-abu",
+                                        0.5f to "Sedang",
+                                        1.0f to "Hitam Pekat"
+                                    ).forEach { (preset, label) ->
+                                        val isNear = kotlin.math.abs(sliderValue - preset) < 0.12f
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (isNear) onBg else muted,
+                                            fontWeight = if (isNear) FontWeight.SemiBold else FontWeight.Normal,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .clickable {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    sliderValue = preset
+                                                    onDarknessPreview(preset)
+                                                    onDarknessCommit(preset)
+                                                }
+                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                     SettingsHairline()
                     Row(

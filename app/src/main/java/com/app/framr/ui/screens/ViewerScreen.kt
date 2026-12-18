@@ -11,8 +11,10 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,6 +24,9 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +52,8 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Forward10
+import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.Lock
@@ -74,6 +81,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -92,6 +100,9 @@ import androidx.media3.common.MediaItem as ExoMediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import coil.request.CachePolicy
+import coil.request.ImageRequest
+import coil.size.Precision
 import coil.compose.AsyncImage
 import com.app.framr.R
 import com.app.framr.data.AlbumFolder
@@ -112,6 +123,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -252,6 +264,29 @@ fun ViewerScreen(
                     onClick = onClose
                 )
 
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
+                ) {
+                    val (dateTitle, timeSub) = remember(currentItem.dateModifiedSec) {
+                        formatViewerDateHeader(currentItem.dateModifiedSec)
+                    }
+                    Text(
+                        text = dateTitle,
+                        color = Color.White,
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = timeSub,
+                        color = Color.White.copy(alpha = 0.72f),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1
+                    )
+                }
+
                 GlassCircleButton(
                     icon = IosIcons.Ellipsis,
                     contentDescription = "Lainnya",
@@ -267,63 +302,173 @@ fun ViewerScreen(
             }
         }
 
-        // Bottom Floating Liquid Glass Action Dock (bouncy tactile buttons!)
+        // Bottom iOS 26 Filmstrip Scrubber + 3-Piece Liquid Glass Action Bar (Share · [Fav|Info|Folder] · Trash)
         AnimatedVisibility(
             visible = chromeVisible,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(150)),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 24.dp, vertical = 14.dp)
+                .padding(bottom = 14.dp)
         ) {
-            Row(
-                modifier = Modifier
-                    .height(58.dp)
-                    .shadow(20.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.6f))
-                    .liquidGlass(
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                // Horizontal photo filmstrip scrubber (shown for photos when > 1 item; videos use the playback scrubber)
+                if (!currentItem.isVideo && items.size > 1) {
+                    val stripState = rememberLazyListState()
+                    LaunchedEffect(pagerState.currentPage) {
+                        stripState.animateScrollToItem((pagerState.currentPage - 3).coerceAtLeast(0))
+                    }
+                    LazyRow(
+                        state = stripState,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 12.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        itemsIndexed(
+                            items = items,
+                            key = { _, m -> m.id * 2 + if (m.isVideo) 1 else 0 }
+                        ) { idx, thumb ->
+                            val isCurrent = idx == pagerState.currentPage
+                            val thumbW by animateDpAsState(
+                                targetValue = if (isCurrent) 42.dp else 30.dp,
+                                animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
+                                label = "stripW"
+                            )
+                            val thumbH by animateDpAsState(
+                                targetValue = if (isCurrent) 46.dp else 38.dp,
+                                animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
+                                label = "stripH"
+                            )
+                            val shape = RoundedCornerShape(7.dp)
+                            val req = remember(thumb.uri) {
+                                ImageRequest.Builder(context)
+                                    .data(thumb.uri)
+                                    .size(96)
+                                    .precision(Precision.INEXACT)
+                                    .allowRgb565(true)
+                                    .crossfade(false)
+                                    .memoryCachePolicy(CachePolicy.ENABLED)
+                                    .diskCachePolicy(CachePolicy.ENABLED)
+                                    .build()
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .width(thumbW)
+                                    .height(thumbH)
+                                    .clip(shape)
+                                    .background(Color(0xFF1E1E22))
+                                    .border(
+                                        width = if (isCurrent) 1.5.dp else 0.5.dp,
+                                        color = if (isCurrent) Color.White else Color.White.copy(alpha = 0.16f),
+                                        shape = shape
+                                    )
+                                    .clickable {
+                                        scope.launch { pagerState.animateScrollToPage(idx) }
+                                    }
+                            ) {
+                                AsyncImage(
+                                    model = req,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 3-Piece iOS 26 Floating Liquid Glass Action Row
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 22.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Left detached circular Share button
+                    GlassCircleButton(
+                        icon = IosIcons.Share,
+                        contentDescription = "Bagikan",
                         hazeState = hazeState,
                         liquidGlassEnabled = liquidGlassEnabled,
                         reduceDynamicBlur = reduceDynamicBlur,
-                        shape = CircleShape,
-                        darkOverride = true
+                        darkOverride = true,
+                        size = 52.dp,
+                        iconSize = 21.dp,
+                        onClick = { shareItem(currentItem) }
                     )
-                    .padding(horizontal = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ViewerDockIcon(IosIcons.Share, "Bagikan", Color.White) {
-                    shareItem(currentItem)
-                }
-                ViewerDockIcon(
-                    if (isFavorite) IosIcons.HeartFilled else IosIcons.Heart,
-                    "Favorit",
-                    if (isFavorite) Color(0xFFFF453A) else Color.White
-                ) {
-                    onToggleFavorite(currentItem)
-                }
-                ViewerDockIcon(IosIcons.FolderMove, "Pindah Folder", Color.White) {
-                    showMoveDialog = true
-                }
-                ViewerDockIcon(IosIcons.Lock, "Sembunyikan", Color.White) {
-                    onHideToVault(currentItem)
-                }
-                ViewerDockIcon(IosIcons.Trash, "Hapus ke Trash", Color(0xFFFF453A)) {
-                    showTrashConfirm = true
+
+                    // Center Liquid Glass pill: Favorit · Info · Pindah Folder
+                    Row(
+                        modifier = Modifier
+                            .height(52.dp)
+                            .shadow(18.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.58f))
+                            .liquidGlass(
+                                hazeState = hazeState,
+                                liquidGlassEnabled = liquidGlassEnabled,
+                                reduceDynamicBlur = reduceDynamicBlur,
+                                shape = CircleShape,
+                                darkOverride = true
+                            )
+                            .padding(horizontal = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ViewerDockIcon(
+                            if (isFavorite) IosIcons.HeartFilled else IosIcons.Heart,
+                            "Favorit",
+                            if (isFavorite) Color(0xFFFF375F) else Color.White
+                        ) {
+                            onToggleFavorite(currentItem)
+                        }
+                        ViewerDockIcon(Icons.Rounded.Info, "Info Media", Color.White) {
+                            showInfo = true
+                        }
+                        ViewerDockIcon(IosIcons.FolderMove, "Pindah Folder", Color.White) {
+                            showMoveDialog = true
+                        }
+                    }
+
+                    // Right detached circular Trash button
+                    Box(
+                        modifier = Modifier
+                            .size(52.dp)
+                            .shadow(18.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.58f))
+                            .liquidGlass(
+                                hazeState = hazeState,
+                                liquidGlassEnabled = liquidGlassEnabled,
+                                reduceDynamicBlur = reduceDynamicBlur,
+                                shape = CircleShape,
+                                darkOverride = true
+                            )
+                            .bouncyClickable(pressedScale = 0.86f) { showTrashConfirm = true },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = IosIcons.Trash,
+                            contentDescription = "Hapus ke Trash",
+                            tint = Color(0xFFFF453A),
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
                 }
             }
         }
 
-        // Top-Right Liquid Glass "..." Popover Menu (styled directly after BitChord 303651.jpg!)
-        AnimatedVisibility(
-            visible = showMoreMenu,
-            enter = fadeIn(spring(stiffness = 500f)),
-            exit = fadeOut(spring(stiffness = 500f))
-        ) {
+        // Top-Right Liquid Glass "..." Popover Menu with iOS 26 elastic button-origin morph
+        if (showMoreMenu) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.25f))
+                    .background(Color.Black.copy(alpha = 0.22f))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
@@ -331,10 +476,26 @@ fun ViewerScreen(
                         showMoreMenu = false
                         showSpeedPicker = false
                     }
-                    .statusBarsPadding()
-                    .padding(top = 64.dp, end = 16.dp),
-                contentAlignment = Alignment.TopEnd
-            ) {
+            )
+        }
+        AnimatedVisibility(
+            visible = showMoreMenu,
+            enter = fadeIn(tween(150)) + scaleIn(
+                initialScale = 0.22f,
+                transformOrigin = TransformOrigin(0.92f, 0.04f),
+                animationSpec = spring(dampingRatio = 0.72f, stiffness = 380f)
+            ),
+            exit = fadeOut(tween(130)) + scaleOut(
+                targetScale = 0.26f,
+                transformOrigin = TransformOrigin(0.92f, 0.04f),
+                animationSpec = tween(130)
+            ),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .statusBarsPadding()
+                .padding(top = 62.dp, end = 16.dp)
+        ) {
+            Box(contentAlignment = Alignment.TopEnd) {
                 Column(
                     modifier = Modifier
                         .width(248.dp)
@@ -418,6 +579,15 @@ fun ViewerScreen(
                         )
                     }
 
+                    GlassMenuDivider()
+                    GlassMenuRow(
+                        icon = IosIcons.Lock,
+                        label = "Sembunyikan ke Brankas",
+                        onClick = {
+                            showMoreMenu = false
+                            onHideToVault(currentItem)
+                        }
+                    )
                     GlassMenuDivider()
                     GlassMenuRow(
                         icon = IosIcons.FolderMove,
@@ -797,37 +967,115 @@ private fun CustomGlassVideoPlayer(
                 .hazeSource(videoHazeState)
         )
 
-        // Frosted iOS 26 Liquid Glass center Play button ONLY when paused
+        // iOS 26 Liquid Glass Center Video Controls: [-10s] [Play / Pause] [+10s]
         AnimatedVisibility(
-            visible = !isPlaying && !isScrubbing,
-            enter = fadeIn(tween(140)),
-            exit = fadeOut(tween(120)),
+            visible = (chromeVisible || !isPlaying) && !isScrubbing,
+            enter = fadeIn(tween(160)) + scaleIn(
+                initialScale = 0.84f,
+                animationSpec = spring(dampingRatio = 0.68f, stiffness = 420f)
+            ),
+            exit = fadeOut(tween(130)) + scaleOut(
+                targetScale = 0.88f,
+                animationSpec = tween(130)
+            ),
             modifier = Modifier.align(Alignment.Center)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(66.dp)
-                    .shadow(18.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.55f))
-                    .liquidGlass(
-                        hazeState = videoHazeState,
-                        liquidGlassEnabled = liquidGlassEnabled,
-                        reduceDynamicBlur = reduceDynamicBlur,
-                        shape = CircleShape,
-                        darkOverride = true,
-                        elevatedPopover = true
-                    )
-                    .bouncyClickable(pressedScale = 0.88f) {
-                        player.play()
-                        isPlaying = true
-                    },
-                contentAlignment = Alignment.Center
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(26.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = IosIcons.PlayFill,
-                    contentDescription = "Putar",
-                    tint = Color.White,
-                    modifier = Modifier.size(28.dp)
-                )
+                // Rewind 10 seconds Liquid Glass orb
+                Box(
+                    modifier = Modifier
+                        .size(54.dp)
+                        .shadow(16.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.50f))
+                        .liquidGlass(
+                            hazeState = videoHazeState,
+                            liquidGlassEnabled = liquidGlassEnabled,
+                            reduceDynamicBlur = reduceDynamicBlur,
+                            shape = CircleShape,
+                            darkOverride = true,
+                            elevatedPopover = true
+                        )
+                        .bouncyClickable(pressedScale = 0.84f) {
+                            val target = (player.currentPosition - 10_000L).coerceAtLeast(0L)
+                            player.seekTo(target)
+                            positionMs = target
+                            seekFeedbackLabel = "−10 dtk"
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Replay10,
+                        contentDescription = "Mundur 10 detik",
+                        tint = Color.White,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+
+                // Center Play / Pause Liquid Glass orb
+                Box(
+                    modifier = Modifier
+                        .size(70.dp)
+                        .shadow(20.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.55f))
+                        .liquidGlass(
+                            hazeState = videoHazeState,
+                            liquidGlassEnabled = liquidGlassEnabled,
+                            reduceDynamicBlur = reduceDynamicBlur,
+                            shape = CircleShape,
+                            darkOverride = true,
+                            elevatedPopover = true
+                        )
+                        .bouncyClickable(pressedScale = 0.84f) {
+                            if (player.isPlaying) {
+                                player.pause()
+                                isPlaying = false
+                            } else {
+                                player.play()
+                                isPlaying = true
+                            }
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isPlaying) IosIcons.PauseFill else IosIcons.PlayFill,
+                        contentDescription = if (isPlaying) "Jeda" else "Putar",
+                        tint = Color.White,
+                        modifier = Modifier.size(32.dp)
+                    )
+                }
+
+                // Forward 10 seconds Liquid Glass orb
+                Box(
+                    modifier = Modifier
+                        .size(54.dp)
+                        .shadow(16.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.50f))
+                        .liquidGlass(
+                            hazeState = videoHazeState,
+                            liquidGlassEnabled = liquidGlassEnabled,
+                            reduceDynamicBlur = reduceDynamicBlur,
+                            shape = CircleShape,
+                            darkOverride = true,
+                            elevatedPopover = true
+                        )
+                        .bouncyClickable(pressedScale = 0.84f) {
+                            val target = (player.currentPosition + 10_000L).coerceAtMost(durationMs)
+                            player.seekTo(target)
+                            positionMs = target
+                            seekFeedbackLabel = "+10 dtk"
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Forward10,
+                        contentDescription = "Maju 10 detik",
+                        tint = Color.White,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
             }
         }
 
@@ -1142,4 +1390,21 @@ private fun formatTime(ms: Long): String {
     } else {
         String.format(Locale.US, "%d:%02d", min, sec)
     }
+}
+
+
+private fun formatViewerDateHeader(epochSec: Long): Pair<String, String> {
+    val idLocale = Locale("id", "ID")
+    val itemCal = Calendar.getInstance().apply { timeInMillis = epochSec * 1000L }
+    val nowCal = Calendar.getInstance()
+    val sameYear = itemCal.get(Calendar.YEAR) == nowCal.get(Calendar.YEAR)
+    val dayDiff = nowCal.get(Calendar.DAY_OF_YEAR) - itemCal.get(Calendar.DAY_OF_YEAR)
+    val dateTitle = when {
+        sameYear && dayDiff == 0 -> "Hari ini"
+        sameYear && dayDiff == 1 -> "Kemarin"
+        sameYear -> SimpleDateFormat("d MMMM", idLocale).format(Date(epochSec * 1000L))
+        else -> SimpleDateFormat("d MMM yyyy", idLocale).format(Date(epochSec * 1000L))
+    }
+    val timeSub = SimpleDateFormat("HH:mm", idLocale).format(Date(epochSec * 1000L))
+    return dateTitle to timeSub
 }
