@@ -1,6 +1,11 @@
 package com.app.framr.ui.screens
 
+import android.app.Activity
 import android.app.WallpaperManager
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.content.Intent
 import android.content.ContentValues
 import android.media.MediaMetadataRetriever
@@ -104,6 +109,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -478,12 +484,12 @@ fun ViewerScreen(
                 ) {
                     val isWideScreen = maxWidth >= 380.dp
                     val orbSize = if (isWideScreen) 56.dp else 52.dp
-                    val orbIconSize = if (isWideScreen) 25.dp else 23.dp
+                    val orbIconSize = if (isWideScreen) 26.dp else 24.dp
                     // Reserve generous breathing space between center pill and left/right orbs
                     val maxCenterWidth = (maxWidth - orbSize * 2 - 20.dp).coerceAtLeast(180.dp)
                     val pillHPad = if (isWideScreen) 10.dp else 8.dp
                     val slotWidth = ((maxCenterWidth - pillHPad * 2) / 5f).coerceIn(36.dp, 44.dp)
-                    val slotIconSize = if (slotWidth >= 42.dp) 25.dp else 23.dp
+                    val slotIconSize = if (slotWidth >= 42.dp) 26.dp else 24.dp
 
                     // Single unified liquid spring drives width + scale + alpha in lockstep (60fps silky morph)
                     val screenshotReveal by animateFloatAsState(
@@ -1052,6 +1058,9 @@ private fun CustomGlassVideoPlayer(
         }
     }
 
+    val hostActivity = remember(context) { context.findHostActivity() }
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+
     LaunchedEffect(isActivePage) {
         if (isActivePage) {
             player.playWhenReady = true
@@ -1059,6 +1068,7 @@ private fun CustomGlassVideoPlayer(
         } else {
             player.pause()
             isPlaying = false
+            hostActivity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
     }
 
@@ -1104,6 +1114,7 @@ private fun CustomGlassVideoPlayer(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+            hostActivity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             player.pause()
             player.release()
         }
@@ -1393,7 +1404,32 @@ private fun CustomGlassVideoPlayer(
                             imageVector = if (isMuted) IosIcons.VolumeOff else IosIcons.VolumeOn,
                             contentDescription = "Suara",
                             tint = Color.White,
-                            modifier = Modifier.size(19.dp)
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+
+                    // iOS 26 Video Landscape / Portrait Rotation toggle
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (isLandscape) Color.White.copy(alpha = 0.20f) else Color.Transparent
+                            )
+                            .bouncyClickable(pressedScale = 0.84f) {
+                                hostActivity?.requestedOrientation = if (isLandscape) {
+                                    ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                                } else {
+                                    ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = IosIcons.RotateScreen,
+                            contentDescription = if (isLandscape) "Putar Potret" else "Putar Lanskap",
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
@@ -1710,4 +1746,10 @@ private fun trimBlackBars(src: Bitmap): Bitmap {
     return runCatching {
         Bitmap.createBitmap(src, left, top, cropW, cropH)
     }.getOrDefault(src)
+}
+
+private tailrec fun Context.findHostActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findHostActivity()
+    else -> null
 }

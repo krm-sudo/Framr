@@ -32,7 +32,7 @@ import com.composables.sfsymbols.monochrome.SFTrash
  */
 object IosIcons {
     private val Fill = SolidColor(Color.White)
-    private const val CANVAS = 31f
+    private const val CANVAS = 25.0f
     private const val BOLD_STROKE = 0.85f
 
     private inline fun sfCanvas(
@@ -210,14 +210,14 @@ object IosIcons {
             viewportHeight = 24f,
         ).apply {
             path(fill = Fill) {
-                moveTo(5.6f, 12f)
-                arcTo(1.7f, 1.7f, 0f, true, true, 5.59f, 12f)
+                moveTo(5.1f, 12f)
+                arcTo(2.05f, 2.05f, 0f, true, true, 5.09f, 12f)
                 close()
                 moveTo(12f, 12f)
-                arcTo(1.7f, 1.7f, 0f, true, true, 11.99f, 12f)
+                arcTo(2.05f, 2.05f, 0f, true, true, 11.99f, 12f)
                 close()
-                moveTo(18.4f, 12f)
-                arcTo(1.7f, 1.7f, 0f, true, true, 18.39f, 12f)
+                moveTo(18.9f, 12f)
+                arcTo(2.05f, 2.05f, 0f, true, true, 18.89f, 12f)
                 close()
             }
         }.build()
@@ -399,4 +399,44 @@ object IosIcons {
             }
         }.build()
     }
+
+    // 15. Video Landscape / Portrait Rotation — iOS 26 SF `rectangle.landscape.rotate` style
+    val RotateScreen: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "sf_rotate_screen",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply {
+            path(
+                stroke = Fill,
+                strokeLineWidth = 1.75f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                // Rounded landscape screen card (lower-left anchored)
+                moveTo(5.2f, 11.2f)
+                horizontalLineTo(17.0f)
+                curveTo(18.1f, 11.2f, 19.0f, 12.1f, 19.0f, 13.2f)
+                verticalLineTo(18.5f)
+                curveTo(19.0f, 19.6f, 18.1f, 20.5f, 17.0f, 20.5f)
+                horizontalLineTo(5.2f)
+                curveTo(4.1f, 20.5f, 3.2f, 19.6f, 3.2f, 18.5f)
+                verticalLineTo(13.2f)
+                curveTo(3.2f, 12.1f, 4.1f, 11.2f, 5.2f, 11.2f)
+                close()
+
+                // iOS curved rotation arc above-right
+                moveTo(9.4f, 4.4f)
+                curveTo(13.4f, 3.3f, 17.6f, 5.1f, 19.5f, 8.7f)
+
+                // Crisp SF arrowhead at tip of rotation arc
+                moveTo(16.6f, 8.3f)
+                lineTo(19.7f, 9.0f)
+                lineTo(20.4f, 5.9f)
+            }
+        }.build()
+    }
 }
+

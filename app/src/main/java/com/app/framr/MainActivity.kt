@@ -26,6 +26,8 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -451,8 +453,75 @@ private fun FramrRoot(
                     }
                 )
         ) {
-            when {
-                showTrash -> TrashScreen(
+            val navRouteKey = when {
+                showTrash -> "sub:trash"
+                showVault -> "sub:vault"
+                activeSmartCategory != null -> "sub:smart:${activeSmartCategory.id}"
+                activeAlbum != null -> "sub:album:${activeAlbum.name}"
+                selectedTab == MainTab.SETTINGS && showAppearance -> "sub:appearance"
+                else -> "tab:${selectedTab.ordinal}"
+            }
+            AnimatedContent(
+                targetState = navRouteKey,
+                transitionSpec = {
+                    if (settings.reduceAnimation) {
+                        fadeIn(tween(120, easing = FastOutSlowInEasing)) togetherWith
+                            fadeOut(tween(100, easing = FastOutSlowInEasing))
+                    } else {
+                        val initIsTab = initialState.startsWith("tab:")
+                        val targetIsTab = targetState.startsWith("tab:")
+                        when {
+                            initIsTab && targetIsTab -> {
+                                val initOrd = initialState.removePrefix("tab:").toIntOrNull() ?: 0
+                                val targetOrd = targetState.removePrefix("tab:").toIntOrNull() ?: 0
+                                val dir = if (targetOrd >= initOrd) 1 else -1
+                                (slideInHorizontally(
+                                    animationSpec = tween(250, easing = FastOutSlowInEasing),
+                                    initialOffsetX = { (it * 0.08f * dir).toInt() }
+                                ) + scaleIn(
+                                    initialScale = 0.985f,
+                                    animationSpec = tween(250, easing = FastOutSlowInEasing)
+                                ) + fadeIn(tween(220, easing = FastOutSlowInEasing))) togetherWith
+                                    (slideOutHorizontally(
+                                        animationSpec = tween(200, easing = FastOutSlowInEasing),
+                                        targetOffsetX = { (-it * 0.06f * dir).toInt() }
+                                    ) + fadeOut(tween(170, easing = FastOutSlowInEasing)))
+                            }
+                            initIsTab && !targetIsTab -> {
+                                // Smooth iOS push into sub-page (Album / Smart Category / Appearance / Trash / Vault)
+                                (slideInHorizontally(
+                                    animationSpec = tween(280, easing = FastOutSlowInEasing),
+                                    initialOffsetX = { (it * 0.22f).toInt() }
+                                ) + fadeIn(tween(220, easing = FastOutSlowInEasing))) togetherWith
+                                    (slideOutHorizontally(
+                                        animationSpec = tween(250, easing = FastOutSlowInEasing),
+                                        targetOffsetX = { -(it * 0.08f).toInt() }
+                                    ) + scaleOut(
+                                        targetScale = 0.975f,
+                                        animationSpec = tween(250, easing = FastOutSlowInEasing)
+                                    ) + fadeOut(tween(180, easing = FastOutSlowInEasing)))
+                            }
+                            else -> {
+                                // Smooth iOS pop back to main tab
+                                (slideInHorizontally(
+                                    animationSpec = tween(260, easing = FastOutSlowInEasing),
+                                    initialOffsetX = { -(it * 0.08f).toInt() }
+                                ) + scaleIn(
+                                    initialScale = 0.975f,
+                                    animationSpec = tween(260, easing = FastOutSlowInEasing)
+                                ) + fadeIn(tween(220, easing = FastOutSlowInEasing))) togetherWith
+                                    (slideOutHorizontally(
+                                        animationSpec = tween(240, easing = FastOutSlowInEasing),
+                                        targetOffsetX = { (it * 0.22f).toInt() }
+                                    ) + fadeOut(tween(180, easing = FastOutSlowInEasing)))
+                            }
+                        }
+                    }
+                },
+                label = "iosPageTransition"
+            ) { route ->
+                when {
+                    route == "sub:trash" -> TrashScreen(
                     items = trashItems,
                     liquidGlassEnabled = settings.liquidGlassEnabled,
                     reduceDynamicBlur = settings.reduceDynamicBlur,
@@ -480,7 +549,7 @@ private fun FramrRoot(
                     }
                 )
 
-                showVault -> VaultScreen(
+                    route == "sub:vault" -> VaultScreen(
                     items = vaultItems,
                     liquidGlassEnabled = settings.liquidGlassEnabled,
                     reduceDynamicBlur = settings.reduceDynamicBlur,
@@ -494,7 +563,7 @@ private fun FramrRoot(
                     }
                 )
 
-                activeSmartCategory != null -> {
+                    route.startsWith("sub:smart:") && activeSmartCategory != null -> {
                     LibraryGrid(
                         title = activeSmartCategory.name,
                         subtitle = "${activeSmartCategory.count} item",
@@ -529,7 +598,7 @@ private fun FramrRoot(
                     )
                 }
 
-                activeAlbum != null -> {
+                    route.startsWith("sub:album:") && activeAlbum != null -> {
                     LibraryGrid(
                         title = activeAlbum.name,
                         subtitle = "${activeAlbum.count} item",
@@ -576,15 +645,7 @@ private fun FramrRoot(
                     )
                 }
 
-                else -> AnimatedContent(
-                    targetState = Triple(selectedTab, showAppearance, Unit),
-                    transitionSpec = {
-                        fadeIn(animationSpec = tween(90)) togetherWith fadeOut(animationSpec = tween(75))
-                    },
-                    label = "tabSwitch"
-                ) { (tab, inAppearance, _) ->
-                    when {
-                        tab == MainTab.SETTINGS && inAppearance -> AppearanceScreen(
+                    route == "sub:appearance" -> AppearanceScreen(
                             settings = settings,
                             hazeState = hazeState,
                             onBack = { showAppearance = false },
@@ -610,7 +671,7 @@ private fun FramrRoot(
                             }
                         )
 
-                        tab == MainTab.LIBRARY -> LibraryGrid(
+                    route == "tab:${MainTab.LIBRARY.ordinal}" -> LibraryGrid(
                             title = "Framr",
                             subtitle = "${mediaItems.size} foto & video",
                             items = mediaItems,
@@ -683,7 +744,7 @@ private fun FramrRoot(
                             reduceDynamicBlur = settings.reduceDynamicBlur
                         )
 
-                        tab == MainTab.ALBUMS -> AlbumsScreen(
+                    route == "tab:${MainTab.ALBUMS.ordinal}" -> AlbumsScreen(
                             albums = albums,
                             smartCategories = smartCategories,
                             pinnedAlbums = settings.pinnedAlbums,
@@ -707,7 +768,7 @@ private fun FramrRoot(
                             }
                         )
 
-                        else -> SettingsScreen(
+                    else -> SettingsScreen(
                             settings = settings,
                             trashCount = trashItems.size,
                             onGridColumnsChange = { cols ->
@@ -723,7 +784,6 @@ private fun FramrRoot(
                             onOpenTrash = { showTrash = true },
                             onResetDefaults = { showResetSettingsConfirm = true }
                         )
-                    }
                 }
             }
         }

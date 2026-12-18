@@ -932,16 +932,28 @@ fun LibraryGrid(
                         scaleX = pillScale
                         scaleY = pillScale
                     }
-                    .shadow(14.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.4f))
-                    .let { m ->
-                        if (true) {
-                            m.liquidGlass(gridHazeState, liquidGlassEnabled, reduceDynamicBlur, CircleShape)
-                        } else {
-                            m.clip(CircleShape).background(MaterialTheme.colorScheme.surface)
-                        }
-                    }
-                    .padding(horizontal = 16.dp, vertical = 9.dp)
             ) {
+                Box(
+                    modifier = Modifier
+                        .shadow(
+                            elevation = if (isDark) 12.dp else 8.dp,
+                            shape = CircleShape,
+                            clip = true,
+                            ambientColor = Color.Black.copy(alpha = if (isDark) 0.36f else 0.12f),
+                            spotColor = Color.Black.copy(alpha = if (isDark) 0.36f else 0.14f)
+                        )
+                        .clip(CircleShape)
+                        .background(
+                            if (isDark) Color(0xFF1C1C22).copy(alpha = 0.90f)
+                            else Color.White.copy(alpha = 0.96f)
+                        )
+                        .border(
+                            width = 0.85.dp,
+                            color = if (isDark) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.08f),
+                            shape = CircleShape
+                        )
+                        .padding(horizontal = 16.dp, vertical = 9.dp)
+                ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -960,6 +972,7 @@ fun LibraryGrid(
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.SemiBold
                     )
+                }
                 }
             }
         }
