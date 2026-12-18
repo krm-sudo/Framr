@@ -32,6 +32,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.fadeOut
@@ -89,6 +91,13 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.Phone
+import androidx.compose.material.icons.rounded.OpenInBrowser
+import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Speed
@@ -1100,105 +1109,163 @@ fun ViewerScreen(
                     if (selectedOcrBlockIds.isEmpty()) activeOcr.fullText
                     else activeOcr.blocks.filter { it.id in selectedOcrBlockIds }.joinToString("\n") { it.text }
                 }
+                var showOcrMenu by remember(currentItem.uri, liveTextActive) { mutableStateOf(false) }
+                val ocrChevronRot by animateFloatAsState(
+                    targetValue = if (showOcrMenu) 180f else 0f,
+                    animationSpec = spring(dampingRatio = 0.56f, stiffness = 360f),
+                    label = "ocrMenuChevron"
+                )
+
+                // Single compact Liquid Glass trigger pill with bouncy upward menu
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 92.dp),
+                        .padding(horizontal = 16.dp, vertical = 148.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    // Smart detected entities (URL / Phone / Email / Translate)
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    AnimatedVisibility(
+                        visible = showOcrMenu,
+                        enter = fadeIn(tween(150)) + scaleIn(
+                            initialScale = 0.72f,
+                            transformOrigin = TransformOrigin(0.5f, 1f),
+                            animationSpec = spring(dampingRatio = 0.54f, stiffness = 340f)
+                        ) + slideInVertically(
+                            initialOffsetY = { it / 3 },
+                            animationSpec = spring(dampingRatio = 0.58f, stiffness = 340f)
+                        ),
+                        exit = fadeOut(tween(120)) + scaleOut(
+                            targetScale = 0.80f,
+                            transformOrigin = TransformOrigin(0.5f, 1f),
+                            animationSpec = tween(120)
+                        ) + slideOutVertically(
+                            targetOffsetY = { it / 4 },
+                            animationSpec = tween(120)
+                        )
                     ) {
-                        activeOcr.urls.firstOrNull()?.let { url ->
-                            item {
-                                GlassPillButton(
-                                    text = strings.openLink,
+                        Column(
+                            modifier = Modifier
+                                .width(226.dp)
+                                .shadow(22.dp, RoundedCornerShape(22.dp), ambientColor = Color.Black.copy(alpha = 0.60f))
+                                .liquidGlass(
                                     hazeState = hazeState,
                                     liquidGlassEnabled = liquidGlassEnabled,
                                     reduceDynamicBlur = reduceDynamicBlur,
+                                    shape = RoundedCornerShape(22.dp),
                                     darkOverride = true,
-                                    onClick = {
-                                        val fixed = if (url.startsWith("http")) url else "https://$url"
-                                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(fixed))) }
-                                    }
+                                    elevatedPopover = true
                                 )
-                            }
-                        }
-                        activeOcr.phones.firstOrNull()?.let { phone ->
-                            item {
-                                GlassPillButton(
-                                    text = strings.callOrChat,
-                                    hazeState = hazeState,
-                                    liquidGlassEnabled = liquidGlassEnabled,
-                                    reduceDynamicBlur = reduceDynamicBlur,
-                                    darkOverride = true,
-                                    onClick = {
-                                        runCatching { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone"))) }
-                                    }
-                                )
-                            }
-                        }
-                        activeOcr.emails.firstOrNull()?.let { mail ->
-                            item {
-                                GlassPillButton(
-                                    text = strings.sendEmail,
-                                    hazeState = hazeState,
-                                    liquidGlassEnabled = liquidGlassEnabled,
-                                    reduceDynamicBlur = reduceDynamicBlur,
-                                    darkOverride = true,
-                                    onClick = {
-                                        runCatching { context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$mail"))) }
-                                    }
-                                )
-                            }
-                        }
-                        item {
-                            GlassPillButton(
-                                text = strings.translate,
-                                hazeState = hazeState,
-                                liquidGlassEnabled = liquidGlassEnabled,
-                                reduceDynamicBlur = reduceDynamicBlur,
-                                darkOverride = true,
-                                onClick = {
-                                    val encoded = Uri.encode(chosenText.take(600))
-                                    val targetLang = if (strings.language == com.app.framr.data.AppLanguage.INDONESIAN) "id" else "en"
-                                    val url = "https://translate.google.com/?sl=auto&tl=$targetLang&text=$encoded&op=translate"
-                                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-                                }
-                            )
-                        }
-                    }
-
-                    // Primary Live Text Copy / Select Words bar
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        GlassPillButton(
-                            text = if (selectedOcrBlockIds.isNotEmpty()) strings.copy else strings.copyAll,
-                            hazeState = hazeState,
-                            liquidGlassEnabled = liquidGlassEnabled,
-                            reduceDynamicBlur = reduceDynamicBlur,
-                            darkOverride = true,
-                            contentColor = Color(0xFF64D2FF),
-                            onClick = {
+                                .padding(vertical = 6.dp)
+                        ) {
+                            GlassMenuRow(
+                                icon = Icons.Rounded.ContentCopy,
+                                label = if (selectedOcrBlockIds.isNotEmpty()) strings.copy else strings.copyAll,
+                                tint = Color(0xFF64D2FF)
+                            ) {
+                                showOcrMenu = false
                                 clipboardManager.setText(AnnotatedString(chosenText))
                                 Toast.makeText(context, strings.copiedTextToast, Toast.LENGTH_SHORT).show()
                                 liveTextActive = false
                                 selectedOcrBlockIds = emptySet()
                             }
+                            GlassMenuRow(
+                                icon = Icons.Rounded.TextFields,
+                                label = strings.selectWords
+                            ) {
+                                showOcrMenu = false
+                                showWordSelectSheet = true
+                            }
+                            GlassMenuRow(
+                                icon = Icons.Rounded.Translate,
+                                label = strings.translate
+                            ) {
+                                showOcrMenu = false
+                                val encoded = Uri.encode(chosenText.take(600))
+                                val targetLang = if (strings.language == com.app.framr.data.AppLanguage.INDONESIAN) "id" else "en"
+                                val url = "https://translate.google.com/?sl=auto&tl=$targetLang&text=$encoded&op=translate"
+                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                            }
+                            activeOcr.urls.firstOrNull()?.let { url ->
+                                HorizontalDivider(
+                                    color = Color.White.copy(alpha = 0.12f),
+                                    thickness = 0.5.dp,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)
+                                )
+                                GlassMenuRow(
+                                    icon = Icons.Rounded.OpenInBrowser,
+                                    label = strings.openLink
+                                ) {
+                                    showOcrMenu = false
+                                    val fixed = if (url.startsWith("http")) url else "https://$url"
+                                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(fixed))) }
+                                }
+                            }
+                            activeOcr.phones.firstOrNull()?.let { phone ->
+                                GlassMenuRow(
+                                    icon = Icons.Rounded.Phone,
+                                    label = strings.callOrChat
+                                ) {
+                                    showOcrMenu = false
+                                    runCatching { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone"))) }
+                                }
+                            }
+                            activeOcr.emails.firstOrNull()?.let { mail ->
+                                GlassMenuRow(
+                                    icon = Icons.Rounded.Email,
+                                    label = strings.sendEmail
+                                ) {
+                                    showOcrMenu = false
+                                    runCatching { context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$mail"))) }
+                                }
+                            }
+                        }
+                    }
+
+                    // Single bouncy Liquid Glass pill trigger
+                    Row(
+                        modifier = Modifier
+                            .height(44.dp)
+                            .bouncyClickable(pressedScale = 0.88f) {
+                                showOcrMenu = !showOcrMenu
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                            .shadow(14.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.45f))
+                            .liquidGlass(
+                                hazeState = hazeState,
+                                liquidGlassEnabled = liquidGlassEnabled,
+                                reduceDynamicBlur = reduceDynamicBlur,
+                                shape = CircleShape,
+                                darkOverride = true
+                            )
+                            .padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = IosIcons.LiveText,
+                            contentDescription = null,
+                            tint = Color(0xFF64D2FF),
+                            modifier = Modifier.size(18.dp)
                         )
-                        GlassPillButton(
-                            text = strings.selectWords,
-                            hazeState = hazeState,
-                            liquidGlassEnabled = liquidGlassEnabled,
-                            reduceDynamicBlur = reduceDynamicBlur,
-                            darkOverride = true,
-                            onClick = { showWordSelectSheet = true }
+                        Text(
+                            text = if (selectedOcrBlockIds.isNotEmpty()) {
+                                strings.liveTextSelectedCount(selectedOcrBlockIds.size)
+                            } else {
+                                strings.liveText
+                            },
+                            color = Color.White,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.KeyboardArrowUp,
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.82f),
+                            modifier = Modifier
+                                .size(18.dp)
+                                .graphicsLayer { rotationZ = ocrChevronRot }
                         )
                     }
                 }
