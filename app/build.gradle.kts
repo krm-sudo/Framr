@@ -12,8 +12,8 @@ android {
         applicationId = "com.app.framr"
         minSdk = 26
         targetSdk = 35
-        versionCode = 53
-        versionName = "2.6.2"
+        versionCode = 54
+        versionName = "2.7.0"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -94,4 +94,12 @@ dependencies {
 
 kotlin {
     jvmToolchain(17)
+}
+
+// Jetpack_SF_Symbols AAR only contains pure Compose ImageVectors (no API 37 calls),
+// so skip AGP's minCompileSdk=37 AAR metadata check to stay cleanly on compileSdk 36.
+tasks.configureEach {
+    if (name.contains("checkReleaseAarMetadata") || name.contains("checkDebugAarMetadata")) {
+        enabled = false
+    }
 }

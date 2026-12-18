@@ -322,27 +322,48 @@ fun ViewerScreen(
                     onClick = onClose
                 )
 
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
+                // iOS 26 Floating Liquid Glass Date & Time Capsule Pill
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 10.dp),
+                    contentAlignment = Alignment.Center
                 ) {
                     val (dateTitle, timeSub) = remember(currentItem.dateModifiedSec) {
                         formatViewerDateHeader(currentItem.dateModifiedSec)
                     }
-                    Text(
-                        text = dateTitle,
-                        color = Color.White,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1
-                    )
-                    Text(
-                        text = timeSub,
-                        color = Color.White.copy(alpha = 0.78f),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1
-                    )
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                        modifier = Modifier
+                            .height(52.dp)
+                            .shadow(16.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.45f))
+                            .liquidGlass(
+                                hazeState = hazeState,
+                                liquidGlassEnabled = liquidGlassEnabled,
+                                reduceDynamicBlur = reduceDynamicBlur,
+                                shape = CircleShape,
+                                darkOverride = true
+                            )
+                            .padding(horizontal = 20.dp)
+                    ) {
+                        Text(
+                            text = dateTitle,
+                            color = Color.White,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            lineHeight = 18.sp,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = timeSub,
+                            color = Color.White.copy(alpha = 0.76f),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            lineHeight = 14.sp,
+                            maxLines = 1
+                        )
+                    }
                 }
 
                 GlassCircleButton(
