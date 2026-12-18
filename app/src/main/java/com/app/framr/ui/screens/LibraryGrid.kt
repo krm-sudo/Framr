@@ -467,7 +467,6 @@ fun LibraryGrid(
             label = "libraryLoadFade",
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (peekBgBlur > 0.dp) Modifier else Modifier)
                 .layerBackdrop(gridBackdrop)
                 .hazeSource(gridHazeState)
         ) { loadingSkeleton ->
@@ -1384,6 +1383,7 @@ fun LibraryGrid(
             )
         }
     }
+    }
 }
 
 private val TileCornerRest = RoundedCornerShape(3.dp)
@@ -1675,7 +1675,6 @@ private fun formatDuration(ms: Long): String {
         String.format(Locale.US, "%d:%02d:%02d", hrs, min, sec)
     } else {
         String.format(Locale.US, "%d:%02d", min, sec)
-    }
     }
 }
 

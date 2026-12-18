@@ -148,6 +148,7 @@ import com.app.framr.ui.components.LocalLiquidBackdrop
 import com.app.framr.ui.i18n.LocalStrings
 import com.app.framr.data.PrivacyShareHelper
 import com.app.framr.ui.components.GlassCircleButton
+import com.app.framr.ui.components.GlassPillButton
 import com.app.framr.ui.components.VideoLiquidGlassOrb
 import com.app.framr.ui.components.VideoSeekLiquidGlassOrb
 import com.app.framr.ui.components.IosIcons
@@ -258,6 +259,7 @@ fun ViewerScreen(
         label = "captureShutterFlash"
     )
     val strings = LocalStrings.current
+    val haptic = LocalHapticFeedback.current
     val clipboardManager = LocalClipboardManager.current
     val viewerBackdrop = rememberLayerBackdrop()
     val showVideoScreenshotBtn = currentItem.isVideo && activeVideoHasPlayed && !activeVideoIsPlaying
