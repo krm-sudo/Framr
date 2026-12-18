@@ -19,7 +19,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -636,14 +635,13 @@ private fun ZoomablePhotoPage(
     onSwipeDownDismiss: () -> Unit
 ) {
     var scale by remember(item.uri) { mutableFloatStateOf(1f) }
-    var dragOffsetY by remember(item.uri) { mutableFloatStateOf(0f) }
 
     LaunchedEffect(scale) {
         onZoomChange(scale > 1.05f)
     }
 
     val animatedScale by animateFloatAsState(
-        targetValue = scale * (1f - (dragOffsetY.coerceAtLeast(0f) / 1400f)).coerceIn(0.76f, 1f),
+        targetValue = scale,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "photoScale"
     )
@@ -661,22 +659,6 @@ private fun ZoomablePhotoPage(
                         scale = if (scale > 1.2f) 1f else 2.5f
                     }
                 )
-            }
-            .pointerInput(item.uri, scale) {
-                if (scale <= 1.05f) {
-                    detectVerticalDragGestures(
-                        onDragEnd = {
-                            if (dragOffsetY > 170f) onSwipeDownDismiss()
-                            dragOffsetY = 0f
-                        },
-                        onDragCancel = { dragOffsetY = 0f },
-                        onVerticalDrag = { _, dragAmount ->
-                            if (dragAmount > 0f || dragOffsetY > 0f) {
-                                dragOffsetY = (dragOffsetY + dragAmount).coerceAtLeast(0f)
-                            }
-                        }
-                    )
-                }
             },
         contentAlignment = Alignment.Center
     ) {
@@ -690,7 +672,6 @@ private fun ZoomablePhotoPage(
                 .graphicsLayer {
                     scaleX = animatedScale
                     scaleY = animatedScale
-                    translationY = dragOffsetY
                 }
         )
     }
