@@ -371,41 +371,53 @@ fun LibraryGrid(
     var reachedUnlock by remember { mutableStateOf(false) }
 
     val pullEnabled = isMainLibrary && onPullToUnlockVault != null && !inSelectionMode
+    val latestPullEnabled by rememberUpdatedState(pullEnabled)
+    val latestOnDockCollapseChange by rememberUpdatedState(onDockCollapseChange)
+    val latestOnPullToUnlockVault by rememberUpdatedState(onPullToUnlockVault)
+    var dockCollapsedLocal by remember { mutableStateOf(false) }
+
+    // Ensure dock state never gets stuck collapsed when exiting selection mode
+    LaunchedEffect(inSelectionMode) {
+        if (!inSelectionMode) {
+            dockCollapsedLocal = false
+            latestOnDockCollapseChange(false)
+        }
+    }
+
     val animatedPullPx by animateFloatAsState(
         targetValue = pullPx,
         animationSpec = spring(dampingRatio = 0.68f, stiffness = 420f),
         label = "vaultPull"
     )
 
-    val vaultNestedScroll = remember(pullEnabled, unlockThresholdPx, maxPullPx) {
+    val vaultNestedScroll = remember(unlockThresholdPx, maxPullPx) {
         object : NestedScrollConnection {
             private var scrollAccumY = 0f
-            private var lastCollapsed = false
 
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (source == NestedScrollSource.UserInput && available.y != 0f) {
                     val atTopNow = gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset < 40
                     if (atTopNow) {
                         scrollAccumY = 0f
-                        if (lastCollapsed) {
-                            lastCollapsed = false
-                            onDockCollapseChange(false)
-                        }
+                        dockCollapsedLocal = false
+                        latestOnDockCollapseChange(false)
                     } else {
                         if ((available.y < 0f && scrollAccumY > 0f) || (available.y > 0f && scrollAccumY < 0f)) {
                             scrollAccumY = 0f
                         }
                         scrollAccumY += available.y
-                        if (scrollAccumY < -48f && !lastCollapsed) {
-                            lastCollapsed = true
-                            onDockCollapseChange(true)
-                        } else if (scrollAccumY > 36f && lastCollapsed) {
-                            lastCollapsed = false
-                            onDockCollapseChange(false)
+                        if (scrollAccumY < -48f) {
+                            if (!dockCollapsedLocal) {
+                                dockCollapsedLocal = true
+                                latestOnDockCollapseChange(true)
+                            }
+                        } else if (scrollAccumY > 32f) {
+                            dockCollapsedLocal = false
+                            latestOnDockCollapseChange(false)
                         }
                     }
                 }
-                if (!pullEnabled) return Offset.Zero
+                if (!latestPullEnabled) return Offset.Zero
                 // If user is pushing back up while pulled, retract the pull indicator smoothly
                 if (available.y < 0f && pullPx > 0f) {
                     val consumed = available.y.coerceAtLeast(-pullPx)
@@ -421,7 +433,7 @@ fun LibraryGrid(
                 available: Offset,
                 source: NestedScrollSource
             ): Offset {
-                if (!pullEnabled || source != NestedScrollSource.UserInput) return Offset.Zero
+                if (!latestPullEnabled || source != NestedScrollSource.UserInput) return Offset.Zero
                 val atTop = gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset == 0
                 if (atTop && available.y > 0f) {
                     val damped = available.y * 0.52f
@@ -438,12 +450,12 @@ fun LibraryGrid(
             }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
-                if (pullEnabled && pullPx > 0f) {
+                if (latestPullEnabled && pullPx > 0f) {
                     val shouldUnlock = pullPx >= unlockThresholdPx
                     pullPx = 0f
                     reachedUnlock = false
                     if (shouldUnlock) {
-                        onPullToUnlockVault?.invoke()
+                        latestOnPullToUnlockVault?.invoke()
                     }
                 }
                 return Velocity.Zero
@@ -639,7 +651,7 @@ fun LibraryGrid(
                     contentPadding = PaddingValues(
                         start = 2.dp,
                         end = 2.dp,
-                        top = if (onBack != null || inSelectionMode) 60.dp else 0.dp,
+                        top = if (onBack != null) 60.dp else 0.dp,
                         bottom = 126.dp
                     ),
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
