@@ -1,5 +1,6 @@
 package com.app.framr.ui.screens
 
+import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
@@ -70,8 +71,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -91,6 +94,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.Coil
 import coil.compose.AsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
@@ -98,10 +102,7 @@ import coil.request.videoFrameMillis
 import coil.size.Precision
 import com.app.framr.R
 import com.app.framr.data.MediaItem
-import com.app.framr.ui.components.RadialHoldAction
-import com.app.framr.ui.components.RadialHoldOverlay
-import com.app.framr.ui.components.computeRadialButtonOffsets
-import com.app.framr.ui.components.findHoveredRadialAction
+import com.app.framr.ui.components.PeekHoldAction
 import com.app.framr.ui.components.MediaPeekOverlay
 import com.app.framr.data.AlbumFolder
 import androidx.compose.material.icons.rounded.PushPin
@@ -116,6 +117,7 @@ import com.app.framr.ui.components.bouncyClickable
 import com.app.framr.ui.components.liquidGlass
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -129,8 +131,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import com.app.framr.data.ScrollDateMode
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -138,6 +142,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 @Composable
@@ -209,22 +214,53 @@ fun LibraryGrid(
     val inSelectionMode = selectedPaths.isNotEmpty() || forceSelectionMode
     var showMainMenu by remember { mutableStateOf(false) }
     var peekItem by remember { mutableStateOf<MediaItem?>(null) }
-    var radialItem by remember { mutableStateOf<MediaItem?>(null) }
-    var radialAnchorPx by remember { mutableStateOf(Offset.Zero) }
-    var radialFingerPx by remember { mutableStateOf(Offset.Zero) }
-    var radialHovered by remember { mutableStateOf<RadialHoldAction?>(null) }
-    var radialButtons by remember { mutableStateOf<List<Pair<RadialHoldAction, Offset>>>(emptyList()) }
-    var rootSizePx by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    var peekHoveredAction by remember { mutableStateOf<PeekHoldAction?>(null) }
+    var peekVideoScrubFrac by remember { mutableStateOf<Float?>(null) }
+    val peekActionBounds = remember { mutableMapOf<PeekHoldAction, Rect>() }
+    var peekCardBounds by remember { mutableStateOf<Rect?>(null) }
     var gridOriginInRoot by remember { mutableStateOf(Offset.Zero) }
+    val peekBgBlur by animateDpAsState(
+        targetValue = if (peekItem != null && !reduceDynamicBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 14.dp else 0.dp,
+        animationSpec = spring(dampingRatio = 0.80f, stiffness = 420f),
+        label = "peekBgBlur"
+    )
     val gridState = rememberLazyGridState()
     val gridHazeState = remember { HazeState() }
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
-    val radialRadiusPx = with(density) { 86.dp.toPx() }
-    val radialHitPx = with(density) { 44.dp.toPx() }
     val scope = rememberCoroutineScope()
 
     val monthSections = remember(items) { groupMediaByMonth(items) }
+    val appContext = LocalContext.current
+    LaunchedEffect(gridState, items, cols) {
+        if (items.isEmpty()) return@LaunchedEffect
+        val imageLoader = Coil.imageLoader(appContext)
+        val decodePx = if (cols >= 6) 128 else 200
+        snapshotFlow {
+            val info = gridState.layoutInfo
+            info.visibleItemsInfo.lastOrNull()?.index ?: 0
+        }
+            .distinctUntilChanged()
+            .collect { lastIdx ->
+                val aheadCount = (cols * 4).coerceAtMost(24)
+                val start = (lastIdx + 1).coerceAtLeast(0)
+                val end = (start + aheadCount).coerceAtMost(items.size)
+                for (i in start until end) {
+                    val m = items[i]
+                    if (!m.isVideo) {
+                        val req = ImageRequest.Builder(appContext)
+                            .data(m.uri)
+                            .size(decodePx)
+                            .precision(Precision.INEXACT)
+                            .allowRgb565(true)
+                            .memoryCachePolicy(CachePolicy.ENABLED)
+                            .diskCachePolicy(CachePolicy.ENABLED)
+                            .build()
+                        imageLoader.enqueue(req)
+                    }
+                }
+            }
+    }
     val showMonthHeaders = isMainLibrary && monthSections.isNotEmpty()
     // Precompute linear grid index -> MediaItem? so fast-scroll bubble reflects exact visible date
     val leadingHeaderCount = remember(isMainLibrary, inSelectionMode, smartCategories.size) {
@@ -369,7 +405,6 @@ fun LibraryGrid(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .onGloballyPositioned { rootSizePx = it.size }
             .background(bg)
             .nestedScroll(vaultNestedScroll)
     ) {
@@ -383,6 +418,7 @@ fun LibraryGrid(
             label = "libraryLoadFade",
             modifier = Modifier
                 .fillMaxSize()
+                .then(if (peekBgBlur > 0.dp) Modifier.blur(peekBgBlur) else Modifier)
                 .hazeSource(gridHazeState)
         ) { loadingSkeleton ->
             val gridGap = if (cols >= 6) 1.dp else 2.dp
@@ -517,67 +553,113 @@ fun LibraryGrid(
                             } else {
                                 base
                                     .onGloballyPositioned { gridOriginInRoot = it.positionInRoot() }
-                                    .pointerInput(gridIndexToMedia, rootSizePx) {
-                                        var activeButtons: List<Pair<RadialHoldAction, Offset>> = emptyList()
-                                        var lastHovered: RadialHoldAction? = null
-                                        detectDragGesturesAfterLongPress(
-                                            onDragStart = { startOffset ->
-                                                val hit = gridState.layoutInfo.visibleItemsInfo.firstOrNull { info ->
-                                                    startOffset.x.toInt() in info.offset.x..(info.offset.x + info.size.width) &&
-                                                        startOffset.y.toInt() in info.offset.y..(info.offset.y + info.size.height)
+                                    .pointerInput(gridIndexToMedia) {
+                                        val touchSlop = viewConfiguration.touchSlop
+                                        val holdTimeoutMs = 340L
+                                        val hitPadPx = 20.dp.toPx()
+                                        awaitEachGesture {
+                                            val down = awaitFirstDown(requireUnconsumed = false)
+                                            val downPos = down.position
+                                            val downId = down.id
+
+                                            // Wait for steady single-finger hold (~340ms) without moving past touchSlop
+                                            var cancelled = false
+                                            val waited = withTimeoutOrNull(holdTimeoutMs) {
+                                                while (true) {
+                                                    val ev = awaitPointerEvent(PointerEventPass.Initial)
+                                                    val pressed = ev.changes.filter { it.pressed }
+                                                    if (pressed.size != 1) {
+                                                        cancelled = true
+                                                        return@withTimeoutOrNull true
+                                                    }
+                                                    val ch = ev.changes.firstOrNull { it.id == downId }
+                                                    if (ch == null || !ch.pressed) {
+                                                        cancelled = true
+                                                        return@withTimeoutOrNull true
+                                                    }
+                                                    val dist = hypot(
+                                                        (ch.position.x - downPos.x).toDouble(),
+                                                        (ch.position.y - downPos.y).toDouble()
+                                                    ).toFloat()
+                                                    if (dist > touchSlop) {
+                                                        cancelled = true
+                                                        return@withTimeoutOrNull true
+                                                    }
                                                 }
-                                                val m = hit?.let { gridIndexToMedia.getOrNull(it.index) }
-                                                if (m != null) {
-                                                    val anchor = startOffset + gridOriginInRoot
-                                                    val w = rootSizePx.width.toFloat().coerceAtLeast(300f)
-                                                    val h = rootSizePx.height.toFloat().coerceAtLeast(500f)
-                                                    activeButtons = computeRadialButtonOffsets(anchor, w, h, radialRadiusPx)
-                                                    lastHovered = null
-                                                    radialAnchorPx = anchor
-                                                    radialFingerPx = anchor
-                                                    radialButtons = activeButtons
-                                                    radialHovered = null
-                                                    radialItem = m
-                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                }
-                                            },
-                                            onDrag = { change, _ ->
-                                                if (radialItem != null) {
-                                                    change.consume()
-                                                    val finger = change.position + gridOriginInRoot
-                                                    radialFingerPx = finger
-                                                    val hov = findHoveredRadialAction(finger, activeButtons, radialHitPx)
-                                                    if (hov != lastHovered) {
-                                                        lastHovered = hov
-                                                        radialHovered = hov
-                                                        if (hov != null) {
+                                            }
+                                            if (cancelled || waited != null) return@awaitEachGesture
+
+                                            // Long-press fired! Find the grid item under downPos
+                                            val hit = gridState.layoutInfo.visibleItemsInfo.firstOrNull { info ->
+                                                downPos.x.toInt() in info.offset.x..(info.offset.x + info.size.width) &&
+                                                    downPos.y.toInt() in info.offset.y..(info.offset.y + info.size.height)
+                                            }
+                                            val heldMedia = hit?.let { gridIndexToMedia.getOrNull(it.index) }
+                                                ?: return@awaitEachGesture
+
+                                            peekActionBounds.clear()
+                                            peekCardBounds = null
+                                            peekHoveredAction = null
+                                            peekVideoScrubFrac = null
+                                            peekItem = heldMedia
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+
+                                            var lastHovered: PeekHoldAction? = null
+                                            try {
+                                                // Intercept in PointerEventPass.Initial so LazyVerticalGrid scroll & child clicks
+                                                // NEVER steal or cancel the gesture while sliding to the action pills!
+                                                while (true) {
+                                                    val ev = awaitPointerEvent(PointerEventPass.Initial)
+                                                    val ch = ev.changes.firstOrNull { it.id == downId }
+                                                    ev.changes.forEach { it.consume() }
+                                                    if (ch == null || !ch.pressed) break
+
+                                                    val fingerRoot = ch.position + gridOriginInRoot
+                                                    var hovered: PeekHoldAction? = null
+                                                    for ((act, rect) in peekActionBounds) {
+                                                        if (fingerRoot.x in (rect.left - 8f)..(rect.right + 8f) &&
+                                                            fingerRoot.y in (rect.top - hitPadPx)..(rect.bottom + hitPadPx)
+                                                        ) {
+                                                            hovered = act
+                                                            break
+                                                        }
+                                                    }
+                                                    if (hovered != lastHovered) {
+                                                        lastHovered = hovered
+                                                        peekHoveredAction = hovered
+                                                        if (hovered != null) {
                                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                         }
                                                     }
-                                                }
-                                            },
-                                            onDragEnd = {
-                                                val chosen = lastHovered
-                                                val target = radialItem
-                                                radialItem = null
-                                                radialHovered = null
-                                                lastHovered = null
-                                                if (target != null && chosen != null) {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                    when (chosen) {
-                                                        RadialHoldAction.FAVORITE -> onToggleFavorite(target)
-                                                        RadialHoldAction.MOVE -> onMoveToFolder(target)
-                                                        RadialHoldAction.SELECT -> onItemLongClick(target)
-                                                        RadialHoldAction.TRASH -> onMoveToTrash(target)
+
+                                                    // If holding a video and finger is over the preview card, scrub horizontally live!
+                                                    val cardRect = peekCardBounds
+                                                    if (heldMedia.isVideo && hovered == null && cardRect != null &&
+                                                        fingerRoot.y in cardRect.top..cardRect.bottom &&
+                                                        cardRect.width > 1f
+                                                    ) {
+                                                        val frac = ((fingerRoot.x - cardRect.left) / cardRect.width).coerceIn(0f, 1f)
+                                                        peekVideoScrubFrac = frac
+                                                    } else {
+                                                        peekVideoScrubFrac = null
                                                     }
                                                 }
-                                            },
-                                            onDragCancel = {
-                                                radialItem = null
-                                                radialHovered = null
-                                                lastHovered = null
+                                            } finally {
+                                                val chosen = lastHovered
+                                                peekItem = null
+                                                peekHoveredAction = null
+                                                peekVideoScrubFrac = null
+                                                if (chosen != null) {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    when (chosen) {
+                                                        PeekHoldAction.MOVE -> onMoveToFolder(heldMedia)
+                                                        PeekHoldAction.FAVORITE -> onToggleFavorite(heldMedia)
+                                                        PeekHoldAction.SELECT -> onItemLongClick(heldMedia)
+                                                        PeekHoldAction.TRASH -> onMoveToTrash(heldMedia)
+                                                    }
+                                                }
                                             }
-                                        )
+                                        }
                                     }
                             }
                         },
@@ -1179,30 +1261,17 @@ fun LibraryGrid(
             }
         }
 
-        // Pinterest-style Hold -> Drag to Action -> Release Radial Menu
-        RadialHoldOverlay(
-            item = radialItem,
-            isFavorite = radialItem?.let { it.path in favorites } == true,
-            anchorPx = radialAnchorPx,
-            fingerPx = radialFingerPx,
-            hoveredAction = radialHovered,
-            buttonPositions = radialButtons,
-            containerW = rootSizePx.width.toFloat().coerceAtLeast(300f),
-            containerH = rootSizePx.height.toFloat().coerceAtLeast(500f)
-        )
-
-        // iOS 26 Liquid Glass Long-Press Peek & Video Scrub Overlay
+        // iOS 26 Liquid Glass Hold-Slide-Release Peek & Video Scrub Overlay
         MediaPeekOverlay(
             item = peekItem,
             isFavorite = peekItem?.let { it.path in favorites } == true,
+            hoveredAction = peekHoveredAction,
+            videoScrubFraction = peekVideoScrubFrac,
             hazeState = gridHazeState,
             liquidGlassEnabled = liquidGlassEnabled,
             reduceDynamicBlur = reduceDynamicBlur,
-            onDismiss = { peekItem = null },
-            onOpenFull = { item -> onItemClick(item) },
-            onToggleFavorite = { item -> onToggleFavorite(item) },
-            onStartSelect = { item -> onItemLongClick(item) },
-            onRequestTrash = { item -> onMoveToTrash(item) }
+            onActionBoundsChanged = { action, rect -> peekActionBounds[action] = rect },
+            onCardBoundsChanged = { rect -> peekCardBounds = rect }
         )
 
         // Floating circular Liquid Glass back button inside Albums (when not selecting)
@@ -1254,10 +1323,11 @@ fun MediaThumbTile(
             label = "selectScale"
         ).value
     } else 1f
-    val request = remember(item.uri, item.isVideo) {
+    val decodeSize = if (compactMode) 128 else 200
+    val request = remember(item.uri, item.isVideo, decodeSize) {
         ImageRequest.Builder(context)
             .data(item.uri)
-            .size(220)
+            .size(decodeSize)
             .precision(Precision.INEXACT)
             .allowRgb565(true)
             .crossfade(false)
@@ -1273,12 +1343,10 @@ fun MediaThumbTile(
             .aspectRatio(1f)
             .clip(RoundedCornerShape(if (isSelected) 10.dp else 3.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onLongClick()
-                }
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick
             )
     ) {
         if (!isScrubbing || !item.isVideo) {
