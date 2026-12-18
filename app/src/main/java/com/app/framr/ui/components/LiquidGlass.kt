@@ -92,6 +92,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -2175,5 +2178,125 @@ fun VideoSeekLiquidGlassOrb(
             lineHeight = 11.sp,
             modifier = Modifier.padding(top = 2.5.dp)
         )
+    }
+}
+
+/**
+ * Authentic iOS 26 Liquid Glass Menu Morph (matches @oofus reference):
+ * Anchored directly on top of the circular `...` button, ONE continuous Liquid Glass surface
+ * physically morphs its width, height, and shadow out of the 48dp circle into the full menu
+ * and gets sucked cleanly back into the circle on close.
+ */
+@Composable
+fun MorphingLiquidGlassMenu(
+    expanded: Boolean,
+    hazeState: HazeState?,
+    liquidGlassEnabled: Boolean,
+    reduceDynamicBlur: Boolean,
+    modifier: Modifier = Modifier,
+    buttonSize: Dp = 48.dp,
+    menuWidth: Dp = 224.dp,
+    darkOverride: Boolean? = null,
+    verticalPadding: Dp = 6.dp,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val morph by animateFloatAsState(
+        targetValue = if (expanded) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 360f),
+        label = "liquidMenuMorph"
+    )
+    if (!expanded && morph <= 0.01f) return
+
+    val p = morph.coerceIn(0f, 1.06f)
+    val clampedP = morph.coerceIn(0f, 1f)
+    val isDark = darkOverride ?: (MaterialTheme.colorScheme.background.luminance() < 0.5f)
+    val cornerDp = 24.dp
+    val shape = RoundedCornerShape(cornerDp)
+
+    Layout(
+        modifier = modifier,
+        content = {
+            // Child 0: Morphing Liquid Glass shell (sized dynamically from circle -> full menu)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .shadow(
+                        elevation = (10f + 16f * clampedP).dp,
+                        shape = shape,
+                        ambientColor = Color.Black.copy(alpha = if (isDark) 0.52f else 0.24f),
+                        spotColor = Color.Black.copy(alpha = if (isDark) 0.52f else 0.24f)
+                    )
+                    .liquidGlass(
+                        hazeState = hazeState,
+                        liquidGlassEnabled = liquidGlassEnabled,
+                        reduceDynamicBlur = reduceDynamicBlur,
+                        shape = shape,
+                        darkOverride = darkOverride,
+                        elevatedPopover = clampedP > 0.12f
+                    )
+            )
+            // Child 1: Full menu Column (measured at natural target size, revealed smoothly inside clipped morph)
+            Column(
+                modifier = Modifier
+                    .width(menuWidth)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    )
+                    .padding(vertical = verticalPadding)
+                    .graphicsLayer {
+                        val contentAlpha = ((clampedP - 0.14f) / 0.58f).coerceIn(0f, 1f)
+                        alpha = contentAlpha
+                        val s = 0.78f + 0.22f * clampedP
+                        scaleX = s
+                        scaleY = s
+                        transformOrigin = TransformOrigin(0.92f, 0.06f)
+                    },
+                content = content
+            )
+            // Child 2: Ellipsis icon inside the top-right 48dp circle that melts into the menu
+            Box(
+                modifier = Modifier
+                    .size(buttonSize)
+                    .graphicsLayer {
+                        alpha = (1f - clampedP * 3.8f).coerceIn(0f, 1f)
+                        val s = (1f - clampedP * 0.35f).coerceAtLeast(0.5f)
+                        scaleX = s
+                        scaleY = s
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = IosIcons.Ellipsis,
+                    contentDescription = null,
+                    tint = if (isDark) Color.White else Color(0xFF111113),
+                    modifier = Modifier.size(25.dp)
+                )
+            }
+        }
+    ) { measurables, constraints ->
+        val btnPx = buttonSize.roundToPx()
+        val menuPlaceable = measurables[1].measure(
+            constraints.copy(minWidth = 0, minHeight = 0)
+        )
+        val fullW = menuPlaceable.width.coerceAtLeast(btnPx)
+        val fullH = menuPlaceable.height.coerceAtLeast(btnPx)
+
+        val curW = (btnPx + (fullW - btnPx) * p).roundToInt().coerceAtLeast(btnPx)
+        val curH = (btnPx + (fullH - btnPx) * p).roundToInt().coerceAtLeast(btnPx)
+
+        val shellPlaceable = measurables[0].measure(Constraints.fixed(curW, curH))
+        val iconPlaceable = measurables[2].measure(Constraints.fixed(btnPx, btnPx))
+
+        layout(curW, curH) {
+            shellPlaceable.placeRelative(0, 0)
+            // Clip & anchor menu content to top-right so it visually expands down-left from the button
+            menuPlaceable.placeRelativeWithLayer(curW - fullW, 0) {
+                clip = true
+                this.shape = shape
+            }
+            iconPlaceable.placeRelative(curW - btnPx, 0)
+        }
     }
 }

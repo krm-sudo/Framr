@@ -112,6 +112,7 @@ import androidx.compose.foundation.gestures.scrollBy
 import com.app.framr.data.SmartCategory
 import androidx.compose.runtime.CompositionLocalProvider
 import com.app.framr.ui.components.GlassCircleButton
+import com.app.framr.ui.components.MorphingLiquidGlassMenu
 import com.app.framr.ui.components.LocalLiquidBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -1027,6 +1028,7 @@ fun LibraryGrid(
                 liquidGlassEnabled = liquidGlassEnabled,
                 reduceDynamicBlur = reduceDynamicBlur,
                 onClick = { showMainMenu = !showMainMenu },
+                modifier = Modifier.graphicsLayer { alpha = if (showMainMenu) 0f else 1f },
                 size = 48.dp,
                 iconSize = 25.dp
             )
@@ -1044,51 +1046,24 @@ fun LibraryGrid(
             )
         }
 
-        // iOS 26 Liquid Glass Popover Menu (Select / Favorites / Settings / Trash)
-        AnimatedVisibility(
-            visible = showMainMenu && isMainLibrary && !inSelectionMode,
-            enter = fadeIn(tween(150)) + scaleIn(
-                initialScale = 0.22f,
-                transformOrigin = TransformOrigin(0.92f, 0.04f),
-                animationSpec = spring(dampingRatio = 0.72f, stiffness = 380f)
-            ),
-            exit = fadeOut(tween(130)) + scaleOut(
-                targetScale = 0.26f,
-                transformOrigin = TransformOrigin(0.92f, 0.04f),
-                animationSpec = tween(130)
-            ),
+        // iOS 26 Liquid Glass Morphing Menu (expands directly out of the ... circle button!)
+        val mainMenuFg = if (isDark) Color.White else Color(0xFF111113)
+        val mainDividerColor = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
+        MorphingLiquidGlassMenu(
+            expanded = showMainMenu && isMainLibrary && !inSelectionMode,
+            hazeState = gridHazeState,
+            liquidGlassEnabled = liquidGlassEnabled,
+            reduceDynamicBlur = reduceDynamicBlur,
+            buttonSize = 48.dp,
+            menuWidth = 216.dp,
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .statusBarsPadding()
-                .padding(top = 58.dp, end = 16.dp)
+                .padding(top = 8.dp, end = 16.dp)
         ) {
-            val menuShape = RoundedCornerShape(22.dp)
-            val menuFg = if (isDark) Color.White else Color(0xFF111113)
-            val dividerColor = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
-            Column(
-                modifier = Modifier
-                    .width(214.dp)
-                    .shadow(
-                        elevation = if (isDark) 24.dp else 14.dp,
-                        shape = menuShape,
-                        ambientColor = Color.Black.copy(alpha = 0.45f),
-                        spotColor = Color.Black.copy(alpha = 0.45f)
-                    )
-                    .let { m ->
-                        if (true) {
-                            m.liquidGlass(
-                                hazeState = gridHazeState,
-                                liquidGlassEnabled = liquidGlassEnabled,
-                                reduceDynamicBlur = reduceDynamicBlur,
-                                shape = menuShape,
-                                elevatedPopover = true
-                            )
-                        } else {
-                            m.clip(menuShape).background(MaterialTheme.colorScheme.surface)
-                        }
-                    }
-                    .padding(vertical = 6.dp)
-            ) {
+            val menuFg = mainMenuFg
+            val dividerColor = mainDividerColor
+            run {
                 if (onStartSelectMode != null) {
                     IosMenuRow(
                         label = strings.selectItems,
@@ -1255,6 +1230,7 @@ fun LibraryGrid(
                         liquidGlassEnabled = liquidGlassEnabled,
                         reduceDynamicBlur = reduceDynamicBlur,
                         onClick = { showSelectionMenu = !showSelectionMenu },
+                        modifier = Modifier.graphicsLayer { alpha = if (showSelectionMenu) 0f else 1f },
                         size = 48.dp,
                         iconSize = 25.dp
                     )
@@ -1274,53 +1250,24 @@ fun LibraryGrid(
             )
         }
 
-        // Liquid Glass Selection Actions Menu (replaces bottom selection dock!)
-        AnimatedVisibility(
-            visible = showSelectionMenu && inSelectionMode,
-            enter = fadeIn(tween(140)) + scaleIn(
-                initialScale = 0.18f,
-                transformOrigin = TransformOrigin(0.92f, 0.04f),
-                animationSpec = spring(dampingRatio = 0.62f, stiffness = 360f)
-            ) + slideInVertically(
-                initialOffsetY = { -it / 6 },
-                animationSpec = spring(dampingRatio = 0.66f, stiffness = 360f)
-            ),
-            exit = fadeOut(tween(130)) + scaleOut(
-                targetScale = 0.22f,
-                transformOrigin = TransformOrigin(0.92f, 0.04f),
-                animationSpec = tween(140, easing = FastOutSlowInEasing)
-            ) + slideOutVertically(
-                targetOffsetY = { -it / 6 },
-                animationSpec = tween(140, easing = FastOutSlowInEasing)
-            ),
+        // Liquid Glass Morphing Selection Actions Menu (morphs out of the ... circle!)
+        MorphingLiquidGlassMenu(
+            expanded = showSelectionMenu && inSelectionMode,
+            hazeState = gridHazeState,
+            liquidGlassEnabled = liquidGlassEnabled,
+            reduceDynamicBlur = reduceDynamicBlur,
+            buttonSize = 48.dp,
+            menuWidth = 226.dp,
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .statusBarsPadding()
-                .padding(top = 64.dp, end = 16.dp)
+                .padding(top = 12.dp, end = 16.dp)
         ) {
-            val menuShape = RoundedCornerShape(22.dp)
             val menuFg = if (isDark) Color.White else Color(0xFF111113)
             val dividerColor = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
             val allSelected = items.isNotEmpty() && selectedPaths.size >= items.size
             val hasSelected = selectedPaths.isNotEmpty()
-            Column(
-                modifier = Modifier
-                    .width(226.dp)
-                    .shadow(
-                        elevation = if (isDark) 24.dp else 14.dp,
-                        shape = menuShape,
-                        ambientColor = Color.Black.copy(alpha = 0.45f),
-                        spotColor = Color.Black.copy(alpha = 0.45f)
-                    )
-                    .liquidGlass(
-                        hazeState = gridHazeState,
-                        liquidGlassEnabled = liquidGlassEnabled,
-                        reduceDynamicBlur = reduceDynamicBlur,
-                        shape = menuShape,
-                        elevatedPopover = true
-                    )
-                    .padding(vertical = 6.dp)
-            ) {
+            run {
                 IosMenuRow(
                     label = if (allSelected) strings.deselectAll else strings.selectAll,
                     icon = Icons.Rounded.CheckCircle,

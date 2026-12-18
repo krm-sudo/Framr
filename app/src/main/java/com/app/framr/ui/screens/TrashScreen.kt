@@ -60,6 +60,7 @@ import coil.compose.AsyncImage
 import com.app.framr.data.TrashedItem
 import androidx.compose.runtime.CompositionLocalProvider
 import com.app.framr.ui.components.GlassCircleButton
+import com.app.framr.ui.components.MorphingLiquidGlassMenu
 import com.app.framr.ui.components.LocalLiquidBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -365,6 +366,7 @@ fun TrashScreen(
                         liquidGlassEnabled = liquidGlassEnabled,
                         reduceDynamicBlur = reduceDynamicBlur,
                         onClick = { showMenu = !showMenu },
+                        modifier = Modifier.graphicsLayer { alpha = if (showMenu) 0f else 1f },
                         size = 48.dp,
                         iconSize = 25.dp
                     )
@@ -383,41 +385,23 @@ fun TrashScreen(
             )
         }
 
-        // Liquid Glass ... Action Menu for Trash (handles Select, Select All, Restore, Permanent Delete, Empty Trash)
-        AnimatedVisibility(
-            visible = showMenu && items.isNotEmpty(),
-            enter = fadeIn(tween(160)) + scaleIn(
-                initialScale = 0.18f,
-                transformOrigin = TransformOrigin(0.92f, 0.04f),
-                animationSpec = spring(dampingRatio = 0.72f, stiffness = 440f)
-            ),
-            exit = fadeOut(tween(130)) + scaleOut(
-                targetScale = 0.22f,
-                transformOrigin = TransformOrigin(0.92f, 0.04f),
-                animationSpec = tween(130)
-            ),
+        // Liquid Glass Morphing ... Action Menu for Trash (morphs directly out of ... circle!)
+        MorphingLiquidGlassMenu(
+            expanded = showMenu && items.isNotEmpty(),
+            hazeState = hazeState,
+            liquidGlassEnabled = liquidGlassEnabled,
+            reduceDynamicBlur = reduceDynamicBlur,
+            buttonSize = 48.dp,
+            menuWidth = 222.dp,
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .statusBarsPadding()
-                .padding(top = 66.dp, end = 16.dp)
+                .padding(top = 12.dp, end = 16.dp)
         ) {
-            val menuShape = RoundedCornerShape(22.dp)
             val menuFg = if (isDark) Color.White else Color(0xFF111113)
             val dividerColor = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
             val allSelected = items.isNotEmpty() && selectedPaths.size >= items.size
-            Column(
-                modifier = Modifier
-                    .width(222.dp)
-                    .shadow(if (isDark) 24.dp else 14.dp, menuShape, ambientColor = Color.Black.copy(alpha = 0.45f))
-                    .liquidGlass(
-                        hazeState = hazeState,
-                        liquidGlassEnabled = liquidGlassEnabled,
-                        reduceDynamicBlur = reduceDynamicBlur,
-                        shape = menuShape,
-                        elevatedPopover = true
-                    )
-                    .padding(vertical = 6.dp)
-            ) {
+            run {
                 if (!selectionMode) {
                     Row(
                         modifier = Modifier

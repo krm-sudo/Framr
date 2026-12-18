@@ -178,6 +178,7 @@ import com.app.framr.ui.components.LocalLiquidBackdrop
 import com.app.framr.ui.i18n.LocalStrings
 import com.app.framr.data.PrivacyShareHelper
 import com.app.framr.ui.components.GlassCircleButton
+import com.app.framr.ui.components.MorphingLiquidGlassMenu
 import com.app.framr.ui.components.GlassPillButton
 import com.app.framr.ui.components.VideoLiquidGlassOrb
 import com.app.framr.ui.components.VideoSeekLiquidGlassOrb
@@ -471,6 +472,7 @@ fun ViewerScreen(
                     liquidGlassEnabled = liquidGlassEnabled,
                     reduceDynamicBlur = reduceDynamicBlur,
                     darkOverride = true,
+                    modifier = Modifier.graphicsLayer { alpha = if (showMoreMenu) 0f else 1f },
                     size = 50.dp,
                     iconSize = 26.dp,
                     onClick = {
@@ -785,43 +787,22 @@ fun ViewerScreen(
                     }
             )
         }
-        AnimatedVisibility(
-            visible = showMoreMenu,
-            enter = fadeIn(tween(150)) + scaleIn(
-                initialScale = 0.22f,
-                transformOrigin = TransformOrigin(0.92f, 0.04f),
-                animationSpec = spring(dampingRatio = 0.72f, stiffness = 380f)
-            ),
-            exit = fadeOut(tween(130)) + scaleOut(
-                targetScale = 0.26f,
-                transformOrigin = TransformOrigin(0.92f, 0.04f),
-                animationSpec = tween(130)
-            ),
+        MorphingLiquidGlassMenu(
+            expanded = showMoreMenu,
+            hazeState = hazeState,
+            liquidGlassEnabled = liquidGlassEnabled,
+            reduceDynamicBlur = reduceDynamicBlur,
+            buttonSize = 50.dp,
+            menuWidth = 248.dp,
+            darkOverride = true,
+            verticalPadding = 8.dp,
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .statusBarsPadding()
-                .padding(top = 62.dp, end = 16.dp)
+                .padding(top = 12.dp, end = 16.dp)
         ) {
-            Box(contentAlignment = Alignment.TopEnd) {
-                Column(
-                    modifier = Modifier
-                        .width(248.dp)
-                        .shadow(28.dp, RoundedCornerShape(24.dp), ambientColor = Color.Black.copy(alpha = 0.65f))
-                        .liquidGlass(
-                            hazeState = hazeState,
-                            liquidGlassEnabled = liquidGlassEnabled,
-                            reduceDynamicBlur = reduceDynamicBlur,
-                            shape = RoundedCornerShape(24.dp),
-                            darkOverride = true,
-                            elevatedPopover = true
-                        )
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = {}
-                        )
-                        .padding(vertical = 8.dp)
-                ) {
+            run {
+                run {
                     if (currentItem.isVideo) {
                         GlassMenuRow(
                             icon = Icons.Rounded.Speed,
@@ -1161,37 +1142,36 @@ fun ViewerScreen(
                     label = "ocrMenuChevron"
                 )
 
-                // Single compact Liquid Glass trigger pill with bouncy upward menu
+                // Real Liquid Metaball Pull-Apart & Snap Separation OCR Menu!
+                val ocrMorph by animateFloatAsState(
+                    targetValue = if (showOcrMenu) 1f else 0f,
+                    animationSpec = spring(dampingRatio = 0.66f, stiffness = 285f),
+                    label = "ocrLiquidMetaball"
+                )
+                val ocrClamped = ocrMorph.coerceIn(0f, 1f)
+                val ocrBridgePath = remember { Path() }
+
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
                         .padding(horizontal = 16.dp, vertical = 148.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    AnimatedVisibility(
-                        visible = showOcrMenu,
-                        enter = fadeIn(tween(130)) + scaleIn(
-                            initialScale = 0.16f,
-                            transformOrigin = TransformOrigin(0.5f, 1.0f),
-                            animationSpec = spring(dampingRatio = 0.58f, stiffness = 350f)
-                        ) + slideInVertically(
-                            initialOffsetY = { it / 3 },
-                            animationSpec = spring(dampingRatio = 0.62f, stiffness = 350f)
-                        ),
-                        exit = fadeOut(tween(130)) + scaleOut(
-                            targetScale = 0.18f,
-                            transformOrigin = TransformOrigin(0.5f, 1.0f),
-                            animationSpec = tween(140)
-                        ) + slideOutVertically(
-                            targetOffsetY = { it / 3 },
-                            animationSpec = tween(140)
-                        )
-                    ) {
+                    if (showOcrMenu || ocrMorph > 0.015f) {
                         Column(
                             modifier = Modifier
                                 .width(226.dp)
+                                .graphicsLayer {
+                                    // Pulls directly out of the pill below, stretching organically then settling
+                                    val stretchY = (0.28f + 0.72f * ocrMorph).coerceAtLeast(0.20f)
+                                    val stretchX = (0.64f + 0.36f * ocrClamped)
+                                    scaleX = stretchX
+                                    scaleY = stretchY
+                                    translationY = (1f - ocrMorph) * 34.dp.toPx()
+                                    alpha = ((ocrClamped - 0.04f) / 0.24f).coerceIn(0f, 1f)
+                                    transformOrigin = TransformOrigin(0.5f, 1.0f)
+                                }
                                 .shadow(22.dp, RoundedCornerShape(22.dp), ambientColor = Color.Black.copy(alpha = 0.60f))
                                 .liquidGlass(
                                     hazeState = hazeState,
@@ -1267,9 +1247,80 @@ fun ViewerScreen(
                         }
                     }
 
-                    // Single bouncy Liquid Glass pill trigger
+                    // Concave Liquid Metaball Bridge: stretches out from the pill, pinches thin, then SNAPS cleanly apart!
+                    val gapDp = (12f * ocrClamped).dp
+                    if (gapDp > 0.5.dp) {
+                        Box(
+                            modifier = Modifier
+                                .width(128.dp)
+                                .height(gapDp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            // Bridge is visible while stretching (0.08..0.76) and snaps clean at 0.76+
+                            if (ocrClamped in 0.06f..0.78f) {
+                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                    val w = size.width
+                                    val h = size.height
+                                    val cx = w / 2f
+                                    // 0 = thick merged liquid neck -> 1 = razor-thin pinch right before snap
+                                    val pinchT = ((ocrClamped - 0.14f) / 0.62f).coerceIn(0f, 1f)
+                                    val invPinch = (1f - pinchT)
+                                    val topHalfW = (w * 0.36f) * (0.35f + 0.65f * invPinch)
+                                    val botHalfW = (w * 0.32f) * (0.35f + 0.65f * invPinch)
+                                    val waistHalfW = (w * 0.24f) * (invPinch * invPinch)
+                                    val neckAlpha = ((1f - pinchT * 0.92f) * ((ocrClamped - 0.05f) / 0.12f).coerceIn(0f, 1f)).coerceIn(0f, 1f)
+
+                                    if (neckAlpha > 0.02f) {
+                                        ocrBridgePath.reset()
+                                        ocrBridgePath.moveTo(cx - topHalfW, -2f)
+                                        ocrBridgePath.cubicTo(
+                                            cx - topHalfW * 0.55f, h * 0.36f,
+                                            cx - waistHalfW, h * 0.44f,
+                                            cx - waistHalfW, h * 0.50f
+                                        )
+                                        ocrBridgePath.cubicTo(
+                                            cx - waistHalfW, h * 0.56f,
+                                            cx - botHalfW * 0.55f, h * 0.64f,
+                                            cx - botHalfW, h + 2f
+                                        )
+                                        ocrBridgePath.lineTo(cx + botHalfW, h + 2f)
+                                        ocrBridgePath.cubicTo(
+                                            cx + botHalfW * 0.55f, h * 0.64f,
+                                            cx + waistHalfW, h * 0.56f,
+                                            cx + waistHalfW, h * 0.50f
+                                        )
+                                        ocrBridgePath.cubicTo(
+                                            cx + waistHalfW, h * 0.44f,
+                                            cx + topHalfW * 0.55f, h * 0.36f,
+                                            cx + topHalfW, -2f
+                                        )
+                                        ocrBridgePath.close()
+
+                                        // Frosted liquid glass fill matching the dark glass pills
+                                        drawPath(
+                                            path = ocrBridgePath,
+                                            color = Color(0xFF1E1E26).copy(alpha = 0.68f * neckAlpha)
+                                        )
+                                        // Specular liquid meniscus highlight along the stretching neck
+                                        drawPath(
+                                            path = ocrBridgePath,
+                                            color = Color.White.copy(alpha = 0.34f * neckAlpha),
+                                            style = Stroke(width = 1.1.dp.toPx())
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Single bouncy Liquid Glass pill trigger (with subtle surface-tension pull squish!)
+                    val pullTension = kotlin.math.sin(ocrClamped * kotlin.math.PI.toFloat())
                     Row(
                         modifier = Modifier
+                            .graphicsLayer {
+                                scaleX = 1f - 0.045f * pullTension
+                                scaleY = 1f + 0.075f * pullTension
+                            }
                             .height(44.dp)
                             .bouncyClickable(pressedScale = 0.88f) {
                                 showOcrMenu = !showOcrMenu
