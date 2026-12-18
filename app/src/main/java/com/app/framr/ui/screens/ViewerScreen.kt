@@ -3,6 +3,8 @@ package com.app.framr.ui.screens
 import android.app.Activity
 import android.app.WallpaperManager
 import android.content.Context
+import android.hardware.SensorManager
+import android.view.OrientationEventListener
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
@@ -97,6 +99,10 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.distinctUntilChanged
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -453,18 +459,48 @@ fun ViewerScreen(
                 // Horizontal photo filmstrip scrubber — active photo ALWAYS dead-center horizontally (matches iOS 26 Photos!)
                 if (!currentItem.isVideo && items.size > 1) {
                     val stripState = rememberLazyListState()
-                    LaunchedEffect(pagerState.currentPage) {
-                        stripState.animateScrollToItem(pagerState.currentPage)
+                    var userScrollingStrip by remember { mutableStateOf(false) }
+
+                    // Filmstrip -> Main photo live scrub (scrolling the strip switches the active photo smoothly!)
+                    LaunchedEffect(stripState) {
+                        snapshotFlow {
+                            val layout = stripState.layoutInfo
+                            val isDragging = stripState.isScrollInProgress
+                            val vpCenter = (layout.viewportStartOffset + layout.viewportEndOffset) / 2
+                            val closest = layout.visibleItemsInfo.minByOrNull { item ->
+                                kotlin.math.abs((item.offset + item.size / 2) - vpCenter)
+                            }?.index
+                            isDragging to closest
+                        }
+                            .distinctUntilChanged()
+                            .collectLatest { (isDragging, closestIdx) ->
+                                userScrollingStrip = isDragging
+                                if (isDragging && closestIdx != null && closestIdx in items.indices && closestIdx != pagerState.currentPage) {
+                                    pagerState.scrollToPage(closestIdx)
+                                }
+                            }
                     }
+
+                    // Main photo -> Filmstrip dead-center snap (only when NOT dragging the strip directly)
+                    LaunchedEffect(pagerState.currentPage, userScrollingStrip) {
+                        if (!userScrollingStrip) {
+                            stripState.animateScrollToItem(pagerState.currentPage, scrollOffset = 0)
+                        }
+                    }
+
                     BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = 14.dp)
+                            .height(58.dp)
+                            .padding(bottom = 8.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        val sideCenterPad = ((maxWidth - 50.dp) / 2f).coerceAtLeast(16.dp)
+                        val sideCenterPad = ((maxWidth - 48.dp) / 2f).coerceAtLeast(16.dp)
                         LazyRow(
                             state = stripState,
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(54.dp),
                             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = sideCenterPad),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -475,13 +511,13 @@ fun ViewerScreen(
                         ) { idx, thumb ->
                             val isCurrent = idx == pagerState.currentPage
                             val thumbW by animateDpAsState(
-                                targetValue = if (isCurrent) 50.dp else 42.dp,
-                                animationSpec = spring(dampingRatio = 0.68f, stiffness = 260f),
+                                targetValue = if (isCurrent) 48.dp else 38.dp,
+                                animationSpec = spring(dampingRatio = 0.72f, stiffness = 320f),
                                 label = "stripW"
                             )
                             val thumbH by animateDpAsState(
-                                targetValue = if (isCurrent) 54.dp else 42.dp,
-                                animationSpec = spring(dampingRatio = 0.68f, stiffness = 260f),
+                                targetValue = if (isCurrent) 52.dp else 38.dp,
+                                animationSpec = spring(dampingRatio = 0.72f, stiffness = 320f),
                                 label = "stripH"
                             )
                             val shape = RoundedCornerShape(8.dp)
@@ -1038,15 +1074,15 @@ fun ViewerScreen(
                                 width = with(densityLocal) { bw.toDp() },
                                 height = with(densityLocal) { bh.toDp() }
                             )
-                            .clip(RoundedCornerShape(5.dp))
+                            .clip(RoundedCornerShape(4.dp))
                             .background(
-                                if (isSel) Color(0xFF0A84FF).copy(alpha = 0.42f)
-                                else Color.White.copy(alpha = 0.20f)
+                                if (isSel) Color(0xFF4285F4).copy(alpha = 0.42f)
+                                else Color.White.copy(alpha = 0.24f)
                             )
                             .border(
-                                width = if (isSel) 1.5.dp else 0.9.dp,
-                                color = if (isSel) Color(0xFF64D2FF) else Color.White.copy(alpha = 0.65f),
-                                shape = RoundedCornerShape(5.dp)
+                                width = if (isSel) 0.9.dp else 0.dp,
+                                color = if (isSel) Color(0xFF8AB4F8).copy(alpha = 0.80f) else Color.Transparent,
+                                shape = RoundedCornerShape(4.dp)
                             )
                             .clickable {
                                 selectedOcrBlockIds = if (isSel) {
@@ -1196,6 +1232,61 @@ fun ViewerScreen(
                     liveTextActive = !liveTextActive
                     if (!liveTextActive) selectedOcrBlockIds = emptySet()
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+            )
+        }
+
+        // Floating LEFT Liquid Glass Rotation orb (appears when phone is tilted or currently in landscape)
+        val viewerHostActivity = remember(context) { context as? android.app.Activity }
+        val viewerConfig = androidx.compose.ui.platform.LocalConfiguration.current
+        val isViewerLandscape = viewerConfig.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        var sensorWantsLandscape by remember { mutableStateOf(false) }
+
+        DisposableEffect(context) {
+            val listener = object : OrientationEventListener(context, SensorManager.SENSOR_DELAY_NORMAL) {
+                override fun onOrientationChanged(orientation: Int) {
+                    if (orientation == ORIENTATION_UNKNOWN) return
+                    val tiltedLandscape = orientation in 60..120 || orientation in 240..300
+                    val tiltedPortrait = orientation in 0..30 || orientation in 330..360 || orientation in 150..210
+                    if (tiltedLandscape && !sensorWantsLandscape) sensorWantsLandscape = true
+                    else if (tiltedPortrait && sensorWantsLandscape) sensorWantsLandscape = false
+                }
+            }
+            if (listener.canDetectOrientation()) listener.enable()
+            onDispose { listener.disable() }
+        }
+
+        val showRotateOrb = chromeVisible && currentItem.isVideo && !liveTextActive &&
+            (isViewerLandscape || sensorWantsLandscape)
+
+        AnimatedVisibility(
+            visible = showRotateOrb,
+            enter = fadeIn(tween(180)) + scaleIn(
+                initialScale = 0.78f,
+                animationSpec = spring(dampingRatio = 0.66f, stiffness = 420f)
+            ),
+            exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.84f, animationSpec = tween(140)),
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .navigationBarsPadding()
+                .padding(start = 18.dp, bottom = 152.dp)
+        ) {
+            GlassCircleButton(
+                icon = IosIcons.RotateScreen,
+                contentDescription = if (isViewerLandscape) strings.rotatePortrait else strings.rotateLandscape,
+                hazeState = hazeState,
+                liquidGlassEnabled = liquidGlassEnabled,
+                reduceDynamicBlur = reduceDynamicBlur,
+                darkOverride = true,
+                size = 46.dp,
+                iconSize = 23.dp,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    viewerHostActivity?.requestedOrientation = if (isViewerLandscape) {
+                        ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                    } else {
+                        ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                    }
                 }
             )
         }
@@ -1740,30 +1831,6 @@ private fun CustomGlassVideoPlayer(
                         )
                     }
 
-                    // iOS 26 Video Landscape / Portrait Rotation toggle
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (isLandscape) Color.White.copy(alpha = 0.20f) else Color.Transparent
-                            )
-                            .bouncyClickable(pressedScale = 0.84f) {
-                                hostActivity?.requestedOrientation = if (isLandscape) {
-                                    ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                                } else {
-                                    ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                                }
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = IosIcons.RotateScreen,
-                            contentDescription = if (isLandscape) "Putar Potret" else "Putar Lanskap",
-                            tint = Color.White,
-                            modifier = Modifier.size(21.dp)
-                        )
-                    }
                 }
             }
         }

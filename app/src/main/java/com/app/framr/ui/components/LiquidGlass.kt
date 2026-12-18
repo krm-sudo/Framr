@@ -1769,7 +1769,6 @@ fun LiquidGlassSlider(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(surfaceColor)
                 .then(
                     if (useRealGlass) Modifier.layerBackdrop(sliderTrackBackdrop)
                     else Modifier.hazeSource(trackHazeState)

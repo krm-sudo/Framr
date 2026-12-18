@@ -62,6 +62,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material.icons.rounded.UnfoldMore
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -144,51 +149,6 @@ fun SettingsScreen(
                 color = onBg,
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
             )
-        }
-
-        // Group 0: Language (100% Pure Indonesian or Pure English)
-        item {
-            SettingsSection(title = strings.sectionLanguage.uppercase()) {
-                SettingsCard {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Outlined.Language,
-                                contentDescription = null,
-                                tint = onBg,
-                                modifier = Modifier.size(22.dp)
-                            )
-                            Spacer(Modifier.width(14.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = strings.languageLabel,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Medium,
-                                    color = onBg
-                                )
-                                Text(
-                                    text = strings.languageSub,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = muted
-                                )
-                            }
-                        }
-                        BouncySegmentedRow(
-                            options = listOf(
-                                AppLanguage.INDONESIAN to "Indonesia",
-                                AppLanguage.ENGLISH to "English"
-                            ),
-                            selected = settings.language,
-                            onSelect = onLanguageChange
-                        )
-                    }
-                }
-            }
         }
 
         // Group 1: Storage & Privacy
@@ -462,6 +422,104 @@ fun SettingsScreen(
                                             onVideoSeekSecondsChange(presetSec)
                                         }
                                         .padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
+                    SettingsHairline()
+                    var showLangMenu by remember { mutableStateOf(false) }
+                    val currentLangName = if (settings.language == AppLanguage.INDONESIAN) "Indonesia" else "English"
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .bouncyClickable(pressedScale = 0.985f) { showLangMenu = true }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Language,
+                                contentDescription = null,
+                                tint = onBg,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(Modifier.width(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = strings.languageLabel,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    color = onBg
+                                )
+                                Text(
+                                    text = strings.languageSub,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = muted
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(if (isDark) Color.White.copy(alpha = 0.11f) else Color.Black.copy(alpha = 0.06f))
+                                    .border(
+                                        0.6.dp,
+                                        if (isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.09f),
+                                        RoundedCornerShape(50)
+                                    )
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = currentLangName,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = onBg
+                                )
+                                Icon(
+                                    imageVector = Icons.Rounded.UnfoldMore,
+                                    contentDescription = null,
+                                    tint = muted,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                        }
+
+                        DropdownMenu(
+                            expanded = showLangMenu,
+                            onDismissRequest = { showLangMenu = false },
+                            shape = RoundedCornerShape(18.dp),
+                            containerColor = if (isDark) Color(0xE8242429) else Color(0xF0FFFFFF),
+                            shadowElevation = 14.dp
+                        ) {
+                            listOf(
+                                AppLanguage.INDONESIAN to "Indonesia",
+                                AppLanguage.ENGLISH to "English"
+                            ).forEach { (lang, label) ->
+                                val selected = settings.language == lang
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = label,
+                                            color = onBg,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                        )
+                                    },
+                                    trailingIcon = {
+                                        if (selected) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Check,
+                                                contentDescription = null,
+                                                tint = Color(0xFF0A84FF),
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    },
+                                    onClick = {
+                                        showLangMenu = false
+                                        onLanguageChange(lang)
+                                    }
                                 )
                             }
                         }
