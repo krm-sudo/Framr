@@ -1868,9 +1868,9 @@ fun LiquidGlassSlider(
         animationSpec = if (reduceAnimation) {
             tween(90)
         } else if (isDragging) {
-            spring(dampingRatio = 0.58f, stiffness = 420f)
+            spring(dampingRatio = 0.42f, stiffness = 360f)
         } else {
-            spring(dampingRatio = 0.80f, stiffness = 240f)
+            spring(dampingRatio = 0.46f, stiffness = 280f)
         },
         label = "glassSliderBloom"
     )
@@ -2003,71 +2003,68 @@ fun LiquidGlassSlider(
                 }
         )
 
-        // Layer 3: Morphing Liquid Glass Pill Thumb (white pill at rest -> BitChord glass lens on drag)
+        // Layer 3: Always-On Dock-Style Refractive Liquid Glass Pill Thumb + Elastic Jelly Squash/Stretch!
         val wobble = wobbleAnim.value
-        val scaleBase = 1f + 0.50f * bloomProgress
-        val currentW = thumbBaseW * scaleBase * (1f + 0.16f * wobble)
-        val currentH = thumbBaseH * scaleBase * (1f - 0.14f * wobble)
+        val scaleBase = 1f + 0.44f * bloomProgress
+        val currentW = thumbBaseW * scaleBase * (1f + 0.22f * wobble)
+        val currentH = thumbBaseH * scaleBase * (1f - 0.18f * wobble)
         val currentWPx = with(density) { currentW.toPx() }
         val thumbCenterX = thumbWPx * 0.5f + currentThumbX
         val thumbLeftPx = (thumbCenterX - currentWPx * 0.5f).roundToInt()
 
         val pillShape = CircleShape
-        val tintAlpha = (1f - bloomProgress * 0.94f).coerceIn(0f, 1f)
-        val glassTint = if (isDark) Color(0xFF141416).copy(alpha = 0.14f * bloomProgress)
-        else Color(0xFFFAFAFA).copy(alpha = 0.18f * bloomProgress)
+        val glassTint = if (isDark) {
+            Color(0xFF1A1A20).copy(alpha = 0.24f - 0.10f * bloomProgress)
+        } else {
+            Color(0xFFFFFFFF).copy(alpha = 0.34f - 0.14f * bloomProgress)
+        }
 
         Box(
             modifier = Modifier
                 .offset { IntOffset(thumbLeftPx, 0) }
                 .size(width = currentW, height = currentH)
                 .shadow(
-                    elevation = (3.dp + 7.dp * bloomProgress),
+                    elevation = (6.dp + 8.dp * bloomProgress),
                     shape = pillShape,
-                    ambientColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.18f),
-                    spotColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.18f)
+                    ambientColor = Color.Black.copy(alpha = if (isDark) 0.48f else 0.20f),
+                    spotColor = Color.Black.copy(alpha = if (isDark) 0.48f else 0.20f)
                 )
                 .clip(pillShape)
                 .then(
-                    if (bloomProgress > 0.02f) {
-                        if (useRealGlass) {
-                            Modifier
-                                .drawBackdrop(
-                                    backdrop = sliderTrackBackdrop,
-                                    shape = { pillShape },
-                                    effects = {
-                                        vibrancy()
-                                        blur((5.dp * bloomProgress).toPx())
-                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                            lens(
-                                                refractionHeight = (16.dp * bloomProgress).toPx(),
-                                                refractionAmount = (20.dp * bloomProgress).toPx(),
-                                                depthEffect = true,
-                                                chromaticAberration = true
-                                            )
-                                        }
-                                    },
-                                    onDrawSurface = {
-                                        drawRect(color = glassTint, size = size)
-                                    }
-                                )
-                                .bitChordDockHighlight(isDark = isDark)
-                        } else {
-                            Modifier.liquidGlass(
-                                hazeState = trackHazeState,
-                                liquidGlassEnabled = liquidGlassEnabled,
-                                reduceDynamicBlur = reduceDynamicBlur,
-                                shape = pillShape
-                            )
-                        }
-                    } else {
+                    if (useRealGlass) {
                         Modifier
+                            .drawBackdrop(
+                                backdrop = sliderTrackBackdrop,
+                                shape = { pillShape },
+                                effects = {
+                                    vibrancy()
+                                    blur((7.dp + 3.dp * bloomProgress).toPx())
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                        lens(
+                                            refractionHeight = (15.dp + 7.dp * bloomProgress).toPx(),
+                                            refractionAmount = (18.dp + 8.dp * bloomProgress).toPx(),
+                                            depthEffect = true,
+                                            chromaticAberration = true
+                                        )
+                                    }
+                                },
+                                onDrawSurface = {
+                                    drawRect(color = glassTint, size = size)
+                                }
+                            )
+                            .bitChordDockHighlight(isDark = isDark)
+                    } else {
+                        Modifier.liquidGlass(
+                            hazeState = trackHazeState,
+                            liquidGlassEnabled = liquidGlassEnabled,
+                            reduceDynamicBlur = reduceDynamicBlur,
+                            shape = pillShape
+                        )
                     }
                 )
-                .background(Color.White.copy(alpha = tintAlpha))
                 .border(
-                    width = 0.6.dp,
-                    color = Color.White.copy(alpha = if (bloomProgress > 0.05f) 0.34f * bloomProgress else 0.12f),
+                    width = 0.75.dp,
+                    color = Color.White.copy(alpha = if (isDark) 0.32f + 0.18f * bloomProgress else 0.78f),
                     shape = pillShape
                 )
         )
@@ -2289,11 +2286,77 @@ fun VideoSeekLiquidGlassOrb(
 }
 
 /**
- * Authentic iOS 26 Liquid Glass Oil-Drop Separation Menu (matches Video 6 top toolbar):
- * The circular `...` button STAYS VISIBLE at the top-right while the menu oozes downward
- * out of it, connected by a glossy concave liquid meniscus bridge that stretches, pinches
- * razor-thin, and SNAPS cleanly apart into two floating Liquid Glass droplets (and melts
- * smoothly back into the button on close).
+ * Real GPU AGSL Smooth-Minimum (smin) Signed Distance Field Liquid Metaball Shader!
+ * Computes the exact mathematical union of two rounded shapes (anchor button + emerging menu)
+ * with viscous surface tension `k`, automatically producing a seamless merged liquid body,
+ * stretching glossy meniscus neck, razor-thin pinch, and clean snap into two separate drops!
+ */
+private const val LIQUID_METABALL_SDF_AGSL = """
+uniform float2 c1;
+uniform float2 b1;
+uniform float r1;
+uniform float2 c2;
+uniform float2 b2;
+uniform float r2;
+uniform float smoothK;
+uniform float alphaScale;
+uniform float isDark;
+
+float sdRoundBox(float2 p, float2 b, float r) {
+    float2 q = abs(p) - b + float2(r);
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+
+float smin(float a, float b, float k) {
+    float h = clamp(0.5 + 0.5 * (b - a) / max(k, 0.001), 0.0, 1.0);
+    return mix(b, a, h) - k * h * (1.0 - h);
+}
+
+float evalSdf(float2 p) {
+    float d1 = sdRoundBox(p - c1, b1, r1);
+    float d2 = sdRoundBox(p - c2, b2, r2);
+    return smin(d1, d2, smoothK);
+}
+
+half4 main(float2 fragCoord) {
+    float d = evalSdf(fragCoord);
+    // Crisp anti-aliased edge
+    float fillMask = 1.0 - smoothstep(-1.2, 1.2, d);
+    if (fillMask <= 0.001) return half4(0.0);
+
+    // Compute 2D surface normal via central differences for 45-deg iOS 26 specular rim lighting
+    float2 eps = float2(1.5, 0.0);
+    float2 grad = float2(
+        evalSdf(fragCoord + eps.xy) - evalSdf(fragCoord - eps.xy),
+        evalSdf(fragCoord + eps.yx) - evalSdf(fragCoord - eps.yx)
+    );
+    float2 n = grad / max(length(grad), 0.0001);
+    float light45 = dot(n, normalize(float2(-0.707, -0.707))) * 0.5 + 0.5;
+    float back45  = dot(n, normalize(float2( 0.707,  0.707))) * 0.5 + 0.5;
+
+    // Glossy inner rim band that continuously wraps around the merged metaball neck!
+    float rimMask = smoothstep(-3.2, -0.4, d) * fillMask;
+    float rimSpec = (pow(light45, 2.2) * 0.72 + pow(back45, 2.5) * 0.34 + 0.14) * rimMask;
+
+    // Subtle interior liquid depth sheen
+    float innerGlow = smoothstep(-24.0, 0.0, d) * 0.10 * fillMask;
+
+    half3 baseRgb = (isDark > 0.5) ? half3(0.11, 0.11, 0.14) : half3(0.96, 0.96, 0.98);
+    float baseAlpha = (isDark > 0.5) ? 0.74 : 0.80;
+
+    half3 rgb = baseRgb + half3(rimSpec + innerGlow);
+    float outAlpha = clamp((baseAlpha + rimSpec * 0.35) * fillMask * alphaScale, 0.0, 1.0);
+    // Premultiplied alpha output
+    return half4(min(half3(1.0), rgb) * outAlpha, outAlpha);
+}
+"""
+
+/**
+ * Authentic iOS 26 GPU AGSL Liquid Metaball Separation Menu (matches Video 2 top toolbar):
+ * Anchored right over the `...` button (which stays visible!). As the menu opens, the GPU
+ * `smin()` SDF shader renders ONE fused glossy liquid glass drop that stretches downward out
+ * of the `...` button, pinches thin like liquid oil, and SNAPS cleanly into two separate
+ * Liquid Glass droplets (then hands off seamlessly to the real Kyant0 glass menu).
  */
 @Composable
 fun MorphingLiquidGlassMenu(
@@ -2310,120 +2373,292 @@ fun MorphingLiquidGlassMenu(
 ) {
     val morph by animateFloatAsState(
         targetValue = if (expanded) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.66f, stiffness = 225f),
-        label = "liquidOilMenuMorph"
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = 175f),
+        label = "agslLiquidMetaballMenu"
     )
     if (!expanded && morph <= 0.01f) return
 
-    val p = morph.coerceIn(0f, 1.06f)
     val clampedP = morph.coerceIn(0f, 1f)
     val isDark = darkOverride ?: (MaterialTheme.colorScheme.background.luminance() < 0.5f)
     val shape = RoundedCornerShape(24.dp)
-    val bridgePath = remember { Path() }
+    val gapDp = 14.dp
+    val density = LocalDensity.current
 
-    Column(
+    val sdfShader = remember {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            runCatching { RuntimeShader(LIQUID_METABALL_SDF_AGSL) }.getOrNull()
+        } else null
+    }
+
+    Layout(
         modifier = modifier,
-        horizontalAlignment = Alignment.End
-    ) {
-        // Concave Liquid Oil Bridge directly underneath the `...` button:
-        // Stretches -> pinches razor-thin -> SNAPS cleanly into two separate floating glass drops!
-        val gapDp = (11f * clampedP).dp
-        if (gapDp > 0.5.dp) {
-            Box(
+        content = {
+            // Child 0: Real Kyant0 Liquid Glass Menu (cross-fades in cleanly right as the liquid neck snaps!)
+            Column(
                 modifier = Modifier
-                    .padding(end = 2.dp)
-                    .width(buttonSize)
-                    .height(gapDp),
-                contentAlignment = Alignment.Center
-            ) {
-                if (clampedP in 0.05f..0.82f) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val w = size.width
-                        val h = size.height
-                        val cx = w / 2f
-                        // 0 = thick merged oil neck -> 1 = razor-thin pinch right before snap
-                        val pinchT = ((clampedP - 0.14f) / 0.66f).coerceIn(0f, 1f)
-                        val inv = 1f - pinchT
-                        val topHalfW = (w * 0.40f) * (0.38f + 0.62f * inv)
-                        val botHalfW = (w * 0.44f) * (0.38f + 0.62f * inv)
-                        val waistHalfW = (w * 0.28f) * (inv * inv)
-                        val neckAlpha = ((1f - pinchT * 0.90f) * ((clampedP - 0.04f) / 0.12f).coerceIn(0f, 1f)).coerceIn(0f, 1f)
+                    .width(menuWidth)
+                    .graphicsLayer {
+                        val snapAlpha = ((clampedP - 0.52f) / 0.36f).coerceIn(0f, 1f)
+                        alpha = if (sdfShader != null) snapAlpha else ((clampedP - 0.05f) / 0.25f).coerceIn(0f, 1f)
+                    }
+                    .shadow(
+                        elevation = (12f + 14f * clampedP).dp,
+                        shape = shape,
+                        ambientColor = Color.Black.copy(alpha = if (isDark) 0.52f else 0.24f),
+                        spotColor = Color.Black.copy(alpha = if (isDark) 0.52f else 0.24f)
+                    )
+                    .liquidGlass(
+                        hazeState = hazeState,
+                        liquidGlassEnabled = liquidGlassEnabled,
+                        reduceDynamicBlur = reduceDynamicBlur,
+                        shape = shape,
+                        darkOverride = darkOverride,
+                        elevatedPopover = true
+                    )
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    )
+                    .padding(vertical = verticalPadding),
+                content = content
+            )
 
-                        if (neckAlpha > 0.02f) {
-                            bridgePath.reset()
-                            bridgePath.moveTo(cx - topHalfW, -3f)
-                            bridgePath.cubicTo(
-                                cx - topHalfW * 0.52f, h * 0.36f,
-                                cx - waistHalfW, h * 0.44f,
-                                cx - waistHalfW, h * 0.50f
-                            )
-                            bridgePath.cubicTo(
-                                cx - waistHalfW, h * 0.56f,
-                                cx - botHalfW * 0.52f, h * 0.64f,
-                                cx - botHalfW, h + 3f
-                            )
-                            bridgePath.lineTo(cx + botHalfW, h + 3f)
-                            bridgePath.cubicTo(
-                                cx + botHalfW * 0.52f, h * 0.64f,
-                                cx + waistHalfW, h * 0.56f,
-                                cx + waistHalfW, h * 0.50f
-                            )
-                            bridgePath.cubicTo(
-                                cx + waistHalfW, h * 0.44f,
-                                cx + topHalfW * 0.52f, h * 0.36f,
-                                cx + topHalfW, -3f
-                            )
-                            bridgePath.close()
+            // Child 1: Menu text/rows overlay that blooms inside the stretching liquid drop BEFORE full snap
+            Column(
+                modifier = Modifier
+                    .width(menuWidth)
+                    .padding(vertical = verticalPadding)
+                    .graphicsLayer {
+                        // Visible during mid-morph inside the AGSL liquid shell, then hands off to Child 0
+                        val reveal = ((clampedP - 0.26f) / 0.40f).coerceIn(0f, 1f)
+                        val handoff = 1f - ((clampedP - 0.54f) / 0.30f).coerceIn(0f, 1f)
+                        alpha = if (sdfShader != null) (reveal * handoff) else 0f
+                        val s = 0.72f + 0.28f * clampedP
+                        scaleX = s
+                        scaleY = s
+                        transformOrigin = TransformOrigin(0.90f, 0f)
+                    },
+                content = content
+            )
 
-                            val fillColor = if (isDark) Color(0xFF23232C).copy(alpha = 0.78f * neckAlpha)
-                            else Color.White.copy(alpha = 0.84f * neckAlpha)
-                            drawPath(path = bridgePath, color = fillColor)
-                            // Bright glossy liquid specular highlight along the stretching meniscus
-                            drawPath(
-                                path = bridgePath,
-                                color = Color.White.copy(alpha = (if (isDark) 0.55f else 0.90f) * neckAlpha),
-                                style = Stroke(width = 1.25.dp.toPx())
-                            )
-                        }
+            // Child 2: GPU AGSL smin() SDF Metaball Liquid Separation Canvas (spans button + gap + menu!)
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                if (sdfShader != null && clampedP in 0.01f..0.96f) {
+                    val w = size.width
+                    val h = size.height
+                    val btnPx = buttonSize.toPx()
+                    val gapPx = gapDp.toPx()
+                    val menuH = (h - btnPx - gapPx).coerceAtLeast(btnPx)
+                    val cornerPx = 24.dp.toPx()
+
+                    // Shape 1: Stationary `...` circle at top-right
+                    val c1x = w - btnPx * 0.5f
+                    val c1y = btnPx * 0.5f
+                    val b1x = btnPx * 0.5f
+                    val b1y = btnPx * 0.5f
+
+                    // Shape 2: Emerging menu starting fused inside Shape 1, oozing down-left to final resting box
+                    val targetC2x = w * 0.5f
+                    val targetC2y = btnPx + gapPx + menuH * 0.5f
+                    val targetB2x = w * 0.5f
+                    val targetB2y = menuH * 0.5f
+
+                    val c2x = c1x + (targetC2x - c1x) * morph
+                    val c2y = c1y + (targetC2y - c1y) * morph
+                    val b2x = (b1x + (targetB2x - b1x) * clampedP).coerceAtLeast(btnPx * 0.45f)
+                    val b2y = (b1y + (targetB2y - b1y) * clampedP).coerceAtLeast(btnPx * 0.45f)
+                    val r2 = (btnPx * 0.5f + (cornerPx - btnPx * 0.5f) * clampedP).coerceAtMost(minOf(b2x, b2y))
+
+                    // Viscous liquid tension `k`: high while pulling apart -> drops smoothly to snap cleanly!
+                    val kPx = with(density) { (44f - 28f * clampedP).coerceAtLeast(8f).dp.toPx() }
+                    val fadeIn = (clampedP / 0.12f).coerceIn(0f, 1f)
+                    val fadeOut = (1f - ((clampedP - 0.62f) / 0.34f).coerceIn(0f, 1f))
+                    val shaderAlpha = fadeIn * fadeOut
+
+                    if (shaderAlpha > 0.01f) {
+                        sdfShader.setFloatUniform("c1", c1x, c1y)
+                        sdfShader.setFloatUniform("b1", b1x, b1y)
+                        sdfShader.setFloatUniform("r1", btnPx * 0.5f)
+                        sdfShader.setFloatUniform("c2", c2x, c2y)
+                        sdfShader.setFloatUniform("b2", b2x, b2y)
+                        sdfShader.setFloatUniform("r2", r2)
+                        sdfShader.setFloatUniform("smoothK", kPx)
+                        sdfShader.setFloatUniform("alphaScale", shaderAlpha)
+                        sdfShader.setFloatUniform("isDark", if (isDark) 1f else 0f)
+                        drawRect(brush = ShaderBrush(sdfShader), size = size)
                     }
                 }
             }
         }
+    ) { measurables, constraints ->
+        val btnPx = buttonSize.roundToPx()
+        val gapPx = gapDp.roundToPx()
+        val menuPlaceable = measurables[0].measure(constraints.copy(minWidth = 0, minHeight = 0))
+        val previewPlaceable = measurables[1].measure(Constraints.fixed(menuPlaceable.width, menuPlaceable.height))
+        val totalW = menuPlaceable.width.coerceAtLeast(btnPx)
+        val totalH = btnPx + gapPx + menuPlaceable.height
+        val canvasPlaceable = measurables[2].measure(Constraints.fixed(totalW, totalH))
 
-        // Emerging Liquid Glass menu droplet (pulls out from behind the ... button and settles cleanly)
-        Column(
-            modifier = Modifier
-                .width(menuWidth)
-                .graphicsLayer {
-                    val sx = (0.34f + 0.66f * p).coerceAtLeast(0.24f)
-                    val sy = (0.20f + 0.80f * p).coerceAtLeast(0.16f)
-                    scaleX = sx
-                    scaleY = sy
-                    translationY = -(1f - p) * 32.dp.toPx()
-                    alpha = ((clampedP - 0.03f) / 0.22f).coerceIn(0f, 1f)
-                    transformOrigin = TransformOrigin(0.90f, 0f)
+        // Slide menu smoothly downward from behind the button into its final spot
+        val menuY = (btnPx * 0.35f + (btnPx + gapPx - btnPx * 0.35f) * morph).roundToInt()
+
+        layout(totalW, totalH) {
+            // Draw AGSL metaball liquid silhouette FIRST (underneath the real button & final menu)
+            canvasPlaceable.placeRelative(0, 0)
+            previewPlaceable.placeRelative(0, menuY)
+            menuPlaceable.placeRelative(0, menuY)
+        }
+    }
+}
+
+/**
+ * GPU AGSL smin() SDF Liquid Metaball Upward Separation (used for OCR `Teks Langsung ⌃` menu!):
+ * Shape 1 sits at the bottom (the `Teks Langsung` pill), while Shape 2 pulls UPWARD out of it
+ * as one fused liquid drop, stretches a glossy neck, pinches thin, and SNAPS cleanly apart!
+ */
+@Composable
+fun LiquidMetaballUpwardMenu(
+    expanded: Boolean,
+    hazeState: HazeState?,
+    liquidGlassEnabled: Boolean,
+    reduceDynamicBlur: Boolean,
+    modifier: Modifier = Modifier,
+    menuWidth: Dp = 226.dp,
+    pillHeight: Dp = 44.dp,
+    darkOverride: Boolean = true,
+    menuContent: @Composable ColumnScope.() -> Unit,
+    triggerPill: @Composable () -> Unit
+) {
+    val morph by animateFloatAsState(
+        targetValue = if (expanded) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.66f, stiffness = 175f),
+        label = "agslOcrMetaball"
+    )
+    val clampedP = morph.coerceIn(0f, 1f)
+    val gapDp = 14.dp
+    val shape = RoundedCornerShape(22.dp)
+    val density = LocalDensity.current
+
+    val sdfShader = remember {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            runCatching { RuntimeShader(LIQUID_METABALL_SDF_AGSL) }.getOrNull()
+        } else null
+    }
+
+    Layout(
+        modifier = modifier,
+        content = {
+            // Child 0: Trigger pill at bottom (always visible!)
+            Box(contentAlignment = Alignment.Center) {
+                triggerPill()
+            }
+            // Child 1: Real Kyant0 Liquid Glass OCR Menu (hands off seamlessly after snap)
+            Column(
+                modifier = Modifier
+                    .width(menuWidth)
+                    .graphicsLayer {
+                        val snapAlpha = ((clampedP - 0.50f) / 0.38f).coerceIn(0f, 1f)
+                        alpha = if (!expanded && clampedP <= 0.01f) 0f else if (sdfShader != null) snapAlpha else clampedP
+                    }
+                    .shadow(22.dp, shape, ambientColor = Color.Black.copy(alpha = 0.60f))
+                    .liquidGlass(
+                        hazeState = hazeState,
+                        liquidGlassEnabled = liquidGlassEnabled,
+                        reduceDynamicBlur = reduceDynamicBlur,
+                        shape = shape,
+                        darkOverride = darkOverride,
+                        elevatedPopover = true
+                    )
+                    .padding(vertical = 6.dp),
+                content = menuContent
+            )
+            // Child 2: Preview text inside stretching liquid drop before full snap
+            Column(
+                modifier = Modifier
+                    .width(menuWidth)
+                    .padding(vertical = 6.dp)
+                    .graphicsLayer {
+                        val reveal = ((clampedP - 0.24f) / 0.38f).coerceIn(0f, 1f)
+                        val handoff = 1f - ((clampedP - 0.52f) / 0.30f).coerceIn(0f, 1f)
+                        alpha = if (sdfShader != null && (expanded || clampedP > 0.01f)) (reveal * handoff) else 0f
+                        val s = 0.72f + 0.28f * clampedP
+                        scaleX = s
+                        scaleY = s
+                        transformOrigin = TransformOrigin(0.5f, 1f)
+                    },
+                content = menuContent
+            )
+            // Child 3: GPU AGSL smin() Liquid Metaball Canvas bridging pill (bottom) <-> menu (top)
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                if (sdfShader != null && clampedP in 0.01f..0.96f) {
+                    val w = size.width
+                    val h = size.height
+                    val pillH = pillHeight.toPx()
+                    val gapPx = gapDp.toPx()
+                    val menuH = (h - pillH - gapPx).coerceAtLeast(pillH)
+                    val cornerPx = 22.dp.toPx()
+
+                    // Shape 1: Stationary pill at bottom-center
+                    val c1x = w * 0.5f
+                    val c1y = h - pillH * 0.5f
+                    val b1x = (w * 0.36f).coerceAtLeast(pillH)
+                    val b1y = pillH * 0.5f
+
+                    // Shape 2: Emerging menu starting fused inside pill, pulling UPWARD to top
+                    val targetC2x = w * 0.5f
+                    val targetC2y = menuH * 0.5f
+                    val targetB2x = w * 0.5f
+                    val targetB2y = menuH * 0.5f
+
+                    val c2x = c1x + (targetC2x - c1x) * morph
+                    val c2y = c1y + (targetC2y - c1y) * morph
+                    val b2x = (b1x + (targetB2x - b1x) * clampedP).coerceAtLeast(b1x * 0.9f)
+                    val b2y = (b1y + (targetB2y - b1y) * clampedP).coerceAtLeast(b1y * 0.9f)
+                    val r2 = (pillH * 0.5f + (cornerPx - pillH * 0.5f) * clampedP).coerceAtMost(minOf(b2x, b2y))
+
+                    val kPx = with(density) { (46f - 30f * clampedP).coerceAtLeast(8f).dp.toPx() }
+                    val fadeIn = (clampedP / 0.12f).coerceIn(0f, 1f)
+                    val fadeOut = (1f - ((clampedP - 0.62f) / 0.34f).coerceIn(0f, 1f))
+                    val shaderAlpha = fadeIn * fadeOut
+
+                    if (shaderAlpha > 0.01f) {
+                        sdfShader.setFloatUniform("c1", c1x, c1y)
+                        sdfShader.setFloatUniform("b1", b1x, b1y)
+                        sdfShader.setFloatUniform("r1", pillH * 0.5f)
+                        sdfShader.setFloatUniform("c2", c2x, c2y)
+                        sdfShader.setFloatUniform("b2", b2x, b2y)
+                        sdfShader.setFloatUniform("r2", r2)
+                        sdfShader.setFloatUniform("smoothK", kPx)
+                        sdfShader.setFloatUniform("alphaScale", shaderAlpha)
+                        sdfShader.setFloatUniform("isDark", 1f)
+                        drawRect(brush = ShaderBrush(sdfShader), size = size)
+                    }
                 }
-                .shadow(
-                    elevation = (10f + 16f * clampedP).dp,
-                    shape = shape,
-                    ambientColor = Color.Black.copy(alpha = if (isDark) 0.52f else 0.24f),
-                    spotColor = Color.Black.copy(alpha = if (isDark) 0.52f else 0.24f)
-                )
-                .liquidGlass(
-                    hazeState = hazeState,
-                    liquidGlassEnabled = liquidGlassEnabled,
-                    reduceDynamicBlur = reduceDynamicBlur,
-                    shape = shape,
-                    darkOverride = darkOverride,
-                    elevatedPopover = true
-                )
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {}
-                )
-                .padding(vertical = verticalPadding),
-            content = content
-        )
+            }
+        }
+    ) { measurables, constraints ->
+        val gapPx = gapDp.roundToPx()
+        val pillPlaceable = measurables[0].measure(constraints.copy(minWidth = 0, minHeight = 0))
+        val menuPlaceable = measurables[1].measure(constraints.copy(minWidth = 0, minHeight = 0))
+        val previewPlaceable = measurables[2].measure(Constraints.fixed(menuPlaceable.width, menuPlaceable.height))
+
+        val totalW = maxOf(pillPlaceable.width, menuPlaceable.width)
+        val totalH = menuPlaceable.height + gapPx + pillPlaceable.height
+        val canvasPlaceable = measurables[3].measure(Constraints.fixed(totalW, totalH))
+
+        val pillX = (totalW - pillPlaceable.width) / 2
+        val pillY = totalH - pillPlaceable.height
+        val menuX = (totalW - menuPlaceable.width) / 2
+        val menuY = ((pillY - menuPlaceable.height * 0.35f) * (1f - morph)).roundToInt()
+
+        layout(totalW, totalH) {
+            if (expanded || clampedP > 0.01f) {
+                canvasPlaceable.placeRelative(0, 0)
+                previewPlaceable.placeRelative(menuX, menuY)
+                menuPlaceable.placeRelative(menuX, menuY)
+            }
+            pillPlaceable.placeRelative(pillX, pillY)
+        }
     }
 }

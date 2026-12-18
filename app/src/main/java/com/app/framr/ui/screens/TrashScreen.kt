@@ -323,10 +323,9 @@ fun TrashScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     val hasSelection = selectionMode && selectedItems.isNotEmpty()
-                    // Quick Restore Liquid Glass orb (selected items, or all items when not selecting)
-                    GlassCircleButton(
-                        icon = Icons.Rounded.RestoreFromTrash,
-                        contentDescription = strings.restore,
+                    // Quick Restore Liquid Glass text pill ("Pulihkan" / "Restore")
+                    GlassPillButton(
+                        text = strings.restore,
                         hazeState = hazeState,
                         liquidGlassEnabled = liquidGlassEnabled,
                         reduceDynamicBlur = reduceDynamicBlur,
@@ -336,18 +335,15 @@ fun TrashScreen(
                             selectionMode = false
                             selectedPaths = emptySet()
                             onRestoreSelected(batch)
-                        },
-                        size = 48.dp,
-                        iconSize = 22.dp
+                        }
                     )
-                    // Quick Permanent Delete / Empty Trash Liquid Glass orb
-                    GlassCircleButton(
-                        icon = IosIcons.Trash,
-                        contentDescription = if (hasSelection) strings.deletePermanently else strings.emptyTrash,
+                    // Quick Delete Liquid Glass text pill ("Hapus" / "Delete")
+                    GlassPillButton(
+                        text = strings.delete,
                         hazeState = hazeState,
                         liquidGlassEnabled = liquidGlassEnabled,
                         reduceDynamicBlur = reduceDynamicBlur,
-                        iconTintOverride = Color(0xFFFF453A),
+                        contentColor = Color(0xFFFF453A),
                         onClick = {
                             showMenu = false
                             if (hasSelection) {
@@ -355,9 +351,7 @@ fun TrashScreen(
                             } else {
                                 showEmptyConfirm = true
                             }
-                        },
-                        size = 48.dp,
-                        iconSize = 22.dp
+                        }
                     )
                     GlassCircleButton(
                         icon = IosIcons.Ellipsis,
@@ -395,7 +389,7 @@ fun TrashScreen(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .statusBarsPadding()
-                .padding(top = 60.dp, end = 16.dp)
+                .padding(top = 12.dp, end = 16.dp)
         ) {
             val menuFg = if (isDark) Color.White else Color(0xFF111113)
             val dividerColor = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)

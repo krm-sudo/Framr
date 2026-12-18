@@ -179,6 +179,7 @@ import com.app.framr.ui.i18n.LocalStrings
 import com.app.framr.data.PrivacyShareHelper
 import com.app.framr.ui.components.GlassCircleButton
 import com.app.framr.ui.components.MorphingLiquidGlassMenu
+import com.app.framr.ui.components.LiquidMetaballUpwardMenu
 import com.app.framr.ui.components.liquidElasticInteractive
 import com.app.framr.ui.components.GlassPillButton
 import com.app.framr.ui.components.VideoLiquidGlassOrb
@@ -799,7 +800,7 @@ fun ViewerScreen(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .statusBarsPadding()
-                .padding(top = 62.dp, end = 16.dp)
+                .padding(top = 12.dp, end = 16.dp)
         ) {
             run {
                 run {
@@ -1142,47 +1143,20 @@ fun ViewerScreen(
                     label = "ocrMenuChevron"
                 )
 
-                // Real Liquid Metaball Pull-Apart & Snap Separation OCR Menu!
-                val ocrMorph by animateFloatAsState(
-                    targetValue = if (showOcrMenu) 1f else 0f,
-                    animationSpec = spring(dampingRatio = 0.64f, stiffness = 210f),
-                    label = "ocrLiquidMetaball"
-                )
-                val ocrClamped = ocrMorph.coerceIn(0f, 1f)
-                val ocrBridgePath = remember { Path() }
-
-                Column(
+                // Real GPU AGSL smin() Liquid Metaball Upward Separation OCR Menu!
+                LiquidMetaballUpwardMenu(
+                    expanded = showOcrMenu,
+                    hazeState = hazeState,
+                    liquidGlassEnabled = liquidGlassEnabled,
+                    reduceDynamicBlur = reduceDynamicBlur,
+                    menuWidth = 226.dp,
+                    pillHeight = 44.dp,
+                    darkOverride = true,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
                         .padding(horizontal = 16.dp, vertical = 148.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    if (showOcrMenu || ocrMorph > 0.015f) {
-                        Column(
-                            modifier = Modifier
-                                .width(226.dp)
-                                .graphicsLayer {
-                                    // Pulls directly out of the pill below, stretching organically then settling
-                                    val stretchY = (0.28f + 0.72f * ocrMorph).coerceAtLeast(0.20f)
-                                    val stretchX = (0.64f + 0.36f * ocrClamped)
-                                    scaleX = stretchX
-                                    scaleY = stretchY
-                                    translationY = (1f - ocrMorph) * 34.dp.toPx()
-                                    alpha = ((ocrClamped - 0.04f) / 0.24f).coerceIn(0f, 1f)
-                                    transformOrigin = TransformOrigin(0.5f, 1.0f)
-                                }
-                                .shadow(22.dp, RoundedCornerShape(22.dp), ambientColor = Color.Black.copy(alpha = 0.60f))
-                                .liquidGlass(
-                                    hazeState = hazeState,
-                                    liquidGlassEnabled = liquidGlassEnabled,
-                                    reduceDynamicBlur = reduceDynamicBlur,
-                                    shape = RoundedCornerShape(22.dp),
-                                    darkOverride = true,
-                                    elevatedPopover = true
-                                )
-                                .padding(vertical = 6.dp)
-                        ) {
+                    menuContent = {
                             GlassMenuRow(
                                 icon = Icons.Rounded.ContentCopy,
                                 label = if (selectedOcrBlockIds.isNotEmpty()) strings.copy else strings.copyAll,
@@ -1244,126 +1218,55 @@ fun ViewerScreen(
                                     runCatching { context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$mail"))) }
                                 }
                             }
-                        }
-                    }
 
-                    // Concave Liquid Metaball Bridge: stretches out from the pill, pinches thin, then SNAPS cleanly apart!
-                    val gapDp = (12f * ocrClamped).dp
-                    if (gapDp > 0.5.dp) {
-                        Box(
+                    },
+                    triggerPill = {
+                        Row(
                             modifier = Modifier
-                                .width(128.dp)
-                                .height(gapDp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            // Bridge is visible while stretching (0.08..0.76) and snaps clean at 0.76+
-                            if (ocrClamped in 0.06f..0.78f) {
-                                Canvas(modifier = Modifier.fillMaxSize()) {
-                                    val w = size.width
-                                    val h = size.height
-                                    val cx = w / 2f
-                                    // 0 = thick merged liquid neck -> 1 = razor-thin pinch right before snap
-                                    val pinchT = ((ocrClamped - 0.14f) / 0.62f).coerceIn(0f, 1f)
-                                    val invPinch = (1f - pinchT)
-                                    val topHalfW = (w * 0.36f) * (0.35f + 0.65f * invPinch)
-                                    val botHalfW = (w * 0.32f) * (0.35f + 0.65f * invPinch)
-                                    val waistHalfW = (w * 0.24f) * (invPinch * invPinch)
-                                    val neckAlpha = ((1f - pinchT * 0.92f) * ((ocrClamped - 0.05f) / 0.12f).coerceIn(0f, 1f)).coerceIn(0f, 1f)
-
-                                    if (neckAlpha > 0.02f) {
-                                        ocrBridgePath.reset()
-                                        ocrBridgePath.moveTo(cx - topHalfW, -2f)
-                                        ocrBridgePath.cubicTo(
-                                            cx - topHalfW * 0.55f, h * 0.36f,
-                                            cx - waistHalfW, h * 0.44f,
-                                            cx - waistHalfW, h * 0.50f
-                                        )
-                                        ocrBridgePath.cubicTo(
-                                            cx - waistHalfW, h * 0.56f,
-                                            cx - botHalfW * 0.55f, h * 0.64f,
-                                            cx - botHalfW, h + 2f
-                                        )
-                                        ocrBridgePath.lineTo(cx + botHalfW, h + 2f)
-                                        ocrBridgePath.cubicTo(
-                                            cx + botHalfW * 0.55f, h * 0.64f,
-                                            cx + waistHalfW, h * 0.56f,
-                                            cx + waistHalfW, h * 0.50f
-                                        )
-                                        ocrBridgePath.cubicTo(
-                                            cx + waistHalfW, h * 0.44f,
-                                            cx + topHalfW * 0.55f, h * 0.36f,
-                                            cx + topHalfW, -2f
-                                        )
-                                        ocrBridgePath.close()
-
-                                        // Frosted liquid glass fill matching the dark glass pills
-                                        drawPath(
-                                            path = ocrBridgePath,
-                                            color = Color(0xFF23232C).copy(alpha = 0.80f * neckAlpha)
-                                        )
-                                        // Specular liquid meniscus highlight along the stretching neck
-                                        drawPath(
-                                            path = ocrBridgePath,
-                                            color = Color.White.copy(alpha = 0.56f * neckAlpha),
-                                            style = Stroke(width = 1.3.dp.toPx())
-                                        )
-                                    }
+                                .height(44.dp)
+                                .liquidElasticInteractive(maxDragDp = 8.dp) {
+                                    showOcrMenu = !showOcrMenu
                                 }
-                            }
+                                .shadow(14.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.45f))
+                                .liquidGlass(
+                                    hazeState = hazeState,
+                                    liquidGlassEnabled = liquidGlassEnabled,
+                                    reduceDynamicBlur = reduceDynamicBlur,
+                                    shape = CircleShape,
+                                    darkOverride = true
+                                )
+                                .padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = IosIcons.LiveText,
+                                contentDescription = null,
+                                tint = Color(0xFF64D2FF),
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = if (selectedOcrBlockIds.isNotEmpty()) {
+                                    strings.liveTextSelectedCount(selectedOcrBlockIds.size)
+                                } else {
+                                    strings.liveText
+                                },
+                                color = Color.White,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.KeyboardArrowUp,
+                                contentDescription = null,
+                                tint = Color.White.copy(alpha = 0.82f),
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .graphicsLayer { rotationZ = ocrChevronRot }
+                            )
                         }
                     }
-
-                    // Single bouncy Liquid Glass pill trigger (with subtle surface-tension pull squish!)
-                    val pullTension = kotlin.math.sin(ocrClamped * kotlin.math.PI.toFloat())
-                    Row(
-                        modifier = Modifier
-                            .graphicsLayer {
-                                scaleX = 1f - 0.045f * pullTension
-                                scaleY = 1f + 0.075f * pullTension
-                            }
-                            .height(44.dp)
-                            .liquidElasticInteractive(maxDragDp = 8.dp) {
-                                showOcrMenu = !showOcrMenu
-                            }
-                            .shadow(14.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.45f))
-                            .liquidGlass(
-                                hazeState = hazeState,
-                                liquidGlassEnabled = liquidGlassEnabled,
-                                reduceDynamicBlur = reduceDynamicBlur,
-                                shape = CircleShape,
-                                darkOverride = true
-                            )
-                            .padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = IosIcons.LiveText,
-                            contentDescription = null,
-                            tint = Color(0xFF64D2FF),
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = if (selectedOcrBlockIds.isNotEmpty()) {
-                                strings.liveTextSelectedCount(selectedOcrBlockIds.size)
-                            } else {
-                                strings.liveText
-                            },
-                            color = Color.White,
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
-                        )
-                        Icon(
-                            imageVector = Icons.Rounded.KeyboardArrowUp,
-                            contentDescription = null,
-                            tint = Color.White.copy(alpha = 0.82f),
-                            modifier = Modifier
-                                .size(18.dp)
-                                .graphicsLayer { rotationZ = ocrChevronRot }
-                        )
-                    }
-                }
+                )
             }
         }
 
