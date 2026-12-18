@@ -2,6 +2,8 @@ package com.app.framr.data
 
 import android.content.ContentUris
 import android.content.Context
+import android.os.Environment
+import android.content.ContentValues
 import android.media.MediaScannerConnection
 import android.os.Build
 import android.provider.MediaStore
@@ -76,6 +78,31 @@ object MediaRepository {
             if (src.parentFile?.absolutePath == targetDir.absolutePath) return@runCatching true
 
             val origModified = src.lastModified()
+
+            // Strategy 1 (Android 10+): Native MediaStore RELATIVE_PATH update (same atomic move as Google Gallery)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val rootPath = Environment.getExternalStorageDirectory().absolutePath.trimEnd('/') + "/"
+                val targetAbs = targetDir.absolutePath
+                if (targetAbs.startsWith(rootPath)) {
+                    val relPath = targetAbs.removePrefix(rootPath).trimEnd('/') + "/"
+                    val updated = runCatching {
+                        val values = ContentValues().apply {
+                            put(MediaStore.MediaColumns.RELATIVE_PATH, relPath)
+                        }
+                        context.contentResolver.update(item.uri, values, null, null)
+                    }.getOrDefault(0)
+                    if (updated > 0) {
+                        val movedDest = File(targetDir, src.name)
+                        if (movedDest.exists() && origModified > 0L) {
+                            runCatching { movedDest.setLastModified(origModified) }
+                        }
+                        cachedItems = emptyList()
+                        return@runCatching true
+                    }
+                }
+            }
+
+            // Strategy 2: Direct filesystem renameTo (FUSE updates MediaStore automatically; NEVER delete item.uri!)
             var dest = File(targetDir, src.name)
             if (dest.exists()) {
                 val base = src.nameWithoutExtension
@@ -87,20 +114,16 @@ object MediaRepository {
                 }
             }
 
-            var moved = src.renameTo(dest)
-            if (!moved) {
+            val renamed = src.renameTo(dest)
+            if (!renamed) {
+                // Cross-mount fallback: copy -> verify -> remove original file only
                 src.inputStream().use { input ->
                     dest.outputStream().use { output -> input.copyTo(output) }
                 }
                 if (!dest.exists() || dest.length() == 0L) return@runCatching false
-                val deletedDirect = src.delete()
-                if (!deletedDirect && src.exists()) {
-                    runCatching { context.contentResolver.delete(item.uri, null, null) }
-                }
-                moved = dest.exists() && !src.exists()
-                if (!moved) {
-                    // Clean up partial copy if source could not be removed so we never silently duplicate
-                    if (src.exists()) dest.delete()
+                if (!src.delete() && src.exists()) {
+                    // Roll back copy if original cannot be removed
+                    dest.delete()
                     return@runCatching false
                 }
             }
@@ -109,19 +132,24 @@ object MediaRepository {
                 runCatching { dest.setLastModified(origModified) }
             }
 
-            // Always remove stale MediaStore row pointing to the old path (src is already gone/moved)
-            runCatching { context.contentResolver.delete(item.uri, null, null) }
-
-            // Synchronously index destination path in MediaStore before reloading gallery
+            // Synchronously rescan destination (and old path to clear stale entry on older Android)
             withTimeoutOrNull(1500L) {
                 suspendCancellableCoroutine<Unit> { cont ->
+                    var remaining = 2
+                    val finishOne = {
+                        remaining--
+                        if (remaining <= 0 && cont.isActive) cont.resume(Unit)
+                    }
                     MediaScannerConnection.scanFile(
                         context,
                         arrayOf(dest.absolutePath),
                         arrayOf(item.mimeType.ifBlank { null })
-                    ) { _, _ ->
-                        if (cont.isActive) cont.resume(Unit)
-                    }
+                    ) { _, _ -> finishOne() }
+                    MediaScannerConnection.scanFile(
+                        context,
+                        arrayOf(src.absolutePath),
+                        null
+                    ) { _, _ -> finishOne() }
                 }
             }
             cachedItems = emptyList()
