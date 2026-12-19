@@ -166,9 +166,8 @@ internal class GlassPillMotion(
         travelFrom = from
         travelTarget = next.toDouble()
         travelSign = signOfTravel(travelTarget - travelFrom)
-        if (abs(from - next.toDouble()) < 0.35) {
-            lifted = false
-        }
+        // Melt glossy lens immediately the instant the finger lifts off the dock
+        lifted = false
         start()
     }
 
@@ -232,26 +231,36 @@ internal class GlassPillMotion(
 
         val frac = if (dragging) dragFollow else travelPos
         if (stepDp > 0f) {
-            if (!squashModel.isTracking) squashModel.start()
-            squash = squashModel.track(frac * stepDp, now, dt)
-            if (travelSignEased == 0.0) {
-                travelSignEased = travelSign
-            } else if (travelSignEased != travelSign) {
-                travelSignEased += (travelSign - travelSignEased) * (1 - exp(-dt / SIGN_TAU))
-                if (abs(travelSign - travelSignEased) < 0.01) travelSignEased = travelSign
+            if (!dragging && !lifted) {
+                squash *= exp(-dt / 0.03)
+                if (abs(squash) < 0.002) squash = 0.0
+            } else {
+                if (!squashModel.isTracking) squashModel.start()
+                squash = squashModel.track(frac * stepDp, now, dt)
+                if (travelSignEased == 0.0) {
+                    travelSignEased = travelSign
+                } else if (travelSignEased != travelSign) {
+                    travelSignEased += (travelSign - travelSignEased) * (1 - exp(-dt / SIGN_TAU))
+                    if (abs(travelSign - travelSignEased) < 0.01) travelSignEased = travelSign
+                }
+                val key = travelSignEased
+                if (key != 0.0) squash = squash * (1 - abs(key)) - key * abs(squash)
             }
-            val key = travelSignEased
-            if (key != 0.0) squash = squash * (1 - abs(key)) - key * abs(squash)
         }
 
         val handoverTarget = if (lifted) 0.0 else 1.0
         val tau = if (handoverTarget > handover) HANDOVER_TAU else GLASS_RETURN_TAU
         handover += (handoverTarget - handover) * (1 - exp(-dt / tau))
-        if (abs(handoverTarget - handover) < 0.002) handover = handoverTarget
+        if (abs(handoverTarget - handover) < 0.015) handover = handoverTarget
 
-        val settled = !travelActive && !dragging && liftSettled &&
-            abs(squash) < 0.0005 && handover >= 1.0
+        val settled = !travelActive && !dragging && !lifted &&
+            (liftSettled || (liftPos < 0.02 && abs(liftXPos) < 0.02 && abs(liftYPos) < 0.02)) &&
+            abs(squash) < 0.003 && handover >= 0.985
         if (settled) {
+            liftXPos = 0.0; liftXVel = 0.0
+            liftYPos = 0.0; liftYVel = 0.0
+            liftPos = 0.0; liftVel = 0.0
+            handover = 1.0
             squashModel.stop()
             squash = 0.0
             travelSign = 0.0
@@ -299,8 +308,8 @@ internal class GlassPillMotion(
         const val MATERIAL_STIFFNESS = 1000.0
         const val MATERIAL_DAMPING = 63.3
 
-        const val HANDOVER_START = 0.70
-        const val HANDOVER_TAU = 0.028
+        const val HANDOVER_START = 0.55
+        const val HANDOVER_TAU = 0.012
         const val GLASS_RETURN_TAU = 0.05
         const val FOLLOW_TAU = 0.05
         const val SIGN_TAU = 0.25
@@ -462,13 +471,16 @@ internal fun GlassSelectionPill(
                 backdrop = combinedBackdrop,
                 shape = { shape },
                 effects = {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        motion.glassPresence > 0.03f &&
+                        motion.material > 0.03f
+                    ) {
                         val h = 16.dp.toPx() * motion.glassPresence
                         val a = 18.dp.toPx() * motion.material
-                        if (h > 0.5f || a > 0.5f) {
+                        if (h > 0.5f && a > 0.5f) {
                             lens(
-                                refractionHeight = h.coerceAtLeast(0.5f),
-                                refractionAmount = a.coerceAtLeast(0.5f),
+                                refractionHeight = h,
+                                refractionAmount = a,
                                 depthEffect = true,
                                 chromaticAberration = true,
                             )
@@ -486,7 +498,13 @@ internal fun GlassSelectionPill(
                     }
                 }
             )
-            .border(width = (0.9f * rimAlpha).dp, brush = rimBrush, shape = shape)
+            .then(
+                if (rimAlpha > 0.02f) {
+                    Modifier.border(width = (0.9f * rimAlpha).dp, brush = rimBrush, shape = shape)
+                } else {
+                    Modifier
+                }
+            )
     )
 }
 

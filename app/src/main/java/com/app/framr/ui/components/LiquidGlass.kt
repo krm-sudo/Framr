@@ -2486,30 +2486,8 @@ half4 main(float2 fragCoord) {
  * Stays visible at all times — tugs gently toward the separating menu and rebounds elastically at 60/120fps!
  */
 /**
- * Ultra-lightweight AGSL curved-glass edge-warp shader for iOS 26 Liquid Droplet Menu Morph.
- * Runs 100% on GPU ONLY while mid-morph (progress in 0.02..0.97) to produce subtle refractive
- * curved-edge distortion & specular bloom as the `...` orb expands into the pop-up menu.
+ * Pure GPU iOS 26 Liquid Droplet Menu Morph helper (zero RenderEffect shadow-bound smearing).
  */
-private const val LIQUID_MENU_MORPH_WARP_AGSL = """
-uniform shader content;
-uniform float2 resolution;
-uniform float warpAmount;
-
-half4 main(float2 coord) {
-    float2 res = max(resolution, float2(1.0));
-    float2 uv = coord / res;
-    float2 centered = (uv - 0.5) * 2.0;
-    float r2 = dot(centered, centered);
-    // Subtle iOS 26 convex droplet rim refraction during mid-morph
-    float factor = 1.0 + warpAmount * (0.045 * r2);
-    float2 warpedCoord = ((centered / max(factor, 0.85)) * 0.5 + 0.5) * res;
-    warpedCoord = clamp(warpedCoord, float2(0.0), res - float2(1.0));
-    half4 c = content.eval(warpedCoord);
-    // Subtle refractive edge sheen during expansion
-    float rimGlow = smoothstep(0.62, 1.0, sqrt(r2)) * warpAmount * 0.08;
-    return half4(min(half3(1.0), c.rgb + half3(rimGlow) * c.a), c.a);
-}
-"""
 
 @Composable
 fun Modifier.liquidMenuTriggerFeedback(
@@ -2590,12 +2568,6 @@ fun MorphingLiquidGlassMenu(
     val btnPx = with(density) { buttonSize.toPx() }
     val menuWidthPx = with(density) { menuWidth.toPx() }.coerceAtLeast(1f)
 
-    val warpShader = remember {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            runCatching { RuntimeShader(LIQUID_MENU_MORPH_WARP_AGSL) }.getOrNull()
-        } else null
-    }
-
     val midPulse = sin(clampedP * kotlin.math.PI.toFloat())
     val overshoot = (morph - 1f).coerceIn(-0.08f, 0.08f)
     // Start directly at the `...` orb size and bloom organically into full menu width/height
@@ -2621,23 +2593,6 @@ fun MorphingLiquidGlassMenu(
                     scaleX = sx
                     scaleY = sy
                     transformOrigin = TransformOrigin(pivotX, 0.08f)
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                        warpShader != null &&
-                        liquidGlassEnabled &&
-                        !reduceDynamicBlur &&
-                        clampedP in 0.03f..0.96f &&
-                        size.width > 1f &&
-                        size.height > 1f
-                    ) {
-                        val warp = sin(clampedP * kotlin.math.PI.toFloat()).coerceIn(0f, 1f)
-                        warpShader.setFloatUniform("resolution", size.width, size.height)
-                        warpShader.setFloatUniform("warpAmount", warp)
-                        renderEffect = RenderEffect
-                            .createRuntimeShaderEffect(warpShader, "content")
-                            .asComposeRenderEffect()
-                    } else {
-                        renderEffect = null
-                    }
                 }
                 .shadow(
                     elevation = 22.dp,

@@ -78,6 +78,7 @@ import com.app.framr.data.HdPreset
 import com.app.framr.data.HdScale
 import com.app.framr.data.HdUpscaleResult
 import com.app.framr.data.HdUpscaler
+import com.app.framr.data.reencodeToFormat
 import com.app.framr.data.MediaItem
 import com.app.framr.ui.components.GlassCircleButton
 import com.app.framr.ui.components.LocalLiquidBackdrop
@@ -88,7 +89,10 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 @Composable
@@ -123,6 +127,7 @@ fun HdUpscaleOverlay(
     var isDownloadingModel by remember { mutableStateOf(false) }
     var downloadPercent by remember { mutableIntStateOf(0) }
 
+    val sessionCache = remember(item.uri) { mutableMapOf<String, HdUpscaleResult>() }
     var result by remember { mutableStateOf<HdUpscaleResult?>(null) }
     var isProcessing by remember { mutableStateOf(false) }
     var progressPercent by remember { mutableIntStateOf(0) }
@@ -152,6 +157,7 @@ fun HdUpscaleOverlay(
     DisposableEffect(Unit) {
         onDispose {
             result = null
+            sessionCache.clear()
         }
     }
 
@@ -160,6 +166,32 @@ fun HdUpscaleOverlay(
             isProcessing = false
             return@LaunchedEffect
         }
+
+        val exactKey = "${selectedEngine.name}_${selectedScale.name}_${selectedPreset.name}_${selectedFormat.name}"
+        val cachedExact = sessionCache[exactKey]
+        if (cachedExact != null) {
+            result = cachedExact
+            isProcessing = false
+            return@LaunchedEffect
+        }
+
+        // If same engine/scale/preset already computed in the other format (JPG <-> PNG), re-encode instantly!
+        val altFormat = if (selectedFormat == HdOutputFormat.JPEG_HQ) HdOutputFormat.PNG_LOSSLESS else HdOutputFormat.JPEG_HQ
+        val altKey = "${selectedEngine.name}_${selectedScale.name}_${selectedPreset.name}_${altFormat.name}"
+        val cachedAlt = sessionCache[altKey]
+        if (cachedAlt != null) {
+            isProcessing = true
+            progressPercent = 90
+            progressLabel = if (isEnglish) "Converting to ${selectedFormat.label}…" else "Mengonversi ke ${selectedFormat.label}…"
+            val converted = withContext(Dispatchers.Default) {
+                cachedAlt.reencodeToFormat(selectedFormat)
+            }
+            sessionCache[exactKey] = converted
+            result = converted
+            isProcessing = false
+            return@LaunchedEffect
+        }
+
         isProcessing = true
         progressPercent = 0
         progressLabel = if (activeAiModel != null) {
@@ -180,6 +212,9 @@ fun HdUpscaleOverlay(
                     progressLabel = status
                 }
             )
+        } catch (c: CancellationException) {
+            // Normal when user switches mode mid-run — NEVER treat cancellation as AI failure!
+            throw c
         } catch (t: Throwable) {
             Toast.makeText(
                 context,
@@ -190,6 +225,7 @@ fun HdUpscaleOverlay(
             null
         }
         if (computed != null) {
+            sessionCache[exactKey] = computed
             result = computed
         }
         isProcessing = false

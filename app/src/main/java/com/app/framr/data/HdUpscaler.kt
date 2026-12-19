@@ -80,7 +80,7 @@ enum class HdPreset(
 }
 
 enum class HdOutputFormat(val label: String, val extension: String, val mimeType: String) {
-    JPEG_HQ("JPG 98%", "jpg", "image/jpeg"),
+    JPEG_HQ("JPG", "jpg", "image/jpeg"),
     PNG_LOSSLESS("PNG", "png", "image/png")
 }
 
@@ -96,6 +96,27 @@ data class HdUpscaleResult(
     val outputBytes: Long,
     val format: HdOutputFormat
 )
+
+fun HdUpscaleResult.reencodeToFormat(newFormat: HdOutputFormat): HdUpscaleResult {
+    if (this.format == newFormat) return this
+    val decoded = BitmapFactory.decodeByteArray(this.encodedBytes, 0, this.encodedBytes.size)
+        ?: return this
+    return try {
+        val baos = ByteArrayOutputStream(max(256 * 1024, this.encodedBytes.size))
+        when (newFormat) {
+            HdOutputFormat.JPEG_HQ -> decoded.compress(Bitmap.CompressFormat.JPEG, 98, baos)
+            HdOutputFormat.PNG_LOSSLESS -> decoded.compress(Bitmap.CompressFormat.PNG, 100, baos)
+        }
+        val bytes = baos.toByteArray()
+        this.copy(
+            encodedBytes = bytes,
+            outputBytes = bytes.size.toLong(),
+            format = newFormat
+        )
+    } finally {
+        decoded.recycle()
+    }
+}
 
 /**
  * 100% offline, zero-dependency HD Photo Upscaler & Detail Enhancer for Framr.

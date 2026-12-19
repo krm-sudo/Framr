@@ -1,6 +1,7 @@
 package com.app.framr.ui.screens
 
 import android.app.Activity
+import androidx.core.view.WindowCompat
 import android.app.WallpaperManager
 import android.content.Context
 import android.hardware.SensorManager
@@ -155,6 +156,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.IntOffset
@@ -333,13 +335,38 @@ fun ViewerScreen(
     }
 
     val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val themeBgColor = MaterialTheme.colorScheme.background
     val viewerBgColor by animateColorAsState(
-        targetValue = if (chromeVisible) MaterialTheme.colorScheme.background else Color.Black,
+        targetValue = if (chromeVisible) themeBgColor else Color.Black,
         animationSpec = tween(220),
         label = "viewerBgFrame"
     )
     val chromeFg = if (isDarkTheme) Color.White else Color(0xFF111113)
     val chromeMuted = if (isDarkTheme) Color.White.copy(alpha = 0.76f) else Color(0xFF3C3C43).copy(alpha = 0.78f)
+    val frameBarAlpha by animateFloatAsState(
+        targetValue = if (chromeVisible) 1f else 0f,
+        animationSpec = tween(200),
+        label = "viewerFrameBarAlpha"
+    )
+
+    // Sync system status bar icon contrast with Light/Dark Viewer top frame
+    val currentView = LocalView.current
+    DisposableEffect(isDarkTheme, chromeVisible, showHdUpscale) {
+        val window = (context.findActivity())?.window
+        if (window != null) {
+            val controller = WindowCompat.getInsetsController(window, currentView)
+            controller.isAppearanceLightStatusBars = !isDarkTheme && chromeVisible && !showHdUpscale
+            controller.isAppearanceLightNavigationBars = !isDarkTheme && chromeVisible && !showHdUpscale
+        }
+        onDispose {
+            val w = (context.findActivity())?.window
+            if (w != null) {
+                val controller = WindowCompat.getInsetsController(w, currentView)
+                controller.isAppearanceLightStatusBars = !isDarkTheme
+                controller.isAppearanceLightNavigationBars = !isDarkTheme
+            }
+        }
+    }
 
     CompositionLocalProvider(LocalLiquidBackdrop provides viewerBackdrop) {
     Box(
@@ -347,6 +374,15 @@ fun ViewerScreen(
             .fillMaxSize()
             .background(viewerBgColor)
     ) {
+        // Backdrop-captured stage: includes viewerBgColor + HorizontalPager + iOS 26 Top/Bottom Frames
+        // so Light Mode glass buttons ALWAYS refract crisp white/theme glass, never black photo edges!
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(viewerBgColor)
+                .layerBackdrop(viewerBackdrop)
+                .hazeSource(hazeState)
+        ) {
         // HorizontalPager for seamless swipe left/right between photos & videos!
         HorizontalPager(
             state = pagerState,
@@ -374,8 +410,6 @@ fun ViewerScreen(
                         renderEffect = null
                     }
                 }
-                .layerBackdrop(viewerBackdrop)
-                .hazeSource(hazeState)
         ) { page ->
             CompositionLocalProvider(LocalLiquidBackdrop provides null) {
             val media = items[page]
@@ -417,7 +451,40 @@ fun ViewerScreen(
             }
         }
 
-
+        // Authentic iPhone Photos Top & Bottom Frame Bars (white in Light Mode, theme-dark in Dark Mode)
+        if (frameBarAlpha > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .graphicsLayer { alpha = frameBarAlpha }
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to themeBgColor,
+                            0.82f to themeBgColor,
+                            1.0f to themeBgColor.copy(alpha = 0f)
+                        )
+                    )
+                    .statusBarsPadding()
+                    .height(74.dp)
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .graphicsLayer { alpha = frameBarAlpha }
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to themeBgColor.copy(alpha = 0f),
+                            0.18f to themeBgColor,
+                            1.0f to themeBgColor
+                        )
+                    )
+                    .navigationBarsPadding()
+                    .height(if (!currentItem.isVideo && items.size > 1) 142.dp else 84.dp)
+            )
+        }
+        } // End viewerBackdrop stage
 
         // Top Liquid Glass Bar: < Back (left) and ... More Menu (right)
         AnimatedVisibility(
@@ -1348,7 +1415,7 @@ fun ViewerScreen(
 
         // Floating iOS Live Text Liquid Glass orb (bottom-right above filmstrip/video bar — ONLY appears when text is detected!)
         AnimatedVisibility(
-            visible = chromeVisible && ocrResult?.hasText == true,
+            visible = chromeVisible && !showHdUpscale && ocrResult?.hasText == true,
             enter = fadeIn(tween(180)) + scaleIn(
                 initialScale = 0.78f,
                 animationSpec = spring(dampingRatio = 0.66f, stiffness = 420f)
@@ -1357,7 +1424,7 @@ fun ViewerScreen(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .navigationBarsPadding()
-                .padding(end = 18.dp, bottom = if (currentItem.isVideo) 152.dp else 148.dp)
+                .padding(end = 18.dp, bottom = if (currentItem.isVideo) 158.dp else 152.dp)
         ) {
             GlassCircleButton(
                 icon = IosIcons.LiveText,
@@ -1365,7 +1432,7 @@ fun ViewerScreen(
                 hazeState = hazeState,
                 liquidGlassEnabled = liquidGlassEnabled,
                 reduceDynamicBlur = reduceDynamicBlur,
-                darkOverride = true,
+                darkOverride = isDarkTheme,
                 size = 54.dp,
                 iconSize = 26.dp,
                 iconTintOverride = if (liveTextActive) Color(0xFF0A84FF) else Color.White,
