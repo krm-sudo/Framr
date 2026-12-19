@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Environment
 import android.content.ContentValues
 import android.media.MediaScannerConnection
+import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import kotlinx.coroutines.Dispatchers
@@ -23,15 +24,116 @@ object MediaRepository {
 
     fun getCachedMedia(): List<MediaItem> = cachedItems
 
+    private val IMAGE_EXTS = setOf("jpg", "jpeg", "png", "webp", "heic", "heif", "gif", "bmp")
+    private val VIDEO_EXTS = setOf("mp4", "mkv", "webm", "mov", "3gp", "m4v", "avi")
+
     suspend fun loadAllMedia(context: Context): List<MediaItem> = withContext(Dispatchers.IO) {
         val loaded = coroutineScope {
             val images = async { queryCollection(context, isVideo = false) }
             val videos = async { queryCollection(context, isVideo = true) }
             images.await() + videos.await()
         }
-        val filtered = loaded.sortedByDescending { it.dateModifiedSec }
+        val existingPaths = HashSet<String>(loaded.size + 64)
+        for (item in loaded) {
+            existingPaths.add(item.path)
+        }
+        val extras = scanUnindexedWhatsAppAndDownloadMedia(context, existingPaths)
+        val combined = if (extras.isEmpty()) loaded else loaded + extras
+        val filtered = combined
+            .distinctBy { it.path }
+            .sortedByDescending { it.dateModifiedSec }
         cachedItems = filtered
         filtered
+    }
+
+    /**
+     * Direct fast scan for WhatsApp (Standard & Business, Android 11+ /Android/media/ & legacy /WhatsApp/Media/)
+     * and Download folders so media downloaded from WhatsApp appears immediately even if MediaStore
+     * delayed or skipped indexing it.
+     */
+    private fun scanUnindexedWhatsAppAndDownloadMedia(
+        context: Context,
+        existingPaths: Set<String>
+    ): List<MediaItem> {
+        val root = runCatching { Environment.getExternalStorageDirectory() }.getOrNull() ?: return emptyList()
+        if (!root.exists()) return emptyList()
+
+        val candidateDirs = listOf(
+            File(root, "Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Images"),
+            File(root, "Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Video"),
+            File(root, "Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Animated Gifs"),
+            File(root, "Android/media/com.whatsapp.w4b/WhatsApp Business/Media/WhatsApp Business Images"),
+            File(root, "Android/media/com.whatsapp.w4b/WhatsApp Business/Media/WhatsApp Business Video"),
+            File(root, "WhatsApp/Media/WhatsApp Images"),
+            File(root, "WhatsApp/Media/WhatsApp Video"),
+            File(root, "WhatsApp/Media/WhatsApp Animated Gifs"),
+            File(root, "Pictures/WhatsApp"),
+            File(root, "Download")
+        )
+
+        val found = ArrayList<MediaItem>(32)
+        val toRescan = ArrayList<String>(32)
+        var syntheticId = -200000L
+
+        for (dir in candidateDirs) {
+            if (!dir.exists() || !dir.isDirectory) continue
+            val files = runCatching { dir.listFiles() }.getOrNull() ?: continue
+            val bucketName = dir.name.ifBlank { "WhatsApp" }
+            for (f in files) {
+                if (!f.isFile) continue
+                val name = f.name
+                if (name.startsWith(".")) continue
+                val absPath = f.absolutePath
+                if (absPath in existingPaths) continue
+                val size = f.length()
+                if (size <= 0L) continue
+                val ext = f.extension.lowercase()
+                val isVid = ext in VIDEO_EXTS
+                val isImg = !isVid && ext in IMAGE_EXTS
+                if (!isImg && !isVid) continue
+
+                val mime = when (ext) {
+                    "jpg", "jpeg" -> "image/jpeg"
+                    "png" -> "image/png"
+                    "webp" -> "image/webp"
+                    "gif" -> "image/gif"
+                    "heic", "heif" -> "image/heic"
+                    "mp4", "m4v" -> "video/mp4"
+                    "mkv" -> "video/x-matroska"
+                    "webm" -> "video/webm"
+                    "mov" -> "video/quicktime"
+                    "3gp" -> "video/3gpp"
+                    else -> if (isVid) "video/*" else "image/*"
+                }
+
+                found.add(
+                    MediaItem(
+                        id = syntheticId--,
+                        uri = Uri.fromFile(f),
+                        path = absPath,
+                        displayName = name,
+                        bucketName = bucketName,
+                        mimeType = mime,
+                        isVideo = isVid,
+                        durationMs = 0L,
+                        sizeBytes = size,
+                        width = 0,
+                        height = 0,
+                        dateModifiedSec = f.lastModified() / 1000L
+                    )
+                )
+                if (toRescan.size < 40) {
+                    toRescan.add(absPath)
+                }
+            }
+        }
+
+        if (toRescan.isNotEmpty()) {
+            runCatching {
+                MediaScannerConnection.scanFile(context, toRescan.toTypedArray(), null, null)
+            }
+        }
+        return found
     }
 
     fun groupByFolder(items: List<MediaItem>): List<AlbumFolder> {

@@ -192,11 +192,12 @@ private const val LIQUID_DOCK_AGSL = """
 
         half3 rgb = boostVibrancy(half3(r, g, b), 1.28);
 
-        // 45-degree directional light catchlight on curved glass rim
+        // iOS 27 Liquid Glass retune: crisp outer edge contrast + brighter 45-deg specular catchlight
         float2 lightDir = normalize(float2(-0.7, -0.7));
-        float spec = pow(max(dot(dir, lightDir), 0.0), 2.0) * 0.14 +
-                     pow(max(dot(dir, -lightDir), 0.0), 2.5) * 0.09;
-        float lift = refractCurve * (0.05 + spec);
+        float spec = pow(max(dot(dir, lightDir), 0.0), 2.0) * 0.19 +
+                     pow(max(dot(dir, -lightDir), 0.0), 2.4) * 0.11;
+        float outerEdge = smoothstep(-2.4, 0.0, d);
+        float lift = refractCurve * (0.055 + spec) - outerEdge * 0.055;
         return half4(clamp(rgb + half3(lift), half3(0.0), half3(1.0)), a);
     }
 """

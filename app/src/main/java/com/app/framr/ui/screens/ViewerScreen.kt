@@ -699,11 +699,6 @@ fun ViewerScreen(
                                         }
                                         .clip(shape)
                                         .background(if (isDarkTheme) Color(0xFF1E1E22) else Color(0xFFE5E5EA))
-                                        .border(
-                                            width = if (isCurrent) 1.4.dp else 0.5.dp,
-                                            color = if (isCurrent) chromeFg.copy(alpha = 0.85f) else chromeFg.copy(alpha = 0.16f),
-                                            shape = shape
-                                        )
                                 ) {
                                     AsyncImage(
                                         model = req,

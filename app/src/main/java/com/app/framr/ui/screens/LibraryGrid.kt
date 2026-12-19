@@ -1102,19 +1102,6 @@ fun LibraryGrid(
                     )
                     HorizontalDivider(thickness = 0.6.dp, color = dividerColor, modifier = Modifier.padding(horizontal = 14.dp))
                 }
-                if (onOpenScreenshotCleaner != null) {
-                    IosMenuRow(
-                        label = strings.cleanScreenshots,
-                        icon = Icons.Rounded.CleaningServices,
-                        tint = Color(0xFFFF9F0A),
-                        labelColor = menuFg,
-                        onClick = {
-                            showMainMenu = false
-                            onOpenScreenshotCleaner()
-                        }
-                    )
-                    HorizontalDivider(thickness = 0.6.dp, color = dividerColor, modifier = Modifier.padding(horizontal = 14.dp))
-                }
                 if (onOpenFavorites != null) {
                     IosMenuRow(
                         label = strings.favorites,

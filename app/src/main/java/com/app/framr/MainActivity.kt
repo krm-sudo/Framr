@@ -447,11 +447,16 @@ private fun FramrRoot(
 
     // Intercept system back gesture so nested screens & selection NEVER accidentally exit the app!
     BackHandler(
-        enabled = showBatchMoveDialog ||
+        enabled = pendingPeekTrashItem != null ||
+            showResetSettingsConfirm ||
+            showBatchTrashConfirm ||
+            showBatchMoveDialog ||
             selectedPaths.isNotEmpty() ||
             forceSelectionMode ||
             activeSmartCategory != null ||
             activeAlbum != null ||
+            showAppearance ||
+            showLanguage ||
             selectedTab != MainTab.LIBRARY
     ) {
         when {
@@ -558,276 +563,49 @@ private fun FramrRoot(
                     }
                 )
         ) {
-            val navRouteKey = when {
+            val activeSubRoute = when {
                 showTrash -> "sub:trash"
                 showVault -> "sub:vault"
                 activeSmartCategory != null -> "sub:smart:${activeSmartCategory.id}"
                 activeAlbum != null -> "sub:album:${activeAlbum.name}"
                 selectedTab == MainTab.SETTINGS && showAppearance -> "sub:appearance"
                 selectedTab == MainTab.SETTINGS && showLanguage -> "sub:language"
-                else -> "tabs"
+                else -> null
             }
+
+            // Snapshot last sub-page data so slide-out pop animation NEVER glitches or falls back to main tabs
+            var lastSubRoute by remember { mutableStateOf<String?>(null) }
+            var lastSmartCategory by remember { mutableStateOf<com.app.framr.data.SmartCategory?>(null) }
+            var lastAlbum by remember { mutableStateOf<com.app.framr.data.AlbumFolder?>(null) }
+            if (activeSubRoute != null) lastSubRoute = activeSubRoute
+            if (activeSmartCategory != null) lastSmartCategory = activeSmartCategory
+            if (activeAlbum != null) lastAlbum = activeAlbum
+
             var albumsTabMounted by remember { mutableStateOf(false) }
             var settingsTabMounted by remember { mutableStateOf(false) }
             LaunchedEffect(selectedTab) {
                 if (selectedTab == MainTab.ALBUMS) albumsTabMounted = true
                 if (selectedTab == MainTab.SETTINGS) settingsTabMounted = true
             }
-            AnimatedContent(
-                targetState = navRouteKey,
-                transitionSpec = {
-                    if (settings.reduceAnimation) {
-                        fadeIn(tween(120, easing = FastOutSlowInEasing)) togetherWith
-                            fadeOut(tween(100, easing = FastOutSlowInEasing))
-                    } else {
-                        val initIsTab = initialState == "tabs"
-                        val targetIsTab = targetState == "tabs"
-                        when {
-                            initIsTab && targetIsTab -> {
-                                val initOrd = initialState.removePrefix("tab:").toIntOrNull() ?: 0
-                                val targetOrd = targetState.removePrefix("tab:").toIntOrNull() ?: 0
-                                val dir = if (targetOrd >= initOrd) 1 else -1
-                                (slideInHorizontally(
-                                    animationSpec = tween(250, easing = FastOutSlowInEasing),
-                                    initialOffsetX = { (it * 0.08f * dir).toInt() }
-                                ) + scaleIn(
-                                    initialScale = 0.985f,
-                                    animationSpec = tween(250, easing = FastOutSlowInEasing)
-                                ) + fadeIn(tween(220, easing = FastOutSlowInEasing))) togetherWith
-                                    (slideOutHorizontally(
-                                        animationSpec = tween(200, easing = FastOutSlowInEasing),
-                                        targetOffsetX = { (-it * 0.06f * dir).toInt() }
-                                    ) + fadeOut(tween(170, easing = FastOutSlowInEasing)))
-                            }
-                            initIsTab && !targetIsTab -> {
-                                // Smooth iOS push into sub-page (Album / Smart Category / Appearance / Trash / Vault)
-                                (slideInHorizontally(
-                                    animationSpec = tween(280, easing = FastOutSlowInEasing),
-                                    initialOffsetX = { (it * 0.22f).toInt() }
-                                ) + fadeIn(tween(220, easing = FastOutSlowInEasing))) togetherWith
-                                    (slideOutHorizontally(
-                                        animationSpec = tween(250, easing = FastOutSlowInEasing),
-                                        targetOffsetX = { -(it * 0.08f).toInt() }
-                                    ) + scaleOut(
-                                        targetScale = 0.975f,
-                                        animationSpec = tween(250, easing = FastOutSlowInEasing)
-                                    ) + fadeOut(tween(180, easing = FastOutSlowInEasing)))
-                            }
-                            else -> {
-                                // Smooth iOS pop back to main tab
-                                (slideInHorizontally(
-                                    animationSpec = tween(260, easing = FastOutSlowInEasing),
-                                    initialOffsetX = { -(it * 0.08f).toInt() }
-                                ) + scaleIn(
-                                    initialScale = 0.975f,
-                                    animationSpec = tween(260, easing = FastOutSlowInEasing)
-                                ) + fadeIn(tween(220, easing = FastOutSlowInEasing))) togetherWith
-                                    (slideOutHorizontally(
-                                        animationSpec = tween(240, easing = FastOutSlowInEasing),
-                                        targetOffsetX = { (it * 0.22f).toInt() }
-                                    ) + fadeOut(tween(180, easing = FastOutSlowInEasing)))
-                            }
+
+            // iOS UINavigationController parallax push on the always-alive Warm 3-Tab Host
+            val subParallaxProgress by animateFloatAsState(
+                targetValue = if (activeSubRoute != null && !settings.reduceAnimation) 1f else 0f,
+                animationSpec = spring(dampingRatio = 0.90f, stiffness = 460f),
+                label = "iosSubParallax"
+            )
+
+            // Base Layer: ALWAYS ALIVE Warm 3-Tab Host (ZERO grid remount, ZERO back-navigation glitch!)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        if (subParallaxProgress > 0.001f) {
+                            translationX = -size.width * 0.06f * subParallaxProgress
+                            alpha = 1f - 0.14f * subParallaxProgress
                         }
                     }
-                },
-                label = "iosPageTransition"
-            ) { route ->
-                when {
-                    route == "sub:trash" -> TrashScreen(
-                    items = trashItems,
-                    liquidGlassEnabled = settings.liquidGlassEnabled,
-                    reduceDynamicBlur = settings.reduceDynamicBlur,
-                    onBack = { showTrash = false },
-                    onItemClick = { tapped ->
-                        val previewList = trashItems.mapIndexed { idx, t ->
-                            val f = java.io.File(t.trashPath)
-                            MediaItem(
-                                id = -100000L - idx,
-                                uri = android.net.Uri.fromFile(f),
-                                path = t.trashPath,
-                                displayName = t.displayName,
-                                bucketName = strings.trash,
-                                mimeType = if (t.isVideo) "video/*" else "image/*",
-                                isVideo = t.isVideo,
-                                durationMs = 0L,
-                                sizeBytes = f.length(),
-                                width = 0,
-                                height = 0,
-                                dateModifiedSec = t.deletedAtMillis / 1000L
-                            )
-                        }
-                        viewerItems = previewList
-                        viewerInitialIndex = trashItems.indexOfFirst { it.trashPath == tapped.trashPath }.coerceAtLeast(0)
-                    },
-                    onRestoreSelected = { list ->
-                        scope.launch {
-                            list.forEach { TrashManager.restore(activity, it) }
-                            Toast.makeText(activity, "${list.size} item dipulihkan", Toast.LENGTH_SHORT).show()
-                            reloadAll()
-                        }
-                    },
-                    onDeleteSelected = { list ->
-                        scope.launch {
-                            list.forEach { TrashManager.deletePermanently(activity, it) }
-                            Toast.makeText(activity, "${list.size} item dihapus permanen", Toast.LENGTH_SHORT).show()
-                            reloadAll()
-                        }
-                    },
-                    onEmptyAll = {
-                        scope.launch {
-                            TrashManager.emptyTrash(activity)
-                            Toast.makeText(activity, "Trash dikosongkan", Toast.LENGTH_SHORT).show()
-                            reloadAll()
-                        }
-                    }
-                )
-
-                    route == "sub:vault" -> VaultScreen(
-                    items = vaultItems,
-                    liquidGlassEnabled = settings.liquidGlassEnabled,
-                    reduceDynamicBlur = settings.reduceDynamicBlur,
-                    onBack = { showVault = false },
-                    onUnhideSelected = { list ->
-                        scope.launch {
-                            list.forEach { VaultManager.unhideItem(activity, it) }
-                            Toast.makeText(activity, "${list.size} item ditampilkan kembali", Toast.LENGTH_SHORT).show()
-                            reloadAll()
-                        }
-                    }
-                )
-
-                    route.startsWith("sub:smart:") && activeSmartCategory != null -> {
-                    LibraryGrid(
-                        title = activeSmartCategory.name,
-                        subtitle = strings.itemsCount(activeSmartCategory.count),
-                        items = activeSmartCategory.items,
-                        columns = settings.gridColumns,
-                            onColumnsChange = { newCols -> scope.launch { prefs.setGridColumns(newCols) } },
-                        isMainLibrary = false,
-                        selectedPaths = selectedPaths,
-                        favorites = settings.favorites,
-                        forceSelectionMode = forceSelectionMode,
-                        onSelectionChange = { next -> selectedPaths = next },
-                        onItemClick = { item ->
-                            if (selectedPaths.isNotEmpty() || forceSelectionMode) {
-                                selectedPaths = if (item.path in selectedPaths) selectedPaths - item.path else selectedPaths + item.path
-                            } else {
-                                viewerItems = activeSmartCategory.items
-                                viewerInitialIndex = activeSmartCategory.items.indexOfFirst { it.path == item.path }.coerceAtLeast(0)
-                            }
-                        },
-                        onItemLongClick = { item -> selectedPaths = selectedPaths + item.path },
-                        onToggleSelectAll = {
-                            selectedPaths = if (selectedPaths.size >= activeSmartCategory.items.size) emptySet() else activeSmartCategory.items.map { it.path }.toSet()
-                        },
-                        onClearSelection = { selectedPaths = emptySet(); forceSelectionMode = false },
-                        onBatchShare = batchShareAction,
-                        onBatchToggleFavorite = batchToggleFavoriteAction,
-                        onBatchMoveFolder = batchMoveFolderAction,
-                        onBatchHideToVault = batchHideToVaultAction,
-                        onBatchMoveToTrash = batchMoveToTrashAction,
-                        onBack = {
-                            selectedPaths = emptySet()
-                            forceSelectionMode = false
-                            activeSmartCategoryId = null
-                        },
-                        hazeState = hazeState,
-                        scrollDateMode = settings.scrollDateMode,
-                        liquidGlassEnabled = settings.liquidGlassEnabled,
-                        reduceDynamicBlur = settings.reduceDynamicBlur
-                    )
-                }
-
-                    route.startsWith("sub:album:") && activeAlbum != null -> {
-                    LibraryGrid(
-                        title = activeAlbum.name,
-                        subtitle = strings.itemsCount(activeAlbum.count),
-                        items = activeAlbum.items,
-                        columns = settings.gridColumns,
-                            onColumnsChange = { newCols -> scope.launch { prefs.setGridColumns(newCols) } },
-                        isMainLibrary = false,
-                        isLoading = false,
-                        selectedPaths = selectedPaths,
-                        favorites = settings.favorites,
-                        forceSelectionMode = forceSelectionMode,
-                        onSelectionChange = { next -> selectedPaths = next },
-                        onItemClick = { item ->
-                            if (selectedPaths.isNotEmpty() || forceSelectionMode) {
-                                selectedPaths = if (item.path in selectedPaths) {
-                                    selectedPaths - item.path
-                                } else {
-                                    selectedPaths + item.path
-                                }
-                            } else {
-                                viewerItems = activeAlbum.items
-                                viewerInitialIndex = activeAlbum.items.indexOfFirst { it.path == item.path }.coerceAtLeast(0)
-                            }
-                        },
-                        onItemLongClick = { item ->
-                            selectedPaths = selectedPaths + item.path
-                        },
-                        onToggleSelectAll = {
-                            selectedPaths = if (selectedPaths.size >= activeAlbum.items.size) {
-                                emptySet()
-                            } else {
-                                activeAlbum.items.map { it.path }.toSet()
-                            }
-                        },
-                        onClearSelection = { selectedPaths = emptySet(); forceSelectionMode = false },
-                        onBatchShare = batchShareAction,
-                        onBatchToggleFavorite = batchToggleFavoriteAction,
-                        onBatchMoveFolder = batchMoveFolderAction,
-                        onBatchHideToVault = batchHideToVaultAction,
-                        onBatchMoveToTrash = batchMoveToTrashAction,
-                        onBack = {
-                            selectedPaths = emptySet()
-                            forceSelectionMode = false
-                            activeAlbumName = null
-                            activeSmartCategoryId = null
-                        },
-                        hazeState = hazeState,
-                        scrollDateMode = settings.scrollDateMode,
-                        liquidGlassEnabled = settings.liquidGlassEnabled,
-                        reduceDynamicBlur = settings.reduceDynamicBlur
-                    )
-                }
-
-                    route == "sub:appearance" -> AppearanceScreen(
-                            settings = settings,
-                            hazeState = hazeState,
-                            onBack = { showAppearance = false },
-                            onThemeChange = { scope.launch { prefs.setThemeMode(it) } },
-                            onDarknessPreview = onDarknessPreview,
-                            onDarknessCommit = { lvl ->
-                                onDarknessPreview(lvl)
-                                scope.launch { prefs.setDarknessLevel(lvl) }
-                            },
-                            onLiquidGlassChange = { scope.launch { prefs.setLiquidGlassEnabled(it) } },
-                            onReduceBlurChange = { scope.launch { prefs.setReduceDynamicBlur(it) } },
-                            onReduceAnimationChange = { scope.launch { prefs.setReduceAnimation(it) } },
-                            onIconChange = { variant ->
-                                scope.launch {
-                                    prefs.setIconVariant(variant)
-                                    AppIconSwitcher.apply(activity, variant)
-                                    Toast.makeText(
-                                        activity,
-                                        "Ikon diganti ke ${variant.label}",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                }
-                            }
-                        )
-
-                    route == "sub:language" -> LanguageScreen(
-                            settings = settings,
-                            hazeState = hazeState,
-                            onBack = { showLanguage = false },
-                            onLanguageChange = { lang ->
-                                scope.launch { prefs.setLanguage(lang) }
-                            }
-                        )
-
-                    else -> {
+            ) {
                         // Warm 3-Tab Host: LibraryGrid stays alive in memory — ZERO grid destruction & instant 60/120fps tab switches!
                         val libAlpha by animateFloatAsState(
                             targetValue = if (selectedTab == MainTab.LIBRARY) 1f else 0f,
@@ -882,10 +660,6 @@ private fun FramrRoot(
                             onOpenFavorites = { selectedPaths = emptySet(); forceSelectionMode = false; activeSmartCategoryId = "favorites" },
                             onOpenSwipeCleaner = {
                                 swipeInitialFilter = SwipeFilter.ALL
-                                showSwipeCleaner = true
-                            },
-                            onOpenScreenshotCleaner = {
-                                swipeInitialFilter = SwipeFilter.SCREENSHOTS
                                 showSwipeCleaner = true
                             },
                             onToggleFavorite = { item -> scope.launch { prefs.toggleFavorite(item.path) } },
@@ -1007,6 +781,231 @@ private fun FramrRoot(
                                 }
                             }
                         }
+            }
+
+            // Overlay Layer: Sub-Pages (Favorit, Album, Sampah, Brankas, Tampilan, Bahasa) slide cleanly over live 3-Tab Host
+            AnimatedVisibility(
+                visible = activeSubRoute != null,
+                enter = if (settings.reduceAnimation) {
+                    fadeIn(tween(120, easing = FastOutSlowInEasing))
+                } else {
+                    slideInHorizontally(
+                        animationSpec = spring(dampingRatio = 0.88f, stiffness = 460f),
+                        initialOffsetX = { it }
+                    ) + fadeIn(tween(120, easing = FastOutSlowInEasing))
+                },
+                exit = if (settings.reduceAnimation) {
+                    fadeOut(tween(100, easing = FastOutSlowInEasing))
+                } else {
+                    slideOutHorizontally(
+                        animationSpec = spring(dampingRatio = 0.94f, stiffness = 500f),
+                        targetOffsetX = { it }
+                    ) + fadeOut(tween(140, easing = FastOutSlowInEasing))
+                },
+                modifier = Modifier.fillMaxSize()
+            ) {
+                val route = activeSubRoute ?: lastSubRoute.orEmpty()
+                val renderedSmart = activeSmartCategory ?: lastSmartCategory
+                val renderedAlbum = activeAlbum ?: lastAlbum
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                ) {
+                    when {
+                        route == "sub:trash" -> TrashScreen(
+                            items = trashItems,
+                            liquidGlassEnabled = settings.liquidGlassEnabled,
+                            reduceDynamicBlur = settings.reduceDynamicBlur,
+                            onBack = { showTrash = false },
+                            onItemClick = { tapped ->
+                                val previewList = trashItems.mapIndexed { idx, t ->
+                                    val f = java.io.File(t.trashPath)
+                                    MediaItem(
+                                        id = -100000L - idx,
+                                        uri = android.net.Uri.fromFile(f),
+                                        path = t.trashPath,
+                                        displayName = t.displayName,
+                                        bucketName = strings.trash,
+                                        mimeType = if (t.isVideo) "video/*" else "image/*",
+                                        isVideo = t.isVideo,
+                                        durationMs = 0L,
+                                        sizeBytes = f.length(),
+                                        width = 0,
+                                        height = 0,
+                                        dateModifiedSec = t.deletedAtMillis / 1000L
+                                    )
+                                }
+                                viewerItems = previewList
+                                viewerInitialIndex = trashItems.indexOfFirst { it.trashPath == tapped.trashPath }.coerceAtLeast(0)
+                            },
+                            onRestoreSelected = { list ->
+                                scope.launch {
+                                    list.forEach { TrashManager.restore(activity, it) }
+                                    Toast.makeText(activity, "${list.size} item dipulihkan", Toast.LENGTH_SHORT).show()
+                                    reloadAll()
+                                }
+                            },
+                            onDeleteSelected = { list ->
+                                scope.launch {
+                                    list.forEach { TrashManager.deletePermanently(activity, it) }
+                                    Toast.makeText(activity, "${list.size} item dihapus permanen", Toast.LENGTH_SHORT).show()
+                                    reloadAll()
+                                }
+                            },
+                            onEmptyAll = {
+                                scope.launch {
+                                    TrashManager.emptyTrash(activity)
+                                    Toast.makeText(activity, "Trash dikosongkan", Toast.LENGTH_SHORT).show()
+                                    reloadAll()
+                                }
+                            }
+                        )
+
+                        route == "sub:vault" -> VaultScreen(
+                            items = vaultItems,
+                            liquidGlassEnabled = settings.liquidGlassEnabled,
+                            reduceDynamicBlur = settings.reduceDynamicBlur,
+                            onBack = { showVault = false },
+                            onUnhideSelected = { list ->
+                                scope.launch {
+                                    list.forEach { VaultManager.unhideItem(activity, it) }
+                                    Toast.makeText(activity, "${list.size} item ditampilkan kembali", Toast.LENGTH_SHORT).show()
+                                    reloadAll()
+                                }
+                            }
+                        )
+
+                        route.startsWith("sub:smart:") && renderedSmart != null -> {
+                            LibraryGrid(
+                                title = renderedSmart.name,
+                                subtitle = strings.itemsCount(renderedSmart.count),
+                                items = renderedSmart.items,
+                                columns = settings.gridColumns,
+                                onColumnsChange = { newCols -> scope.launch { prefs.setGridColumns(newCols) } },
+                                isMainLibrary = false,
+                                selectedPaths = selectedPaths,
+                                favorites = settings.favorites,
+                                forceSelectionMode = forceSelectionMode,
+                                onSelectionChange = { next -> selectedPaths = next },
+                                onItemClick = { item ->
+                                    if (selectedPaths.isNotEmpty() || forceSelectionMode) {
+                                        selectedPaths = if (item.path in selectedPaths) selectedPaths - item.path else selectedPaths + item.path
+                                    } else {
+                                        viewerItems = renderedSmart.items
+                                        viewerInitialIndex = renderedSmart.items.indexOfFirst { it.path == item.path }.coerceAtLeast(0)
+                                    }
+                                },
+                                onItemLongClick = { item -> selectedPaths = selectedPaths + item.path },
+                                onToggleSelectAll = {
+                                    selectedPaths = if (selectedPaths.size >= renderedSmart.items.size) emptySet() else renderedSmart.items.map { it.path }.toSet()
+                                },
+                                onClearSelection = { selectedPaths = emptySet(); forceSelectionMode = false },
+                                onBatchShare = batchShareAction,
+                                onBatchToggleFavorite = batchToggleFavoriteAction,
+                                onBatchMoveFolder = batchMoveFolderAction,
+                                onBatchHideToVault = batchHideToVaultAction,
+                                onBatchMoveToTrash = batchMoveToTrashAction,
+                                onBack = {
+                                    selectedPaths = emptySet()
+                                    forceSelectionMode = false
+                                    activeSmartCategoryId = null
+                                },
+                                hazeState = hazeState,
+                                scrollDateMode = settings.scrollDateMode,
+                                liquidGlassEnabled = settings.liquidGlassEnabled,
+                                reduceDynamicBlur = settings.reduceDynamicBlur
+                            )
+                        }
+
+                        route.startsWith("sub:album:") && renderedAlbum != null -> {
+                            LibraryGrid(
+                                title = renderedAlbum.name,
+                                subtitle = strings.itemsCount(renderedAlbum.count),
+                                items = renderedAlbum.items,
+                                columns = settings.gridColumns,
+                                onColumnsChange = { newCols -> scope.launch { prefs.setGridColumns(newCols) } },
+                                isMainLibrary = false,
+                                isLoading = false,
+                                selectedPaths = selectedPaths,
+                                favorites = settings.favorites,
+                                forceSelectionMode = forceSelectionMode,
+                                onSelectionChange = { next -> selectedPaths = next },
+                                onItemClick = { item ->
+                                    if (selectedPaths.isNotEmpty() || forceSelectionMode) {
+                                        selectedPaths = if (item.path in selectedPaths) {
+                                            selectedPaths - item.path
+                                        } else {
+                                            selectedPaths + item.path
+                                        }
+                                    } else {
+                                        viewerItems = renderedAlbum.items
+                                        viewerInitialIndex = renderedAlbum.items.indexOfFirst { it.path == item.path }.coerceAtLeast(0)
+                                    }
+                                },
+                                onItemLongClick = { item ->
+                                    selectedPaths = selectedPaths + item.path
+                                },
+                                onToggleSelectAll = {
+                                    selectedPaths = if (selectedPaths.size >= renderedAlbum.items.size) {
+                                        emptySet()
+                                    } else {
+                                        renderedAlbum.items.map { it.path }.toSet()
+                                    }
+                                },
+                                onClearSelection = { selectedPaths = emptySet(); forceSelectionMode = false },
+                                onBatchShare = batchShareAction,
+                                onBatchToggleFavorite = batchToggleFavoriteAction,
+                                onBatchMoveFolder = batchMoveFolderAction,
+                                onBatchHideToVault = batchHideToVaultAction,
+                                onBatchMoveToTrash = batchMoveToTrashAction,
+                                onBack = {
+                                    selectedPaths = emptySet()
+                                    forceSelectionMode = false
+                                    activeAlbumName = null
+                                    activeSmartCategoryId = null
+                                },
+                                hazeState = hazeState,
+                                scrollDateMode = settings.scrollDateMode,
+                                liquidGlassEnabled = settings.liquidGlassEnabled,
+                                reduceDynamicBlur = settings.reduceDynamicBlur
+                            )
+                        }
+
+                        route == "sub:appearance" -> AppearanceScreen(
+                            settings = settings,
+                            hazeState = hazeState,
+                            onBack = { showAppearance = false },
+                            onThemeChange = { scope.launch { prefs.setThemeMode(it) } },
+                            onDarknessPreview = onDarknessPreview,
+                            onDarknessCommit = { lvl ->
+                                onDarknessPreview(lvl)
+                                scope.launch { prefs.setDarknessLevel(lvl) }
+                            },
+                            onLiquidGlassChange = { scope.launch { prefs.setLiquidGlassEnabled(it) } },
+                            onReduceBlurChange = { scope.launch { prefs.setReduceDynamicBlur(it) } },
+                            onReduceAnimationChange = { scope.launch { prefs.setReduceAnimation(it) } },
+                            onIconChange = { variant ->
+                                scope.launch {
+                                    prefs.setIconVariant(variant)
+                                    AppIconSwitcher.apply(activity, variant)
+                                    Toast.makeText(
+                                        activity,
+                                        "Ikon diganti ke ${variant.label}",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                        )
+
+                        route == "sub:language" -> LanguageScreen(
+                            settings = settings,
+                            hazeState = hazeState,
+                            onBack = { showLanguage = false },
+                            onLanguageChange = { lang ->
+                                scope.launch { prefs.setLanguage(lang) }
+                            }
+                        )
                     }
                 }
             }
