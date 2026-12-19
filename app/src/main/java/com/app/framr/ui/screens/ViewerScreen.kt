@@ -107,8 +107,6 @@ import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.VolumeOff
-import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.HorizontalDivider
@@ -916,7 +914,7 @@ fun ViewerScreen(
             liquidGlassEnabled = liquidGlassEnabled,
             reduceDynamicBlur = reduceDynamicBlur,
             buttonSize = 50.dp,
-            menuWidth = 248.dp,
+            menuWidth = 264.dp,
             darkOverride = isDarkTheme,
             verticalPadding = 8.dp,
             modifier = Modifier
@@ -1012,19 +1010,21 @@ fun ViewerScreen(
                             onHideToVault(currentItem)
                         }
                     )
-                    GlassMenuDivider()
+                    GlassMenuDivider(isDarkTheme)
                     GlassMenuRow(
                         icon = IosIcons.Share,
                         label = strings.share,
+                        tint = chromeFg,
                         onClick = {
                             showMoreMenu = false
                             shareItem(currentItem)
                         }
                     )
-                    GlassMenuDivider()
+                    GlassMenuDivider(isDarkTheme)
                     GlassMenuRow(
                         icon = Icons.Rounded.VerifiedUser,
                         label = strings.shareClean,
+                        tint = chromeFg,
                         onClick = {
                             showMoreMenu = false
                             scope.launch {
@@ -1035,7 +1035,7 @@ fun ViewerScreen(
                             }
                         }
                     )
-                    GlassMenuDivider()
+                    GlassMenuDivider(isDarkTheme)
                     GlassMenuRow(
                         icon = IosIcons.Trash,
                         label = strings.moveToTrash,
@@ -2293,6 +2293,8 @@ private fun GlassMenuRow(
             color = tint,
             fontSize = 14.5.sp,
             fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
         if (trailingText != null) {

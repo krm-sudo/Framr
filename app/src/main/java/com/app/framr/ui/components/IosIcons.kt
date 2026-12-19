@@ -19,8 +19,6 @@ import com.composables.sfsymbols.monochrome.SFHeartFill
 import com.composables.sfsymbols.monochrome.SFInfoCircle
 import com.composables.sfsymbols.monochrome.SFLock
 import com.composables.sfsymbols.monochrome.SFSliderHorizontal3
-import com.composables.sfsymbols.monochrome.SFSpeakerSlash
-import com.composables.sfsymbols.monochrome.SFSpeakerWave2
 import com.composables.sfsymbols.monochrome.SFSquareAndArrowUp
 import com.composables.sfsymbols.monochrome.SFTrash
 
@@ -347,8 +345,97 @@ object IosIcons {
         }.build()
     }
 
-    val VolumeOn: ImageVector by lazy { sfIcon(SfSymbols.Monochrome.SFSpeakerWave2, extraStroke = 0f, targetFill = 0.86f) }
-    val VolumeOff: ImageVector by lazy { sfIcon(SfSymbols.Monochrome.SFSpeakerSlash, extraStroke = 0f, targetFill = 0.86f) }
+    // Apple iOS 26 SF Symbols `speaker.wave.3.fill` — solid filled speaker cone + 3 crisp curved waves
+    val VolumeOn: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "sf_speaker_wave_3_fill",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply {
+            // Solid filled rounded speaker body & horn
+            path(fill = Fill) {
+                moveTo(2.4f, 9.2f)
+                horizontalLineTo(5.6f)
+                lineTo(10.5f, 5.15f)
+                curveTo(11.15f, 4.6f, 12.1f, 5.05f, 12.1f, 5.9f)
+                verticalLineTo(18.1f)
+                curveTo(12.1f, 18.95f, 11.15f, 19.4f, 10.5f, 18.85f)
+                lineTo(5.6f, 14.8f)
+                horizontalLineTo(2.4f)
+                curveTo(1.75f, 14.8f, 1.25f, 14.3f, 1.25f, 13.65f)
+                verticalLineTo(10.35f)
+                curveTo(1.25f, 9.7f, 1.75f, 9.2f, 2.4f, 9.2f)
+                close()
+            }
+            // 3 bold Apple-style concentric sound wave arcs
+            path(
+                stroke = Fill,
+                strokeLineWidth = 1.75f,
+                strokeLineCap = StrokeCap.Round,
+            ) {
+                // Wave 1 (inner)
+                moveTo(14.7f, 9.35f)
+                curveTo(15.65f, 10.25f, 16.15f, 11.1f, 16.15f, 12.0f)
+                curveTo(16.15f, 12.9f, 15.65f, 13.75f, 14.7f, 14.65f)
+
+                // Wave 2 (middle)
+                moveTo(17.1f, 7.25f)
+                curveTo(18.55f, 8.6f, 19.35f, 10.2f, 19.35f, 12.0f)
+                curveTo(19.35f, 13.8f, 18.55f, 15.4f, 17.1f, 16.75f)
+
+                // Wave 3 (outer)
+                moveTo(19.55f, 5.1f)
+                curveTo(21.45f, 6.95f, 22.5f, 9.3f, 22.5f, 12.0f)
+                curveTo(22.5f, 14.7f, 21.45f, 17.05f, 19.55f, 18.9f)
+            }
+        }.build()
+    }
+
+    // Apple iOS 26 SF Symbols `speaker.slash.fill` — solid filled speaker + crisp diagonal mute slash
+    val VolumeOff: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "sf_speaker_slash_fill",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply {
+            // Upper-right solid speaker horn piece (above slash)
+            path(fill = Fill) {
+                moveTo(9.45f, 7.2f)
+                lineTo(13.1f, 4.45f)
+                curveTo(13.75f, 3.95f, 14.7f, 4.4f, 14.7f, 5.25f)
+                verticalLineTo(12.2f)
+                lineTo(9.45f, 7.2f)
+                close()
+            }
+            // Lower-left solid speaker body & bottom horn piece (below slash)
+            path(fill = Fill) {
+                moveTo(4.0f, 9.2f)
+                horizontalLineTo(7.1f)
+                lineTo(14.7f, 16.45f)
+                verticalLineTo(18.75f)
+                curveTo(14.7f, 19.6f, 13.75f, 20.05f, 13.1f, 19.55f)
+                lineTo(8.1f, 15.2f)
+                horizontalLineTo(4.0f)
+                curveTo(3.35f, 15.2f, 2.85f, 14.7f, 2.85f, 14.05f)
+                verticalLineTo(10.35f)
+                curveTo(2.85f, 9.7f, 3.35f, 9.2f, 4.0f, 9.2f)
+                close()
+            }
+            // Clean diagonal mute slash
+            path(
+                stroke = Fill,
+                strokeLineWidth = 1.9f,
+                strokeLineCap = StrokeCap.Round,
+            ) {
+                moveTo(4.0f, 4.0f)
+                lineTo(20.0f, 20.0f)
+            }
+        }.build()
+    }
 
     // 14. Video Frame Screenshot — SF `camera.viewfinder` style
     val CameraFrame: ImageVector by lazy {

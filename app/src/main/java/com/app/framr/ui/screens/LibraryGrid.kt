@@ -1753,16 +1753,17 @@ private fun groupMediaByMonth(items: List<MediaItem>): List<MonthSection> {
     return map.entries.map { (k, v) -> MonthSection(key = k, label = v.first, items = v.second) }
 }
 
+private val scrollMonthYearFmt = ThreadLocal.withInitial { SimpleDateFormat("MMM yyyy", Locale("id", "ID")) }
+private val scrollFullDateFmt = ThreadLocal.withInitial { SimpleDateFormat("d MMM yyyy", Locale("id", "ID")) }
+
 private fun formatScrollDateLabel(ms: Long, mode: ScrollDateMode): String {
     if (ms <= 0L || mode == ScrollDateMode.OFF) return ""
-    val idLocale = Locale("id", "ID")
-    val pattern = when (mode) {
-        ScrollDateMode.MONTH_YEAR -> "MMM yyyy"
-        ScrollDateMode.FULL_DATE -> "d MMM yyyy"
+    val fmt = when (mode) {
+        ScrollDateMode.MONTH_YEAR -> scrollMonthYearFmt.get()
+        ScrollDateMode.FULL_DATE -> scrollFullDateFmt.get()
         ScrollDateMode.OFF -> return ""
-    }
-    val raw = SimpleDateFormat(pattern, idLocale).format(Date(ms))
-    return raw.replace(".", "")
+    } ?: return ""
+    return fmt.format(Date(ms)).replace(".", "")
 }
 
 @Composable

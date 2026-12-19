@@ -229,7 +229,7 @@ fun SwipeCleanerScreen(
                     .padding(horizontal = 16.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(SwipeFilter.entries) { filter ->
+                items(SwipeFilter.entries, key = { it.name }) { filter ->
                     val selected = activeFilter == filter
                     Box(
                         modifier = Modifier

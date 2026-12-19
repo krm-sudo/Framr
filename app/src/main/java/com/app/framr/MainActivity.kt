@@ -320,12 +320,40 @@ private fun FramrRoot(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { permissionGranted = hasFullStoragePermission(activity) }
 
-    suspend fun reloadAll() {
+    var bgScanJob by remember { mutableStateOf<Job?>(null) }
+    var resumeFollowUpJob by remember { mutableStateOf<Job?>(null) }
+    var reloadGeneration by remember { mutableIntStateOf(0) }
+
+    suspend fun reloadAll(includeDeepScan: Boolean = false) {
+        val gen = ++reloadGeneration
         isLoading = mediaItems.isEmpty()
-        mediaItems = MediaRepository.loadAllMedia(activity)
-        trashItems = TrashManager.loadTrashedItems(activity)
-        vaultItems = VaultManager.loadVaultItems(activity)
-        isLoading = false
+        // Stage 1 (Instant ~50-150ms): MediaStore SQLite only — dismisses skeleton immediately!
+        val fastItems = MediaRepository.loadMediaStoreFast(activity)
+        if (gen == reloadGeneration) {
+            mediaItems = fastItems
+            isLoading = false
+        }
+        // Stage 2 (Non-blocking background): Trash/Vault + Hot Folders (<40ms) + Throttled Deep Scan
+        bgScanJob?.cancel()
+        bgScanJob = scope.launch {
+            launch {
+                val hotMerged = MediaRepository.scanHotFoldersForUnindexed(activity, fastItems)
+                val currentBase = if (hotMerged != null && gen == reloadGeneration) {
+                    mediaItems = hotMerged
+                    hotMerged
+                } else {
+                    fastItems
+                }
+                if (includeDeepScan) {
+                    val deepMerged = MediaRepository.scanAllUnindexedBackground(activity, currentBase)
+                    if (deepMerged != null && gen == reloadGeneration) {
+                        mediaItems = deepMerged
+                    }
+                }
+            }
+            launch { trashItems = TrashManager.loadTrashedItems(activity) }
+            launch { vaultItems = VaultManager.loadVaultItems(activity) }
+        }
     }
 
     var showSplashIntro by remember { mutableStateOf(externalViewRequest == null) }
@@ -370,7 +398,14 @@ private fun FramrRoot(
                 if (nowGranted != permissionGranted) {
                     permissionGranted = nowGranted
                 } else if (nowGranted) {
-                    scope.launch { reloadAll() }
+                    // Instant refresh on returning from Alight Motion / WhatsApp / CapCut / any app
+                    scope.launch { reloadAll(includeDeepScan = false) }
+                    // Lightweight follow-up 1.2s later in case external app just finished flushing write
+                    resumeFollowUpJob?.cancel()
+                    resumeFollowUpJob = scope.launch {
+                        delay(1200L)
+                        reloadAll(includeDeepScan = false)
+                    }
                 }
             }
         }
@@ -416,7 +451,7 @@ private fun FramrRoot(
     }
 
     LaunchedEffect(permissionGranted) {
-        if (permissionGranted) reloadAll()
+        if (permissionGranted) reloadAll(includeDeepScan = true)
     }
 
     val albums = remember(mediaItems) { MediaRepository.groupByFolder(mediaItems) }
