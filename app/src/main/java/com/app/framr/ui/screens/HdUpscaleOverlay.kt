@@ -3,16 +3,17 @@ package com.app.framr.ui.screens
 import android.Manifest
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.RenderEffect
-import android.graphics.RuntimeShader
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -48,9 +49,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.CompareArrows
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -63,7 +62,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -72,21 +70,20 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.app.framr.data.AiSrModelManager
@@ -117,102 +114,89 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * Gemini-style Liquid Mesh-to-Image Reveal AGSL Shader (Android 13+ / API 33+):
- * - Flowing domain-warped FBM liquid mesh in Gemini's luminous aurora palette fills the photo during AI processing
- * - Smooth organic reveal wave (e: 0 -> 1) emerges the crisp HD image from inside the liquid mesh
- * - Luminous liquid light ribbon + subtle specular shimmer traces the spreading boundary
- * - Clips cleanly to source alpha so letterbox areas stay pure obsidian
+ * Ultra-lightweight pure-white luminous scan/shimmer veil (zero-lag Compose Canvas, no AGSL blur).
+ * Mimics clean OCR scan / Gemini white image-generation shimmer and runs ONLY during HD processing.
  */
-private const val GEMINI_LIQUID_MESH_AGSL = """
-uniform shader image;
-uniform float2 res;
-uniform float t;
-uniform float e;
-
-float h(float2 q) {
-    return fract(sin(dot(q, float2(127.1, 311.7))) * 43758.5453);
-}
-
-float n(float2 q) {
-    float2 i = floor(q);
-    float2 f = fract(q);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(
-        mix(h(i), h(i + float2(1.0, 0.0)), f.x),
-        mix(h(i + float2(0.0, 1.0)), h(i + float2(1.0, 1.0)), f.x),
-        f.y
-    );
-}
-
-float fbm(float2 q) {
-    return 0.5 * n(q) + 0.25 * n(q * 2.03 + 3.1) + 0.125 * n(q * 4.1 + 7.7);
-}
-
-float2 warp(float2 u, float a) {
-    return u + (float2(
-        fbm(u * 3.0 + t * 0.34),
-        fbm(u * 3.0 + float2(5.2, 1.3) - t * 0.28)
-    ) - 0.5) * a;
-}
-
-float3 sampleImg(float2 u) {
-    return float3(image.eval(clamp(u, float2(0.0), float2(1.0)) * res).rgb);
-}
-
-float3 softBlur(float2 u, float r) {
-    float3 s = float3(0.0);
-    for (int i = 0; i < 10; i++) {
-        float ang = float(i) * 2.39996;
-        float dist = sqrt((float(i) + 0.5) / 10.0) * r;
-        s += sampleImg(u + float2(cos(ang), sin(ang)) * dist);
+@Composable
+private fun LightWhiteScanOverlay(modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "hdWhiteScan")
+    val sweep by transition.animateFloat(
+        initialValue = -0.35f,
+        targetValue = 1.35f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1550, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "hdWhiteSweep"
+    )
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        if (w <= 1f || h <= 1f) return@Canvas
+        // Soft pure-white frost veil
+        drawRect(color = Color.White.copy(alpha = 0.14f))
+        // Clean diagonal pure-white light sweep
+        val band = w * 0.42f
+        val center = sweep * (w + h * 0.35f)
+        drawRect(
+            brush = Brush.linearGradient(
+                colors = listOf(
+                    Color.Transparent,
+                    Color.White.copy(alpha = 0.22f),
+                    Color.White.copy(alpha = 0.48f),
+                    Color.White.copy(alpha = 0.22f),
+                    Color.Transparent
+                ),
+                start = Offset(center - band, 0f),
+                end = Offset(center + band, h * 0.45f)
+            )
+        )
     }
-    return s / 10.0;
 }
 
-float3 geminiAurora(float2 u) {
-    float a = fbm(u * 2.1 + float2(t * 0.18, -t * 0.12));
-    float b = fbm(u * 2.1 + a * 1.65 + float2(-t * 0.14, t * 0.20));
-    float3 blue   = float3(0.22, 0.52, 1.00);
-    float3 cyan   = float3(0.24, 0.80, 0.99);
-    float3 violet = float3(0.58, 0.36, 0.98);
-    float3 rose   = float3(0.95, 0.36, 0.64);
-    float3 glow   = float3(0.99, 0.78, 0.42);
-    float3 c = mix(blue, violet, smoothstep(0.20, 0.65, b));
-    c = mix(c, cyan, smoothstep(0.18, 0.58, (1.0 - a) * b * 1.6));
-    c = mix(c, rose, smoothstep(0.46, 0.86, a));
-    return mix(c, glow, smoothstep(0.62, 0.96, a * b * 1.9));
-}
-
-half4 main(float2 xy) {
-    half4 raw = image.eval(xy);
-    if (raw.a < 0.01) {
-        return raw;
+/**
+ * Authentic iOS Cupertino 12-spoke spinning ActivityIndicator (pure Canvas, zero lag).
+ */
+@Composable
+private fun IosCupertinoSpinner(
+    modifier: Modifier = Modifier,
+    size: Dp = 32.dp,
+    color: Color = Color.White
+) {
+    val transition = rememberInfiniteTransition(label = "iosSpinner")
+    val activeSpoke by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 12f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 900, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "iosSpinnerStep"
+    )
+    Canvas(modifier = modifier.size(size)) {
+        val count = 12
+        val step = activeSpoke.toInt() % count
+        val cx = this.size.width / 2f
+        val cy = this.size.height / 2f
+        val outerR = this.size.minDimension * 0.46f
+        val innerR = this.size.minDimension * 0.24f
+        val strokeW = (this.size.minDimension * 0.088f).coerceAtLeast(1.8f)
+        for (i in 0 until count) {
+            val dist = (step - i + count) % count
+            val alpha = (1f - (dist.toFloat() / count.toFloat()) * 0.80f).coerceIn(0.18f, 1f)
+            val rad = Math.toRadians((i * 30.0) - 90.0)
+            val cosA = cos(rad).toFloat()
+            val sinA = sin(rad).toFloat()
+            drawLine(
+                color = color.copy(alpha = alpha),
+                start = Offset(cx + innerR * cosA, cy + innerR * sinA),
+                end = Offset(cx + outerR * cosA, cy + outerR * sinA),
+                strokeWidth = strokeW,
+                cap = StrokeCap.Round
+            )
+        }
     }
-    float2 safeRes = max(res, float2(1.0));
-    float2 u = xy / safeRes;
-    float k = 1.0 - e;
-
-    float radial = length(u - float2(0.5, 0.5)) * 0.34;
-    float m = fbm(u * 2.9 + t * 0.22) * 0.68 + radial;
-    float rv = clamp((e * 1.48 - m * 0.68) * 3.0, 0.0, 1.0);
-
-    float3 aura = geminiAurora(warp(u, 0.19));
-    float3 blurred = softBlur(warp(u, 0.075 * k), 0.045 * k);
-    float3 revealed = sampleImg(warp(u, 0.036 * (1.0 - rv)));
-
-    float3 col = mix(aura * 0.82 + blurred * 0.36, revealed, rv);
-
-    float edgeBand = rv * (1.0 - rv);
-    float3 ribbon = geminiAurora(u + 0.28) * edgeBand * 2.55;
-    float coreLight = pow(clamp(edgeBand * 4.0, 0.0, 1.0), 2.2) * 0.82;
-    float sparkle = step(0.986, h(floor(u * 56.0 + float2(floor(t * 5.0), 0.0)))) * edgeBand * 2.4;
-    col += ribbon + float3(0.76, 0.90, 1.0) * (coreLight + sparkle);
-
-    return half4(clamp(half3(col), half3(0.0), half3(1.0)), raw.a);
 }
-"""
-
-private val GeminiRevealEasing = CubicBezierEasing(0.18f, 0.88f, 0.24f, 1.0f)
 
 @Composable
 fun HdUpscaleOverlay(
@@ -323,43 +307,7 @@ fun HdUpscaleOverlay(
         result = null
     }
 
-    // Gemini Mesh-to-Image Reveal state: starts at 1f (clear photo); flows to 0f when processing starts, then blooms 0f -> 1f on finish
-    val meshReveal = remember { Animatable(1f) }
-    val showLiquidMesh = isProcessing || isDownloadingModel
-    LaunchedEffect(showLiquidMesh) {
-        if (showLiquidMesh) {
-            meshReveal.animateTo(
-                targetValue = 0f,
-                animationSpec = tween(durationMillis = 480, easing = GeminiRevealEasing)
-            )
-        } else if (meshReveal.value < 0.996f) {
-            meshReveal.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(durationMillis = 2150, easing = GeminiRevealEasing)
-            )
-        }
-    }
 
-    // Continuous GPU frame clock ONLY while liquid mesh or reveal wave is active (0% GPU cost idle & after reveal!)
-    var shaderTimeSec by remember { mutableFloatStateOf(0f) }
-    val isShaderRunning = showLiquidMesh || meshReveal.value < 0.996f
-    LaunchedEffect(isShaderRunning) {
-        if (!isShaderRunning) return@LaunchedEffect
-        val startNanos = withFrameNanos { it }
-        while (true) {
-            withFrameNanos { now ->
-                shaderTimeSec = (now - startNanos) / 1_000_000_000f
-            }
-        }
-    }
-
-    val meshRuntimeShader = remember {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            runCatching { RuntimeShader(GEMINI_LIQUID_MESH_AGSL) }.getOrNull()
-        } else {
-            null
-        }
-    }
 
     val previewZoom by animateFloatAsState(
         targetValue = if (isZoomedIn) 2.35f else 1f,
@@ -475,7 +423,7 @@ fun HdUpscaleOverlay(
                     .pointerInput(Unit) {
                         detectTapGestures(
                             onDoubleTap = {
-                                if (!isShaderRunning && result != null) {
+                                if (!isProcessing && result != null) {
                                     isZoomedIn = !isZoomedIn
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 }
@@ -484,7 +432,7 @@ fun HdUpscaleOverlay(
                     }
                     .pointerInput(Unit) {
                         detectHorizontalDragGestures { change, dragAmount ->
-                            if (isShaderRunning || result == null) return@detectHorizontalDragGestures
+                            if (isProcessing || result == null) return@detectHorizontalDragGestures
                             change.consume()
                             val widthPx = size.width.toFloat().coerceAtLeast(1f)
                             val prev = splitFraction
@@ -501,11 +449,9 @@ fun HdUpscaleOverlay(
                 val density = LocalDensity.current
 
                 val currentResult = result
-                val revealValue = meshReveal.value
 
-                if (isShaderRunning || currentResult == null) {
+                if (isProcessing || currentResult == null) {
                     val stageBitmap = currentResult?.enhancedPreview ?: sourcePreviewBitmap
-                    var stageSize by remember { mutableStateOf(IntSize.Zero) }
 
                     Box(
                         modifier = Modifier
@@ -518,57 +464,32 @@ fun HdUpscaleOverlay(
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .clip(RoundedCornerShape(22.dp))
-                                    .onSizeChanged { stageSize = it }
+                                    .clip(RoundedCornerShape(22.dp)),
+                                contentAlignment = Alignment.Center
                             ) {
                                 Image(
                                     bitmap = stageImg,
                                     contentDescription = "AI HD Preview",
                                     contentScale = ContentScale.Fit,
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .graphicsLayer {
-                                            if (isShaderRunning &&
-                                                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                                meshRuntimeShader != null &&
-                                                stageSize.width > 0 &&
-                                                stageSize.height > 0
-                                            ) {
-                                                meshRuntimeShader.setFloatUniform(
-                                                    "res",
-                                                    stageSize.width.toFloat(),
-                                                    stageSize.height.toFloat()
-                                                )
-                                                meshRuntimeShader.setFloatUniform("t", shaderTimeSec)
-                                                meshRuntimeShader.setFloatUniform("e", revealValue)
-                                                renderEffect = RenderEffect.createRuntimeShaderEffect(
-                                                    meshRuntimeShader,
-                                                    "image"
-                                                ).asComposeRenderEffect()
-                                            }
-                                        }
+                                    modifier = Modifier.fillMaxSize()
                                 )
 
-                                // Graceful Android < 13 fallback (only when liquid mesh is active)
-                                if (isShaderRunning && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-                                    Canvas(modifier = Modifier.fillMaxSize()) {
-                                        val coverAlpha = (1f - revealValue).coerceIn(0f, 1f)
-                                        if (coverAlpha > 0.01f) {
-                                            val cx = size.width * (0.5f + 0.18f * cos(shaderTimeSec * 1.1f))
-                                            val cy = size.height * (0.5f + 0.16f * sin(shaderTimeSec * 0.9f))
-                                            drawRect(
-                                                brush = Brush.radialGradient(
-                                                    colors = listOf(
-                                                        Color(0xFF38BDF8).copy(alpha = 0.85f * coverAlpha),
-                                                        Color(0xFF8B5CF6).copy(alpha = 0.82f * coverAlpha),
-                                                        Color(0xFFEC4899).copy(alpha = 0.72f * coverAlpha),
-                                                        Color(0xFF1D4ED8).copy(alpha = 0.88f * coverAlpha)
-                                                    ),
-                                                    center = Offset(cx, cy),
-                                                    radius = size.maxDimension * 0.95f
-                                                )
-                                            )
-                                        }
+                                // Lightweight pure-white scan shimmer ONLY during actual HD processing (NEVER during AI model download!)
+                                AnimatedVisibility(
+                                    visible = isProcessing,
+                                    enter = fadeIn(tween(220)),
+                                    exit = fadeOut(tween(300)),
+                                    modifier = Modifier.fillMaxSize()
+                                ) {
+                                    Box(
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        LightWhiteScanOverlay(modifier = Modifier.fillMaxSize())
+                                        IosCupertinoSpinner(
+                                            size = 34.dp,
+                                            color = Color.White
+                                        )
                                     }
                                 }
                             }
@@ -690,76 +611,6 @@ fun HdUpscaleOverlay(
                                 fontWeight = FontWeight.Bold
                             )
                         }
-                    }
-                }
-            }
-
-            // Processing / Download Floating Liquid Glass Pill
-            AnimatedVisibility(
-                visible = isProcessing || isDownloadingModel,
-                enter = fadeIn(tween(220)),
-                exit = fadeOut(tween(280)),
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(bottom = 140.dp, start = 28.dp, end = 28.dp)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .liquidGlass(
-                            hazeState = hdHazeState,
-                            liquidGlassEnabled = liquidGlassEnabled,
-                            reduceDynamicBlur = reduceDynamicBlur,
-                            shape = RoundedCornerShape(24.dp),
-                            darkOverride = true,
-                            elevatedPopover = true
-                        )
-                        .border(
-                            width = 0.85.dp,
-                            brush = Brush.linearGradient(
-                                listOf(
-                                    Color(0xFF64D2FF).copy(alpha = 0.55f),
-                                    Color(0xFFA855F7).copy(alpha = 0.40f),
-                                    Color.White.copy(alpha = 0.22f)
-                                )
-                            ),
-                            shape = RoundedCornerShape(24.dp)
-                        )
-                        .padding(horizontal = 20.dp, vertical = 14.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        CircularProgressIndicator(
-                            color = Color(0xFF64D2FF),
-                            strokeWidth = 2.4.dp,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = if (isDownloadingModel) {
-                                if (isEnglish) "Downloading AI model ($downloadPercent%)…"
-                                else "Mengunduh model AI ($downloadPercent%)…"
-                            } else {
-                                progressLabel.ifBlank { if (isEnglish) "Enhancing HD…" else "Meningkatkan HD…" }
-                            },
-                            color = Color.White,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                    val barProgress = (if (isDownloadingModel) downloadPercent else progressPercent) / 100f
-                    if (barProgress > 0f) {
-                        LinearProgressIndicator(
-                            progress = { barProgress.coerceIn(0f, 1f) },
-                            color = Color(0xFF64D2FF),
-                            trackColor = Color.White.copy(alpha = 0.18f),
-                            modifier = Modifier
-                                .width(204.dp)
-                                .height(4.dp)
-                                .clip(CircleShape)
-                        )
                     }
                 }
             }
@@ -1071,10 +922,9 @@ fun HdUpscaleOverlay(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            CircularProgressIndicator(
-                                color = Color.White,
-                                strokeWidth = 2.2.dp,
-                                modifier = Modifier.size(18.dp)
+                            IosCupertinoSpinner(
+                                size = 18.dp,
+                                color = Color.White
                             )
                             Text(
                                 text = if (progressPercent > 0) {
@@ -1169,10 +1019,9 @@ fun HdUpscaleOverlay(
                         contentAlignment = Alignment.Center
                     ) {
                         if (isSaving) {
-                            CircularProgressIndicator(
-                                color = Color.Black,
-                                strokeWidth = 2.2.dp,
-                                modifier = Modifier.size(20.dp)
+                            IosCupertinoSpinner(
+                                size = 20.dp,
+                                color = Color.Black
                             )
                         } else {
                             Row(

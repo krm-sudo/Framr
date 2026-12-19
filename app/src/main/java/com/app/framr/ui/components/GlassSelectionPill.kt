@@ -71,6 +71,8 @@ internal class GlassPillMotion(
         private set
     var isFlat by mutableStateOf(true)
         private set
+    var isGlassActive by mutableStateOf(false)
+        private set
     var index: Int = initialIndex
         private set
 
@@ -91,6 +93,8 @@ internal class GlassPillMotion(
     private var liftPos = 0.0
     private var liftVel = 0.0
 
+    var isPressing: Boolean = false
+        private set
     private var dragging = false
     private var dragTarget = 0.0
     private var dragFollow = 0.0
@@ -103,6 +107,37 @@ internal class GlassPillMotion(
 
     private var running = false
 
+    private fun clearGlassImmediately() {
+        lifted = false
+        isGlassActive = false
+        liftXPos = 0.0; liftXVel = 0.0
+        liftYPos = 0.0; liftYVel = 0.0
+        liftPos = 0.0; liftVel = 0.0
+        handover = 1.0
+        squash = 0.0
+        squashModel.stop()
+        travelSign = 0.0
+        travelSignEased = 0.0
+    }
+
+    fun startPress() {
+        isPressing = true
+        if (reduceMotion) return
+        lifted = true
+        isGlassActive = true
+        isFlat = false
+        start()
+    }
+
+    fun endPress() {
+        isPressing = false
+        if (!dragging) {
+            clearGlassImmediately()
+            publish()
+            isFlat = !travelActive
+        }
+    }
+
     fun animateTo(next: Int) {
         if (next == index) return
         if (reduceMotion) {
@@ -111,10 +146,14 @@ internal class GlassPillMotion(
         }
         index = next
         travelActive = true
-        lifted = true
         travelFrom = travelPos
         travelTarget = next.toDouble()
         travelSign = signOfTravel(travelTarget - travelFrom)
+        // Never pop glossy glass on tap release — only show glass while finger is actively pressing
+        if (!isPressing && !dragging) {
+            clearGlassImmediately()
+        }
+        publish()
         isFlat = false
         start()
     }
@@ -127,23 +166,18 @@ internal class GlassPillMotion(
         travelVel = 0.0
         travelActive = false
         dragging = false
-        lifted = false
-        liftXPos = 0.0; liftXVel = 0.0
-        liftYPos = 0.0; liftYVel = 0.0
-        liftPos = 0.0; liftVel = 0.0
-        handover = 1.0
-        squash = 0.0
-        squashModel.stop()
-        travelSign = 0.0
-        travelSignEased = 0.0
+        isPressing = false
+        clearGlassImmediately()
         publish()
         isFlat = true
     }
 
     fun startDrag() {
         dragging = true
+        isPressing = true
         travelActive = false
         lifted = !reduceMotion
+        isGlassActive = !reduceMotion
         travelSign = 0.0
         dragFollow = travelPos
         dragTarget = travelPos
@@ -160,6 +194,7 @@ internal class GlassPillMotion(
         if (!dragging) return
         val from = dragFollow
         dragging = false
+        isPressing = false
         index = next
         if (reduceMotion) {
             snapTo(next)
@@ -170,9 +205,10 @@ internal class GlassPillMotion(
         travelVel = 0.0
         travelFrom = from
         travelTarget = next.toDouble()
-        travelSign = signOfTravel(travelTarget - travelFrom)
-        // Melt glossy lens immediately the instant the finger lifts off the dock
-        lifted = false
+        // Kill glossy glass on the exact frame the finger lifts (zero lingering delay)
+        clearGlassImmediately()
+        publish()
+        isFlat = false
         start()
     }
 
@@ -215,9 +251,9 @@ internal class GlassPillMotion(
             }
         }
 
-        if (!dragging && (travelSettled || travelProgress() >= HANDOVER_START)) {
-            lifted = false
-        }
+        val activelyHeld = (dragging || isPressing) && !reduceMotion
+        lifted = activelyHeld
+        isGlassActive = activelyHeld
         val liftTarget = if (lifted) 1.0 else 0.0
         // Inflate with bouncy under-damped BitChord lift; deflate fast & critically damped on release so zero glossy linger!
         val liftStiff = if (lifted) LIFT_STIFFNESS else LIFT_DEFLATE_STIFFNESS
@@ -262,7 +298,7 @@ internal class GlassPillMotion(
         handover += (handoverTarget - handover) * (1 - exp(-dt / tau))
         if (abs(handoverTarget - handover) < 0.015) handover = handoverTarget
 
-        val settled = !travelActive && !dragging && !lifted &&
+        val settled = !travelActive && !dragging && !isPressing && !lifted &&
             (liftSettled || (liftPos < 0.02 && abs(liftXPos) < 0.02 && abs(liftYPos) < 0.02)) &&
             abs(squash) < 0.003 && handover >= 0.985
         if (settled) {

@@ -260,6 +260,7 @@ fun ViewerScreen(
     var showTrashConfirm by remember { mutableStateOf(false) }
     var playbackSpeed by remember { mutableFloatStateOf(1f) }
     var isCurrentZoomed by remember { mutableStateOf(false) }
+    var isVideoScrubbing by remember { mutableStateOf(false) }
 
     // Reset speed when switching pages
     LaunchedEffect(pagerState.currentPage) {
@@ -267,6 +268,7 @@ fun ViewerScreen(
         showSpeedPicker = false
         showMoreMenu = false
         isCurrentZoomed = false
+        isVideoScrubbing = false
     }
 
     // Intercept system back button gracefully!
@@ -386,7 +388,7 @@ fun ViewerScreen(
         // HorizontalPager for seamless swipe left/right between photos & videos!
         HorizontalPager(
             state = pagerState,
-            userScrollEnabled = !isCurrentZoomed && !liveTextActive,
+            userScrollEnabled = !isCurrentZoomed && !liveTextActive && !isVideoScrubbing,
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
@@ -426,6 +428,9 @@ fun ViewerScreen(
                     reduceDynamicBlur = reduceDynamicBlur,
                     isDarkTheme = isDarkTheme,
                     onToggleChrome = { chromeVisible = !chromeVisible },
+                    onScrubbingChange = { scrubbing ->
+                        if (isActivePage) isVideoScrubbing = scrubbing
+                    },
                     onPlaybackStateChange = { playing, posMs ->
                         if (isActivePage) {
                             activeVideoPositionMsRef[0] = posMs
@@ -1456,11 +1461,17 @@ fun ViewerScreen(
             )
         }
 
-        // Floating LEFT Liquid Glass Rotation orb (appears when phone is tilted or currently in landscape)
-        val viewerHostActivity = remember(context) { context as? android.app.Activity }
+        // Single root orientation manager for ViewerScreen (never overwritten by inactive pager pages!)
+        val viewerHostActivity = remember(context) { context.findHostActivity() }
         val viewerConfig = androidx.compose.ui.platform.LocalConfiguration.current
         val isViewerLandscape = viewerConfig.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         var sensorWantsLandscape by remember { mutableStateOf(false) }
+
+        DisposableEffect(Unit) {
+            onDispose {
+                viewerHostActivity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
+        }
 
         DisposableEffect(context) {
             val listener = object : OrientationEventListener(context, SensorManager.SENSOR_DELAY_NORMAL) {
@@ -1483,20 +1494,24 @@ fun ViewerScreen(
             )
         }
 
-        val showRotateOrb = chromeVisible && currentItem.isVideo && !liveTextActive &&
+        val showRotateOrb = chromeVisible && currentItem.isVideo && !liveTextActive && !isVideoScrubbing &&
             (isViewerLandscape || sensorWantsLandscape)
 
         AnimatedVisibility(
             visible = showRotateOrb,
             enter = fadeIn(tween(180)) + scaleIn(
-                initialScale = 0.78f,
-                animationSpec = spring(dampingRatio = 0.66f, stiffness = 420f)
+                initialScale = 0.80f,
+                animationSpec = spring(dampingRatio = 0.68f, stiffness = 420f)
             ),
-            exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.84f, animationSpec = tween(140)),
+            exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.86f, animationSpec = tween(140)),
             modifier = Modifier
-                .align(Alignment.BottomStart)
+                .align(if (isViewerLandscape) Alignment.BottomEnd else Alignment.BottomStart)
                 .navigationBarsPadding()
-                .padding(start = 18.dp, bottom = 152.dp)
+                .padding(
+                    start = if (isViewerLandscape) 0.dp else 16.dp,
+                    end = if (isViewerLandscape) (if (ocrResult?.hasText == true) 72.dp else 16.dp) else 0.dp,
+                    bottom = if (isViewerLandscape) 154.dp else 160.dp
+                )
         ) {
             GlassCircleButton(
                 icon = IosIcons.RotateScreen,
@@ -1505,8 +1520,8 @@ fun ViewerScreen(
                 liquidGlassEnabled = liquidGlassEnabled,
                 reduceDynamicBlur = reduceDynamicBlur,
                 darkOverride = isDarkTheme,
-                size = 54.dp,
-                iconSize = 26.dp,
+                size = 44.dp,
+                iconSize = 20.dp,
                 iconTintOverride = chromeFg,
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1704,6 +1719,7 @@ private fun CustomGlassVideoPlayer(
     reduceDynamicBlur: Boolean,
     isDarkTheme: Boolean = true,
     onToggleChrome: () -> Unit,
+    onScrubbingChange: (Boolean) -> Unit = {},
     onPlaybackStateChange: (Boolean, Long) -> Unit = { _, _ -> }
 ) {
     val barFg = if (isDarkTheme) Color.White else Color(0xFF111113)
@@ -1721,7 +1737,6 @@ private fun CustomGlassVideoPlayer(
     var firstFrameRendered by remember(item.uri) { mutableStateOf(false) }
     var playerViewRef by remember(item.uri) { mutableStateOf<PlayerView?>(null) }
 
-    val hostActivity = remember(context) { context.findHostActivity() }
     val videoHazeState = remember { HazeState() }
     val videoBackdrop = rememberLayerBackdrop {
         drawRect(Color.Black)
@@ -1775,7 +1790,10 @@ private fun CustomGlassVideoPlayer(
         if (player == null) {
             isPlaying = false
             firstFrameRendered = false
-            hostActivity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            if (isScrubbing) {
+                isScrubbing = false
+                onScrubbingChange(false)
+            }
             return@LaunchedEffect
         }
         while (true) {
@@ -1850,8 +1868,9 @@ private fun CustomGlassVideoPlayer(
                 playerViewRef?.player = null
                 player.pause()
                 player.release()
-                if (!isActivePage) {
-                    hostActivity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                if (isScrubbing) {
+                    isScrubbing = false
+                    onScrubbingChange(false)
                 }
             }
         }
@@ -2176,7 +2195,10 @@ private fun CustomGlassVideoPlayer(
                             isScrubbing = isScrubbing,
                             tintColor = barFg,
                             onScrub = { frac ->
-                                isScrubbing = true
+                                if (!isScrubbing) {
+                                    isScrubbing = true
+                                    onScrubbingChange(true)
+                                }
                                 scrubMs = (frac * durationMs).toLong()
                             },
                             onScrubFinished = {
@@ -2184,6 +2206,7 @@ private fun CustomGlassVideoPlayer(
                                 positionMs = scrubMs
                                 savedPositionMs = scrubMs
                                 isScrubbing = false
+                                onScrubbingChange(false)
                             },
                             modifier = Modifier.weight(1f)
                         )
@@ -2320,26 +2343,23 @@ private fun IosScrubberBar(
         modifier = modifier
             .height(34.dp)
             .pointerInput(Unit) {
-                detectTapGestures { offset ->
-                    val frac = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                    onScrub(frac)
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
+                    val widthPx = size.width.coerceAtLeast(1).toFloat()
+                    onScrub((down.position.x / widthPx).coerceIn(0f, 1f))
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) {
+                            change.consume()
+                            break
+                        }
+                        change.consume()
+                        onScrub((change.position.x / widthPx).coerceIn(0f, 1f))
+                    }
                     onScrubFinished()
                 }
-            }
-            .pointerInput(Unit) {
-                detectHorizontalDragGestures(
-                    onDragStart = { offset ->
-                        val frac = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                        onScrub(frac)
-                    },
-                    onHorizontalDrag = { change, _ ->
-                        change.consume()
-                        val frac = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                        onScrub(frac)
-                    },
-                    onDragEnd = { onScrubFinished() },
-                    onDragCancel = { onScrubFinished() }
-                )
             },
         contentAlignment = Alignment.CenterStart
     ) {

@@ -9,6 +9,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -110,6 +111,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -728,13 +730,13 @@ fun LiquidGlassModalOverlay(
 ) {
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(150)) + scaleIn(
-            initialScale = 0.90f,
-            animationSpec = spring(dampingRatio = 0.72f, stiffness = 460f)
+        enter = fadeIn(tween(260, easing = FastOutSlowInEasing)) + scaleIn(
+            initialScale = 0.92f,
+            animationSpec = spring(dampingRatio = 0.84f, stiffness = 210f)
         ),
-        exit = fadeOut(tween(120)) + scaleOut(
-            targetScale = 0.93f,
-            animationSpec = tween(120)
+        exit = fadeOut(tween(220, easing = FastOutSlowInEasing)) + scaleOut(
+            targetScale = 0.94f,
+            animationSpec = tween(220, easing = FastOutSlowInEasing)
         )
     ) {
         Box(
@@ -1620,8 +1622,8 @@ fun FloatingGlassDock(
                                 scaleY = 1f - 0.14f * collapseProgress
                             }
                     ) {
-                // Flat resting selection pill (visible when settled or when glass is disabled)
-                if (tabWidthPx > 0f && (!useRealGlass || pill.isFlat)) {
+                // Flat resting & gliding selection pill (always shown when finger is not actively pressing)
+                if (tabWidthPx > 0f && (!useRealGlass || !pill.isGlassActive)) {
                     FlatSelectionPill(
                         color = indicatorColor,
                         isDark = isDark,
@@ -1640,6 +1642,19 @@ fun FloatingGlassDock(
                         .fillMaxWidth()
                         .onSizeChanged { rowSize = it }
                         .layerBackdrop(tabRowBackdrop)
+                        .pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    val anyDown = event.changes.any { it.pressed }
+                                    if (anyDown && !pill.isPressing) {
+                                        pill.startPress()
+                                    } else if (!anyDown && pill.isPressing) {
+                                        pill.endPress()
+                                    }
+                                }
+                            }
+                        }
                         .pointerInput(tabs.size) {
                             var totalDrag = 0f
                             var dragStartIndex = 0
@@ -1754,8 +1769,8 @@ fun FloatingGlassDock(
 
             }
 
-            // Lifted Liquid Glass lens rendered ABOVE the clipped bar capsule!
-            if (useRealGlass && tabWidthPx > 0f && !pill.isFlat && collapseProgress < 0.15f) {
+            // Lifted Liquid Glass lens rendered ONLY while actively pressing/dragging the capsule!
+            if (useRealGlass && tabWidthPx > 0f && pill.isGlassActive && collapseProgress < 0.15f) {
                 GlassSelectionPill(
                     motion = pill,
                     fillColor = indicatorColor,
@@ -2508,9 +2523,9 @@ fun Modifier.liquidMenuTriggerFeedback(
     val morph by animateFloatAsState(
         targetValue = if (expanded) 1f else 0f,
         animationSpec = if (expanded) {
-            spring(dampingRatio = 0.72f, stiffness = 360f)
+            spring(dampingRatio = 0.80f, stiffness = 185f)
         } else {
-            spring(dampingRatio = 0.86f, stiffness = 500f)
+            spring(dampingRatio = 0.90f, stiffness = 240f)
         },
         label = "liquidTriggerFeedback"
     )
@@ -2639,11 +2654,11 @@ fun MorphingLiquidGlassMenu(
     val morph by animateFloatAsState(
         targetValue = if (expanded) 1f else 0f,
         animationSpec = if (expanded) {
-            // Elastic iOS 26 liquid spring: snappy launch, juicy overshoot, clean settle
-            spring(dampingRatio = 0.60f, stiffness = 310f)
+            // Silky, relaxed iOS 26/27 liquid spring: graceful bloom with gentle cushion, zero choppy snap
+            spring(dampingRatio = 0.78f, stiffness = 175f)
         } else {
-            // Crisp liquid suction back into the `...` orb
-            spring(dampingRatio = 0.84f, stiffness = 470f)
+            // Unhurried, smooth liquid glide back into the `...` orb
+            spring(dampingRatio = 0.90f, stiffness = 235f)
         },
         label = "ios26GpuMetaballMenu"
     )
@@ -2671,27 +2686,27 @@ fun MorphingLiquidGlassMenu(
     val wProg = clampedP.toDouble().pow(1.28).toFloat()
     val hProg = clampedP.toDouble().pow(0.72).toFloat()
 
-    val menuSx = (startScaleX + (1f - startScaleX) * wProg) * (1f + overshoot * 0.35f)
-    val menuSy = (startScaleY + (1f - startScaleY) * hProg) * (1f + overshoot * 0.48f)
+    val menuSx = (startScaleX + (1f - startScaleX) * wProg) * (1f + overshoot * 0.18f)
+    val menuSy = (startScaleY + (1f - startScaleY) * hProg) * (1f + overshoot * 0.24f)
     val dropArc = sin(clampedP * kotlin.math.PI.toFloat())
-    val menuDropY = with(density) { 14.dp.toPx() } * dropArc * (1f - 0.35f * clampedP)
+    val menuDropY = with(density) { 10.dp.toPx() } * dropArc * (1f - 0.35f * clampedP)
     val pivotX = (1f - (btnPx * 0.5f) / menuWidthPx).coerceIn(0.76f, 0.93f)
 
-    // Seamless cross-handover between GPU liquid metaball droplet (Layer A) and Kyant0 glass menu (Layer B)
+    // Silky, wider cross-handover between GPU liquid droplet (Layer A) and Kyant0 glass menu (Layer B)
     val hasShader = dropletShader != null
     val dropletAlpha = if (hasShader) {
-        val fadeInA = (clampedP / 0.06f).coerceIn(0f, 1f)
-        val fadeOutA = (1f - ((clampedP - 0.28f) / 0.26f).coerceIn(0f, 1f))
+        val fadeInA = (clampedP / 0.10f).coerceIn(0f, 1f)
+        val fadeOutA = (1f - ((clampedP - 0.22f) / 0.34f).coerceIn(0f, 1f))
         fadeInA * fadeOutA
     } else 0f
 
     val menuAlpha = if (hasShader) {
-        ((clampedP - 0.24f) / 0.26f).coerceIn(0f, 1f)
+        ((clampedP - 0.14f) / 0.36f).coerceIn(0f, 1f)
     } else {
-        (clampedP / 0.18f).coerceIn(0f, 1f)
+        (clampedP / 0.24f).coerceIn(0f, 1f)
     }
 
-    val contentAlpha = ((clampedP - 0.32f) / 0.38f).coerceIn(0f, 1f)
+    val contentAlpha = ((clampedP - 0.26f) / 0.42f).coerceIn(0f, 1f)
 
     Box(
         modifier = modifier,
@@ -2806,9 +2821,9 @@ fun LiquidMetaballUpwardMenu(
     val morph by animateFloatAsState(
         targetValue = if (expanded) 1f else 0f,
         animationSpec = if (expanded) {
-            spring(dampingRatio = 0.72f, stiffness = 400f)
+            spring(dampingRatio = 0.80f, stiffness = 190f)
         } else {
-            spring(dampingRatio = 0.88f, stiffness = 540f)
+            spring(dampingRatio = 0.90f, stiffness = 245f)
         },
         label = "ios26GpuOcrMenu"
     )
