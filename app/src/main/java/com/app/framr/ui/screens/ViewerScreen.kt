@@ -475,6 +475,11 @@ fun ViewerScreen(
                     }
                 }
 
+                val viewerEllipsisAlpha by animateFloatAsState(
+                    targetValue = if (showMoreMenu) 0f else 1f,
+                    animationSpec = tween(durationMillis = if (showMoreMenu) 35 else 120, delayMillis = if (showMoreMenu) 0 else 170),
+                    label = "viewerEllipsisAlpha"
+                )
                 GlassCircleButton(
                     icon = IosIcons.Ellipsis,
                     contentDescription = strings.more,
@@ -484,6 +489,7 @@ fun ViewerScreen(
                     darkOverride = true,
                     size = 50.dp,
                     iconSize = 26.dp,
+                    modifier = Modifier.graphicsLayer { alpha = viewerEllipsisAlpha },
                     onClick = {
                         showSpeedPicker = false
                         showMoreMenu = !showMoreMenu

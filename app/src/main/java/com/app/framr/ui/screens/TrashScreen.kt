@@ -381,6 +381,11 @@ fun TrashScreen(
                             )
                         }
                     }
+                    val trashEllipsisAlpha by animateFloatAsState(
+                        targetValue = if (showMenu) 0f else 1f,
+                        animationSpec = tween(durationMillis = if (showMenu) 35 else 120, delayMillis = if (showMenu) 0 else 170),
+                        label = "trashEllipsisAlpha"
+                    )
                     GlassCircleButton(
                         icon = IosIcons.Ellipsis,
                         contentDescription = strings.more,
@@ -389,7 +394,8 @@ fun TrashScreen(
                         reduceDynamicBlur = reduceDynamicBlur,
                         onClick = { showMenu = !showMenu },
                         size = 48.dp,
-                        iconSize = 25.dp
+                        iconSize = 25.dp,
+                        modifier = Modifier.graphicsLayer { alpha = trashEllipsisAlpha }
                     )
                 }
             }

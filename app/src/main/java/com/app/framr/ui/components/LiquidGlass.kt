@@ -2431,64 +2431,89 @@ fun MorphingLiquidGlassMenu(
     verticalPadding: Dp = 6.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    // Authentic iOS 26/27 Single-Surface Liquid Glass Morph (MochiMotions.Ios27Menu calibrated):
+    // ONE continuous real Kyant0 Refractive Liquid Glass surface morphs directly from the exact
+    // `...` circle button into the menu panel and back — ZERO unblurred gray layer swap!
     val morph by animateFloatAsState(
         targetValue = if (expanded) 1f else 0f,
         animationSpec = if (expanded) {
-            spring(dampingRatio = 0.66f, stiffness = 250f)
+            spring(dampingRatio = 0.74f, stiffness = 380f)
         } else {
-            spring(dampingRatio = 0.86f, stiffness = 360f)
+            spring(dampingRatio = 0.88f, stiffness = 500f)
         },
-        label = "agslLiquidMetaballMenu"
+        label = "ios27SingleSurfaceMenuMorph"
     )
-    if (!expanded && morph <= 0.008f) return
+    val cornerMorph by animateFloatAsState(
+        targetValue = if (expanded) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.75f, stiffness = 324f),
+        label = "ios27CornerRadiusMorph"
+    )
+    if (!expanded && morph <= 0.005f) return
 
     val clampedP = morph.coerceIn(0f, 1f)
     val isDark = darkOverride ?: (MaterialTheme.colorScheme.background.luminance() < 0.5f)
-    val shape = RoundedCornerShape(26.dp)
-    val gapDp = 16.dp
-    val density = LocalDensity.current
-    val maxTugPx = with(density) { 6.dp.toPx() }
-    val (btnOffsetY, btnScaleX, btnScaleY) = computeLiquidButtonFeedback(morph, expanding = expanded, maxTugPx = maxTugPx, direction = 1f)
-    // iOS 26 optical materialization blur: content de-blurs on open, blurs out first on close!
-    val contentBlurDp = if (expanded) {
-        ((1f - ((clampedP - 0.30f) / 0.48f).coerceIn(0f, 1f)) * 9f).dp
-    } else {
-        ((1f - ((clampedP - 0.56f) / 0.36f).coerceIn(0f, 1f)) * 10f).dp
-    }
 
-    val sdfShader = remember {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            runCatching { RuntimeShader(LIQUID_METABALL_SDF_AGSL) }.getOrNull()
-        } else null
+    // Smooth continuous corner radius interpolation: circle (buttonSize/2) -> iOS 26 panel (26.dp)
+    val startRadiusDp = buttonSize * 0.5f
+    val endRadiusDp = 26.dp
+    val liveCornerDp = startRadiusDp + (endRadiusDp - startRadiusDp) * cornerMorph.coerceIn(0f, 1f)
+    val liveShape = RoundedCornerShape(liveCornerDp)
+
+    // Organic iOS 26/27 jellyCrossScale squash & stretch during expansion/overshoot
+    val midPulse = sin(clampedP * kotlin.math.PI.toFloat())
+    val overshoot = (morph - 1f).coerceIn(-0.08f, 0.08f)
+    val jellyScaleX = 1f - 0.032f * midPulse - overshoot * 0.24f
+    val jellyScaleY = 1f + 0.038f * midPulse + overshoot * 0.28f
+
+    // Optical blur-materialize: menu rows de-blur in on open, blur & vanish FIRST on close!
+    val contentAlpha = if (expanded) {
+        ((clampedP - 0.16f) / 0.42f).coerceIn(0f, 1f)
+    } else {
+        ((clampedP - 0.48f) / 0.36f).coerceIn(0f, 1f)
     }
+    val contentBlurDp = ((1f - contentAlpha) * (if (expanded) 8f else 10f)).dp
+
+    // Trigger `...` icon seamlessly morphs out on open & materializes back on close
+    val iconAlpha = if (expanded) {
+        (1f - (clampedP / 0.22f)).coerceIn(0f, 1f)
+    } else {
+        (1f - (clampedP / 0.32f)).coerceIn(0f, 1f)
+    }
+    val iconBlurDp = ((1f - iconAlpha) * 5f).dp
+
+    // Smooth outer fade only at the very end of closing (0.04 -> 0.005) for seamless handoff to static orb
+    val containerAlpha = if (expanded) 1f else (clampedP / 0.05f).coerceIn(0f, 1f)
 
     Layout(
-        modifier = modifier,
+        modifier = modifier.graphicsLayer {
+            alpha = containerAlpha
+            scaleX = jellyScaleX
+            scaleY = jellyScaleY
+            transformOrigin = TransformOrigin(0.92f, 0.06f)
+        },
         content = {
-            // Child 0: Real Kyant0 Liquid Glass Menu (hands off seamlessly AFTER the liquid neck snaps!)
+            // Child 0: Invisible full-size measurer so target menu height is exact on frame 0
             Column(
                 modifier = Modifier
                     .width(menuWidth)
-                    .graphicsLayer {
-                        val snapAlpha = ((clampedP - 0.80f) / 0.16f).coerceIn(0f, 1f)
-                        alpha = if (sdfShader != null) snapAlpha else ((clampedP - 0.05f) / 0.25f).coerceIn(0f, 1f)
-                        // Subtle liquid settle wobble on the menu itself
-                        val overshoot = (morph - 1f)
-                        scaleX = 1f - overshoot * 0.18f
-                        scaleY = 1f + overshoot * 0.22f
-                        transformOrigin = TransformOrigin(0.88f, 0f)
-                    }
+                    .padding(vertical = verticalPadding),
+                content = content
+            )
+
+            // Child 1: THE SINGLE REAL KYANT0 REFRACTIVE LIQUID GLASS SURFACE (lives from 0% -> 100%)
+            Box(
+                modifier = Modifier
                     .shadow(
-                        elevation = (12f + 14f * clampedP).dp,
-                        shape = shape,
-                        ambientColor = Color.Black.copy(alpha = if (isDark) 0.52f else 0.24f),
-                        spotColor = Color.Black.copy(alpha = if (isDark) 0.52f else 0.24f)
+                        elevation = (10f + 16f * clampedP).dp,
+                        shape = liveShape,
+                        ambientColor = Color.Black.copy(alpha = if (isDark) 0.50f else 0.22f),
+                        spotColor = Color.Black.copy(alpha = if (isDark) 0.50f else 0.22f)
                     )
                     .liquidGlass(
                         hazeState = hazeState,
                         liquidGlassEnabled = liquidGlassEnabled,
                         reduceDynamicBlur = reduceDynamicBlur,
-                        shape = shape,
+                        shape = liveShape,
                         darkOverride = darkOverride,
                         elevatedPopover = true
                     )
@@ -2497,135 +2522,73 @@ fun MorphingLiquidGlassMenu(
                         indication = null,
                         onClick = {}
                     )
-                    .padding(vertical = verticalPadding),
-                content = content
-            )
+            ) {
+                // Menu rows clipped smoothly inside the growing/shrinking glass surface
+                if (contentAlpha > 0.01f) {
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .width(menuWidth)
+                            .padding(vertical = verticalPadding)
+                            .then(if (contentBlurDp > 0.35.dp) Modifier.blur(contentBlurDp) else Modifier)
+                            .graphicsLayer {
+                                alpha = contentAlpha
+                                val s = 0.80f + 0.20f * clampedP
+                                scaleX = s
+                                scaleY = s
+                                transformOrigin = TransformOrigin(0.92f, 0.06f)
+                            },
+                        content = content
+                    )
+                }
 
-            // Child 1: Menu text/rows with authentic iOS 26 optical blur-materialize (de-blurs on open, blurs out first on close)
-            Column(
-                modifier = Modifier
-                    .width(menuWidth)
-                    .padding(vertical = verticalPadding)
-                    .then(if (contentBlurDp > 0.4.dp) Modifier.blur(contentBlurDp) else Modifier)
-                    .graphicsLayer {
-                        val reveal = if (expanded) {
-                            ((clampedP - 0.30f) / 0.36f).coerceIn(0f, 1f)
-                        } else {
-                            ((clampedP - 0.58f) / 0.30f).coerceIn(0f, 1f)
-                        }
-                        val handoff = 1f - ((clampedP - 0.80f) / 0.14f).coerceIn(0f, 1f)
-                        alpha = if (sdfShader != null) (reveal * handoff) else 0f
-                        val s = 0.78f + 0.22f * clampedP
-                        scaleX = s
-                        scaleY = s
-                        transformOrigin = TransformOrigin(0.90f, 0f)
-                    },
-                content = content
-            )
-
-            // Child 2: GPU AGSL smin() SDF Metaball Liquid Separation Canvas (active button tug + neck pinch + snap!)
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                if (sdfShader != null && clampedP in 0.008f..0.985f) {
-                    val w = size.width
-                    val h = size.height
-                    val btnPx = buttonSize.toPx()
-                    val gapPx = gapDp.toPx()
-                    val menuH = (h - btnPx - gapPx).coerceAtLeast(btnPx)
-                    val cornerPx = 24.dp.toPx()
-
-                    // Shape 1: Live `...` droplet — physically tugged downward & stretched, then recoils & bounces!
-                    val c1x = w - btnPx * 0.5f
-                    val c1y = btnPx * 0.5f + btnOffsetY
-                    val b1x = (btnPx * 0.5f) * btnScaleX
-                    val b1y = (btnPx * 0.5f) * btnScaleY
-                    val r1 = minOf(b1x, b1y)
-
-                    // Shape 2: Emerges past bottom of Shape 1 early (~morph 0.22) so the liquid neck stretches across the open gap!
-                    val edgeT = (morph / 0.84f).coerceIn(0f, 1.05f)
-                    val top2 = (btnPx + gapPx) * edgeT
-                    val curW2 = (btnPx + (w - btnPx) * clampedP).coerceAtLeast(btnPx)
-                    val curH2 = (btnPx + (menuH - btnPx) * clampedP).coerceAtLeast(btnPx)
-                    val c2x = w - curW2 * 0.5f
-                    val c2y = top2 + curH2 * 0.5f
-                    val b2x = curW2 * 0.5f
-                    val b2y = curH2 * 0.5f
-                    val r2 = (btnPx * 0.5f + (cornerPx - btnPx * 0.5f) * clampedP).coerceAtMost(minOf(b2x, b2y))
-
-                    // Calibrated smin `k`: fat viscous bridge while tugging, then pinches razor-thin & SNAPS at morph ~0.70!
-                    val kDp = when {
-                        clampedP < 0.60f -> 42f - 8f * (clampedP / 0.60f)
-                        else -> 34f - 28f * ((clampedP - 0.60f) / 0.40f)
-                    }
-                    val kPx = with(density) { kDp.coerceAtLeast(3f).dp.toPx() }
-                    val fadeIn = (clampedP / 0.07f).coerceIn(0f, 1f)
-                    val fadeOut = 1f - ((clampedP - 0.84f) / 0.14f).coerceIn(0f, 1f)
-                    val shaderAlpha = fadeIn * fadeOut
-
-                    if (shaderAlpha > 0.01f) {
-                        sdfShader.setFloatUniform("c1", c1x, c1y)
-                        sdfShader.setFloatUniform("b1", b1x, b1y)
-                        sdfShader.setFloatUniform("r1", r1)
-                        sdfShader.setFloatUniform("c2", c2x, c2y)
-                        sdfShader.setFloatUniform("b2", b2x, b2y)
-                        sdfShader.setFloatUniform("r2", r2)
-                        sdfShader.setFloatUniform("smoothK", kPx)
-                        sdfShader.setFloatUniform("alphaScale", shaderAlpha)
-                        sdfShader.setFloatUniform("isDark", if (isDark) 1f else 0f)
-                        drawRect(brush = ShaderBrush(sdfShader), size = size)
+                // Trigger `...` icon riding inside the exact top-right corner of the morphing glass
+                if (iconAlpha > 0.01f) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .size(buttonSize)
+                            .then(if (iconBlurDp > 0.35.dp) Modifier.blur(iconBlurDp) else Modifier)
+                            .graphicsLayer {
+                                alpha = iconAlpha
+                                val s = 1f - 0.18f * (1f - iconAlpha)
+                                scaleX = s
+                                scaleY = s
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = IosIcons.Ellipsis,
+                            contentDescription = null,
+                            tint = if (isDark) Color.White else Color(0xFF111113),
+                            modifier = Modifier.size(25.dp)
+                        )
                     }
                 }
-            }
-
-            // Child 3: Crisp `...` icon riding in 1:1 lockstep with Shape 1's liquid tug, stretch, and recoil bounce!
-            Box(
-                modifier = Modifier
-                    .size(buttonSize)
-                    .graphicsLayer {
-                        val vis = if (sdfShader != null) {
-                            (clampedP / 0.07f).coerceIn(0f, 1f) * (1f - ((clampedP - 0.84f) / 0.14f).coerceIn(0f, 1f))
-                        } else 0f
-                        alpha = vis
-                        translationY = btnOffsetY
-                        scaleX = btnScaleX
-                        scaleY = btnScaleY
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = IosIcons.Ellipsis,
-                    contentDescription = null,
-                    tint = if (isDark) Color.White else Color(0xFF111113),
-                    modifier = Modifier.size(25.dp)
-                )
             }
         }
     ) { measurables, constraints ->
         val btnPx = buttonSize.roundToPx()
-        val gapPx = gapDp.roundToPx()
-        val menuPlaceable = measurables[0].measure(constraints.copy(minWidth = 0, minHeight = 0))
-        val previewPlaceable = measurables[1].measure(Constraints.fixed(menuPlaceable.width, menuPlaceable.height))
-        val totalW = menuPlaceable.width.coerceAtLeast(btnPx)
-        val totalH = btnPx + gapPx + menuPlaceable.height
-        val canvasPlaceable = measurables[2].measure(Constraints.fixed(totalW, totalH))
-        val iconPlaceable = measurables[3].measure(Constraints.fixed(btnPx, btnPx))
+        val fullPlaceable = measurables[0].measure(constraints.copy(minWidth = 0, minHeight = 0))
+        val targetW = fullPlaceable.width.coerceAtLeast(btnPx)
+        val targetH = fullPlaceable.height.coerceAtLeast(btnPx)
 
-        val edgeT = (morph / 0.84f).coerceIn(0f, 1.05f)
-        val menuY = ((btnPx + gapPx) * edgeT).roundToInt()
+        val sizeT = morph.coerceIn(0f, 1.05f)
+        val curW = (btnPx + (targetW - btnPx) * sizeT).roundToInt().coerceAtLeast(btnPx)
+        val curH = (btnPx + (targetH - btnPx) * sizeT).roundToInt().coerceAtLeast(btnPx)
 
-        layout(totalW, totalH) {
-            canvasPlaceable.placeRelative(0, 0)
-            iconPlaceable.placeRelative(totalW - btnPx, 0)
-            previewPlaceable.placeRelative(0, menuY)
-            menuPlaceable.placeRelative(0, menuY)
+        val glassPlaceable = measurables[1].measure(Constraints.fixed(curW, curH))
+
+        layout(curW, curH) {
+            glassPlaceable.placeRelative(0, 0)
         }
     }
 }
 
 /**
- * GPU AGSL smin() SDF Liquid Metaball Upward Separation (used for OCR `Teks Langsung ⌃` menu!):
- * Shape 1 (the `Teks Langsung` pill) gets physically tugged UPWARD and stretched by surface tension
- * as the OCR menu pulls out, then snaps back down with an elastic liquid recoil bounce right as the
- * glossy liquid neck pinches thin and separates cleanly!
+ * Authentic iOS 26/27 Single-Surface Upward Liquid Glass Morph (used for OCR `Teks Langsung ⌃` menu!):
+ * The `Teks Langsung` pill ITSELF inflates upward & outward into the real Kyant0 Refractive Liquid Glass
+ * OCR menu with optical blur-materialize and jelly spring physics — ZERO layer pop, ZERO overlapping text!
  */
 @Composable
 fun LiquidMetaballUpwardMenu(
@@ -2643,167 +2606,154 @@ fun LiquidMetaballUpwardMenu(
     val morph by animateFloatAsState(
         targetValue = if (expanded) 1f else 0f,
         animationSpec = if (expanded) {
-            spring(dampingRatio = 0.66f, stiffness = 250f)
+            spring(dampingRatio = 0.74f, stiffness = 380f)
         } else {
-            spring(dampingRatio = 0.88f, stiffness = 340f)
+            spring(dampingRatio = 0.88f, stiffness = 500f)
         },
-        label = "agslOcrMetaball"
+        label = "ios27OcrSingleSurfaceMorph"
+    )
+    val cornerMorph by animateFloatAsState(
+        targetValue = if (expanded) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.75f, stiffness = 324f),
+        label = "ios27OcrCornerMorph"
     )
     val clampedP = morph.coerceIn(0f, 1f)
-    val gapDp = 16.dp
-    val shape = RoundedCornerShape(22.dp)
-    val density = LocalDensity.current
-    val maxTugPx = with(density) { 7.dp.toPx() }
-    val (pillOffsetY, pillScaleX, pillScaleY) = computeLiquidButtonFeedback(morph, expanding = expanded, maxTugPx = maxTugPx, direction = -1f)
-    var measuredPillWidthPx by remember { mutableFloatStateOf(0f) }
+    val isMorphingOrOpen = expanded || clampedP > 0.005f
 
-    val sdfShader = remember {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            runCatching { RuntimeShader(LIQUID_METABALL_SDF_AGSL) }.getOrNull()
-        } else null
+    val startRadiusDp = pillHeight * 0.5f
+    val endRadiusDp = 24.dp
+    val liveCornerDp = startRadiusDp + (endRadiusDp - startRadiusDp) * cornerMorph.coerceIn(0f, 1f)
+    val liveShape = RoundedCornerShape(liveCornerDp)
+
+    val midPulse = sin(clampedP * kotlin.math.PI.toFloat())
+    val overshoot = (morph - 1f).coerceIn(-0.08f, 0.08f)
+    val jellyScaleX = 1f - 0.032f * midPulse - overshoot * 0.22f
+    val jellyScaleY = 1f + 0.038f * midPulse + overshoot * 0.26f
+
+    val menuAlpha = if (expanded) {
+        ((clampedP - 0.18f) / 0.40f).coerceIn(0f, 1f)
+    } else {
+        ((clampedP - 0.50f) / 0.36f).coerceIn(0f, 1f)
+    }
+    val menuBlurDp = ((1f - menuAlpha) * (if (expanded) 8f else 10f)).dp
+
+    val pillAlpha = if (!isMorphingOrOpen) 1f else {
+        if (expanded) (1f - (clampedP / 0.22f)).coerceIn(0f, 1f)
+        else (1f - (clampedP / 0.34f)).coerceIn(0f, 1f)
     }
 
     Layout(
         modifier = modifier,
         content = {
-            // Child 0: Trigger pill at bottom — rides in 1:1 lockstep with Shape 1's upward liquid tug & recoil bounce!
+            // Child 0: Trigger pill measurer + idle renderer
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier.graphicsLayer {
-                    translationY = pillOffsetY
-                    scaleX = pillScaleX
-                    scaleY = pillScaleY
+                    alpha = if (isMorphingOrOpen) 0f else 1f
                 }
             ) {
                 triggerPill()
             }
-            // Child 1: Real Kyant0 Liquid Glass OCR Menu (hands off seamlessly AFTER snap)
+
+            // Child 1: Full OCR menu measurer
             Column(
                 modifier = Modifier
                     .width(menuWidth)
+                    .padding(vertical = 6.dp),
+                content = menuContent
+            )
+
+            // Child 2: THE SINGLE REAL KYANT0 REFRACTIVE LIQUID GLASS MORPHING SURFACE
+            Box(
+                modifier = Modifier
                     .graphicsLayer {
-                        val snapAlpha = ((clampedP - 0.80f) / 0.16f).coerceIn(0f, 1f)
-                        alpha = if (!expanded && clampedP <= 0.008f) 0f else if (sdfShader != null) snapAlpha else clampedP
-                        val overshoot = (morph - 1f)
-                        scaleX = 1f - overshoot * 0.16f
-                        scaleY = 1f + overshoot * 0.20f
-                        transformOrigin = TransformOrigin(0.5f, 1f)
+                        scaleX = jellyScaleX
+                        scaleY = jellyScaleY
+                        transformOrigin = TransformOrigin(0.5f, 0.94f)
                     }
-                    .shadow(22.dp, shape, ambientColor = Color.Black.copy(alpha = 0.60f))
+                    .shadow(
+                        elevation = (10f + 16f * clampedP).dp,
+                        shape = liveShape,
+                        ambientColor = Color.Black.copy(alpha = 0.56f),
+                        spotColor = Color.Black.copy(alpha = 0.56f)
+                    )
                     .liquidGlass(
                         hazeState = hazeState,
                         liquidGlassEnabled = liquidGlassEnabled,
                         reduceDynamicBlur = reduceDynamicBlur,
-                        shape = shape,
+                        shape = liveShape,
                         darkOverride = darkOverride,
                         elevatedPopover = true
                     )
-                    .padding(vertical = 6.dp),
-                content = menuContent
-            )
-            // Child 2: Preview menu text with authentic iOS 26 optical blur-materialize
-            val ocrBlurDp = if (expanded) {
-                ((1f - ((clampedP - 0.30f) / 0.48f).coerceIn(0f, 1f)) * 9f).dp
-            } else {
-                ((1f - ((clampedP - 0.56f) / 0.36f).coerceIn(0f, 1f)) * 10f).dp
-            }
-            Column(
-                modifier = Modifier
-                    .width(menuWidth)
-                    .padding(vertical = 6.dp)
-                    .then(if (ocrBlurDp > 0.4.dp) Modifier.blur(ocrBlurDp) else Modifier)
-                    .graphicsLayer {
-                        val reveal = if (expanded) {
-                            ((clampedP - 0.30f) / 0.36f).coerceIn(0f, 1f)
-                        } else {
-                            ((clampedP - 0.58f) / 0.30f).coerceIn(0f, 1f)
-                        }
-                        val handoff = 1f - ((clampedP - 0.80f) / 0.14f).coerceIn(0f, 1f)
-                        alpha = if (sdfShader != null && (expanded || clampedP > 0.008f)) (reveal * handoff) else 0f
-                        val s = 0.78f + 0.22f * clampedP
-                        scaleX = s
-                        scaleY = s
-                        transformOrigin = TransformOrigin(0.5f, 1f)
-                    },
-                content = menuContent
-            )
-            // Child 3: GPU AGSL smin() Liquid Metaball Canvas bridging live pill (bottom) <-> menu (top)
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                if (sdfShader != null && clampedP in 0.008f..0.985f) {
-                    val w = size.width
-                    val h = size.height
-                    val pillH = pillHeight.toPx()
-                    val gapPx = gapDp.toPx()
-                    val menuH = (h - pillH - gapPx).coerceAtLeast(pillH)
-                    val cornerPx = 22.dp.toPx()
-                    val actualPillW = if (measuredPillWidthPx > pillH) measuredPillWidthPx else (w * 0.76f)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    )
+            ) {
+                // OCR Menu rows smoothly de-blurring inside the expanding glass surface
+                if (menuAlpha > 0.01f) {
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .width(menuWidth)
+                            .padding(vertical = 6.dp)
+                            .then(if (menuBlurDp > 0.35.dp) Modifier.blur(menuBlurDp) else Modifier)
+                            .graphicsLayer {
+                                alpha = menuAlpha
+                                val s = 0.80f + 0.20f * clampedP
+                                scaleX = s
+                                scaleY = s
+                                transformOrigin = TransformOrigin(0.5f, 0.94f)
+                            },
+                        content = menuContent
+                    )
+                }
 
-                    // Shape 1: Live `Teks Langsung` pill — matches exact pill width, tugs UP & stretches, then recoils!
-                    val c1x = w * 0.5f
-                    val c1y = h - pillH * 0.5f + pillOffsetY
-                    val b1x = (actualPillW * 0.5f) * pillScaleX
-                    val b1y = (pillH * 0.5f) * pillScaleY
-                    val r1 = minOf(b1x, b1y)
-
-                    // Shape 2: Bottom edge exits pill early (~morph 0.22) and pulls UP across the 16dp gap!
-                    val edgeT = (morph / 0.84f).coerceIn(0f, 1.05f)
-                    val bot2 = h - (pillH + gapPx) * edgeT
-                    val curW2 = (actualPillW + (w - actualPillW) * clampedP).coerceAtLeast(actualPillW)
-                    val curH2 = (pillH + (menuH - pillH) * clampedP).coerceAtLeast(pillH)
-                    val c2x = w * 0.5f
-                    val c2y = bot2 - curH2 * 0.5f
-                    val b2x = curW2 * 0.5f
-                    val b2y = curH2 * 0.5f
-                    val r2 = (pillH * 0.5f + (cornerPx - pillH * 0.5f) * clampedP).coerceAtMost(minOf(b2x, b2y))
-
-                    val kDp = when {
-                        clampedP < 0.60f -> 44f - 8f * (clampedP / 0.60f)
-                        else -> 36f - 30f * ((clampedP - 0.60f) / 0.40f)
-                    }
-                    val kPx = with(density) { kDp.coerceAtLeast(3f).dp.toPx() }
-                    val fadeIn = (clampedP / 0.07f).coerceIn(0f, 1f)
-                    val fadeOut = 1f - ((clampedP - 0.84f) / 0.14f).coerceIn(0f, 1f)
-                    val shaderAlpha = fadeIn * fadeOut
-
-                    if (shaderAlpha > 0.01f) {
-                        sdfShader.setFloatUniform("c1", c1x, c1y)
-                        sdfShader.setFloatUniform("b1", b1x, b1y)
-                        sdfShader.setFloatUniform("r1", r1)
-                        sdfShader.setFloatUniform("c2", c2x, c2y)
-                        sdfShader.setFloatUniform("b2", b2x, b2y)
-                        sdfShader.setFloatUniform("r2", r2)
-                        sdfShader.setFloatUniform("smoothK", kPx)
-                        sdfShader.setFloatUniform("alphaScale", shaderAlpha)
-                        sdfShader.setFloatUniform("isDark", 1f)
-                        drawRect(brush = ShaderBrush(sdfShader), size = size)
+                // Trigger pill content fading out/in cleanly at bottom center during morph
+                if (pillAlpha > 0.01f) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .graphicsLayer {
+                                alpha = pillAlpha
+                                val s = 1f - 0.14f * (1f - pillAlpha)
+                                scaleX = s
+                                scaleY = s
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        triggerPill()
                     }
                 }
             }
         }
     ) { measurables, constraints ->
-        val gapPx = gapDp.roundToPx()
         val pillPlaceable = measurables[0].measure(constraints.copy(minWidth = 0, minHeight = 0))
-        measuredPillWidthPx = pillPlaceable.width.toFloat()
         val menuPlaceable = measurables[1].measure(constraints.copy(minWidth = 0, minHeight = 0))
-        val previewPlaceable = measurables[2].measure(Constraints.fixed(menuPlaceable.width, menuPlaceable.height))
 
-        val totalW = maxOf(pillPlaceable.width, menuPlaceable.width)
-        val totalH = menuPlaceable.height + gapPx + pillPlaceable.height
-        val canvasPlaceable = measurables[3].measure(Constraints.fixed(totalW, totalH))
+        val startW = pillPlaceable.width.coerceAtLeast(1)
+        val startH = pillPlaceable.height.coerceAtLeast(1)
+        val targetW = maxOf(startW, menuPlaceable.width)
+        val targetH = maxOf(startH, menuPlaceable.height)
 
-        val pillX = (totalW - pillPlaceable.width) / 2
-        val pillY = totalH - pillPlaceable.height
-        val menuX = (totalW - menuPlaceable.width) / 2
-        val edgeT = (morph / 0.84f).coerceIn(0f, 1.05f)
-        val menuY = ((pillPlaceable.height + gapPx) * (1f - edgeT)).roundToInt()
+        val sizeT = morph.coerceIn(0f, 1.05f)
+        val curW = (startW + (targetW - startW) * sizeT).roundToInt().coerceAtLeast(startW)
+        val curH = (startH + (targetH - startH) * sizeT).roundToInt().coerceAtLeast(startH)
 
-        layout(totalW, totalH) {
-            if (expanded || clampedP > 0.008f) {
-                canvasPlaceable.placeRelative(0, 0)
-                previewPlaceable.placeRelative(menuX, menuY)
-                menuPlaceable.placeRelative(menuX, menuY)
+        val glassPlaceable = if (isMorphingOrOpen) {
+            measurables[2].measure(Constraints.fixed(curW, curH))
+        } else null
+
+        val layoutW = if (isMorphingOrOpen) curW else startW
+        val layoutH = if (isMorphingOrOpen) curH else startH
+
+        layout(layoutW, layoutH) {
+            if (isMorphingOrOpen && glassPlaceable != null) {
+                glassPlaceable.placeRelative(0, 0)
+            } else {
+                pillPlaceable.placeRelative(0, 0)
             }
-            pillPlaceable.placeRelative(pillX, pillY)
         }
     }
 }

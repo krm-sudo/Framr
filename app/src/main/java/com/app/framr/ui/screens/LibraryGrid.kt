@@ -1033,6 +1033,11 @@ fun LibraryGrid(
                 .statusBarsPadding()
                 .padding(top = 8.dp, end = 16.dp)
         ) {
+            val mainEllipsisAlpha by animateFloatAsState(
+                targetValue = if (showMainMenu) 0f else 1f,
+                animationSpec = tween(durationMillis = if (showMainMenu) 35 else 120, delayMillis = if (showMainMenu) 0 else 170),
+                label = "mainEllipsisAlpha"
+            )
             GlassCircleButton(
                 icon = IosIcons.Ellipsis,
                 contentDescription = strings.menu,
@@ -1041,7 +1046,8 @@ fun LibraryGrid(
                 reduceDynamicBlur = reduceDynamicBlur,
                 onClick = { showMainMenu = !showMainMenu },
                 size = 48.dp,
-                iconSize = 25.dp
+                iconSize = 25.dp,
+                modifier = Modifier.graphicsLayer { alpha = mainEllipsisAlpha }
             )
         }
 
@@ -1231,6 +1237,11 @@ fun LibraryGrid(
                             }
                         )
                     }
+                    val selEllipsisAlpha by animateFloatAsState(
+                        targetValue = if (showSelectionMenu) 0f else 1f,
+                        animationSpec = tween(durationMillis = if (showSelectionMenu) 35 else 120, delayMillis = if (showSelectionMenu) 0 else 170),
+                        label = "selEllipsisAlpha"
+                    )
                     GlassCircleButton(
                         icon = IosIcons.Ellipsis,
                         contentDescription = strings.more,
@@ -1239,7 +1250,8 @@ fun LibraryGrid(
                         reduceDynamicBlur = reduceDynamicBlur,
                         onClick = { showSelectionMenu = !showSelectionMenu },
                         size = 48.dp,
-                        iconSize = 25.dp
+                        iconSize = 25.dp,
+                        modifier = Modifier.graphicsLayer { alpha = selEllipsisAlpha }
                     )
                 }
             }
