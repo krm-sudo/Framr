@@ -320,12 +320,10 @@ fun HdUpscaleOverlay(
                 Row(
                     modifier = Modifier
                         .liquidGlass(
-                            shape = CircleShape,
                             hazeState = hdHazeState,
-                            enabled = liquidGlassEnabled,
+                            liquidGlassEnabled = liquidGlassEnabled,
                             reduceDynamicBlur = reduceDynamicBlur,
-                            blurRadius = 18.dp,
-                            lensHeight = 14.dp,
+                            shape = CircleShape,
                             darkOverride = true
                         )
                         .padding(horizontal = 18.dp, vertical = 10.dp),
@@ -371,12 +369,10 @@ fun HdUpscaleOverlay(
                 Row(
                     modifier = Modifier
                         .liquidGlass(
-                            shape = CircleShape,
                             hazeState = hdHazeState,
-                            enabled = liquidGlassEnabled,
+                            liquidGlassEnabled = liquidGlassEnabled,
                             reduceDynamicBlur = reduceDynamicBlur,
-                            blurRadius = 18.dp,
-                            lensHeight = 14.dp,
+                            shape = CircleShape,
                             darkOverride = true
                         )
                         .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -401,12 +397,10 @@ fun HdUpscaleOverlay(
                 Box(
                     modifier = Modifier
                         .liquidGlass(
-                            shape = CircleShape,
                             hazeState = hdHazeState,
-                            enabled = liquidGlassEnabled,
+                            liquidGlassEnabled = liquidGlassEnabled,
                             reduceDynamicBlur = reduceDynamicBlur,
-                            blurRadius = 18.dp,
-                            lensHeight = 14.dp,
+                            shape = CircleShape,
                             darkOverride = true
                         )
                         .bouncyClickable(pressedScale = 0.92f) {
@@ -437,13 +431,12 @@ fun HdUpscaleOverlay(
                     .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 14.dp)
                     .liquidGlass(
-                        shape = RoundedCornerShape(28.dp),
                         hazeState = hdHazeState,
-                        enabled = liquidGlassEnabled,
+                        liquidGlassEnabled = liquidGlassEnabled,
                         reduceDynamicBlur = reduceDynamicBlur,
-                        blurRadius = 22.dp,
-                        lensHeight = 18.dp,
-                        darkOverride = true
+                        shape = RoundedCornerShape(28.dp),
+                        darkOverride = true,
+                        elevatedPopover = true
                     )
                     .padding(horizontal = 14.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
