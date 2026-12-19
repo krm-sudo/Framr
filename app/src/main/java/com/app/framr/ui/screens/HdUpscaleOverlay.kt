@@ -112,7 +112,7 @@ fun HdUpscaleOverlay(
     // Default to AI_FAST if already downloaded, else show AI_FAST ready to download or Instant
     val initialEngine = remember {
         when {
-            AiSrModelManager.isDownloaded(context, com.app.framr.data.AiSrModel.FAST_6B) -> HdEngineMode.AI_FAST
+            AiSrModelManager.isDownloaded(context, com.app.framr.data.AiSrModel.FAST_GENERAL_V3) -> HdEngineMode.AI_FAST
             AiSrModelManager.isDownloaded(context, com.app.framr.data.AiSrModel.PRO_X4PLUS) -> HdEngineMode.AI_PRO
             else -> HdEngineMode.AI_FAST
         }

@@ -20,10 +20,15 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.lens
 import kotlinx.coroutines.CoroutineScope
@@ -439,22 +444,63 @@ internal fun FlatSelectionPill(
  * Lifted Liquid Glass lens that refracts the content + tab icons directly beneath it,
  * grows past the bar edges while sliding/dragging, and hands smoothly back to [FlatSelectionPill].
  */
+/**
+ * Exact BitChord SelectionPillBackdrop:
+ * Draws bottom-to-top: page -> barGlass -> selection fill -> tabRow.
+ * Putting the selection fill UNDER tabRow guarantees icons & blue tint are NEVER washed out
+ * by a milky overlay, and makes the lens-to-flat handover 100% seamless with zero color pop!
+ */
+private class SelectionPillBackdrop(
+    private val page: Backdrop,
+    private val bar: Backdrop,
+    private val tabs: Backdrop,
+    private val fill: () -> Color,
+) : Backdrop {
+
+    override val isCoordinatesDependent: Boolean = true
+
+    override fun DrawScope.drawBackdrop(
+        density: Density,
+        coordinates: LayoutCoordinates?,
+        layerBlock: (GraphicsLayerScope.() -> Unit)?,
+    ) {
+        with(page) { drawBackdrop(density, coordinates, layerBlock) }
+        with(bar) { drawBackdrop(density, coordinates, layerBlock) }
+        val color = fill()
+        if (color.alpha > 0.002f) {
+            drawRect(
+                color = color,
+                topLeft = Offset(-size.width, -size.height),
+                size = Size(size.width * 3f, size.height * 3f),
+            )
+        }
+        with(tabs) { drawBackdrop(density, coordinates, layerBlock) }
+    }
+}
+
 @Composable
 internal fun GlassSelectionPill(
     motion: GlassPillMotion,
     fillColor: Color,
-    combinedBackdrop: Backdrop,
+    pageBackdrop: Backdrop,
+    barGlassBackdrop: LayerBackdrop,
+    tabRowBackdrop: LayerBackdrop,
     isDark: Boolean,
     modifier: Modifier,
 ) {
     val shape = remember { RoundedCornerShape(percent = 50) }
     val rimAlpha = motion.material * rimOf(motion.glassPresence)
+    val pillBackdrop = remember(pageBackdrop, barGlassBackdrop, tabRowBackdrop, fillColor) {
+        SelectionPillBackdrop(pageBackdrop, barGlassBackdrop, tabRowBackdrop) {
+            fillColor.copy(alpha = fillColor.alpha * (1f - motion.material))
+        }
+    }
     val rimBrush = remember(isDark, rimAlpha) {
         Brush.verticalGradient(
             listOf(
-                Color.White.copy(alpha = (if (isDark) 0.78f else 0.95f) * rimAlpha),
-                Color.White.copy(alpha = (if (isDark) 0.16f else 0.28f) * rimAlpha),
-                Color.White.copy(alpha = (if (isDark) 0.52f else 0.78f) * rimAlpha),
+                Color.White.copy(alpha = (if (isDark) 0.78f else 0.92f) * rimAlpha),
+                Color.White.copy(alpha = (if (isDark) 0.14f else 0.24f) * rimAlpha),
+                Color.White.copy(alpha = (if (isDark) 0.50f else 0.72f) * rimAlpha),
             )
         )
     }
@@ -464,43 +510,32 @@ internal fun GlassSelectionPill(
             .shadow(
                 elevation = (10f * rimAlpha).dp,
                 shape = shape,
-                ambientColor = Color.Black.copy(alpha = 0.28f * rimAlpha),
-                spotColor = Color.Black.copy(alpha = 0.28f * rimAlpha),
+                ambientColor = Color.Black.copy(alpha = 0.26f * rimAlpha),
+                spotColor = Color.Black.copy(alpha = 0.26f * rimAlpha),
             )
             .drawBackdrop(
-                backdrop = combinedBackdrop,
+                backdrop = pillBackdrop,
                 shape = { shape },
                 effects = {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                         motion.glassPresence > 0.03f &&
                         motion.material > 0.03f
                     ) {
-                        val h = 16.dp.toPx() * motion.glassPresence
-                        val a = 18.dp.toPx() * motion.material
+                        val h = 12.dp.toPx() * motion.glassPresence
+                        val a = 14.dp.toPx() * motion.material
                         if (h > 0.5f && a > 0.5f) {
                             lens(
                                 refractionHeight = h,
                                 refractionAmount = a,
-                                depthEffect = true,
                                 chromaticAberration = true,
                             )
                         }
-                    }
-                },
-                onDrawSurface = {
-                    val glassTint = (if (isDark) Color(0xFF121212) else Color(0xFFFAFAFA)).copy(alpha = (if (isDark) 0.14f else 0.20f) * motion.material)
-                    if (glassTint.alpha > 0.002f) {
-                        drawRect(color = glassTint)
-                    }
-                    val fadeAlpha = fillColor.alpha * (1f - motion.material)
-                    if (fadeAlpha > 0.002f) {
-                        drawRect(color = fillColor.copy(alpha = fadeAlpha))
                     }
                 }
             )
             .then(
                 if (rimAlpha > 0.02f) {
-                    Modifier.border(width = (0.9f * rimAlpha).dp, brush = rimBrush, shape = shape)
+                    Modifier.border(width = (0.85f * rimAlpha).dp, brush = rimBrush, shape = shape)
                 } else {
                     Modifier
                 }

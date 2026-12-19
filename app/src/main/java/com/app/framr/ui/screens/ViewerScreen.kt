@@ -451,37 +451,26 @@ fun ViewerScreen(
             }
         }
 
-        // Authentic iPhone Photos Top & Bottom Frame Bars (white in Light Mode, theme-dark in Dark Mode)
+        // Authentic iPhone Photos Razor-Sharp SOLID Top & Bottom Frame Bars (zero gradient/blur!)
+        // Matches iOS 26 Photos exactly: crisp solid bar behind top half of header buttons & behind bottom action dock
         if (frameBarAlpha > 0.01f) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
                     .graphicsLayer { alpha = frameBarAlpha }
-                    .background(
-                        Brush.verticalGradient(
-                            0.0f to themeBgColor,
-                            0.82f to themeBgColor,
-                            1.0f to themeBgColor.copy(alpha = 0f)
-                        )
-                    )
+                    .background(themeBgColor)
                     .statusBarsPadding()
-                    .height(74.dp)
+                    .height(37.dp)
             )
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .graphicsLayer { alpha = frameBarAlpha }
-                    .background(
-                        Brush.verticalGradient(
-                            0.0f to themeBgColor.copy(alpha = 0f),
-                            0.18f to themeBgColor,
-                            1.0f to themeBgColor
-                        )
-                    )
+                    .background(themeBgColor)
                     .navigationBarsPadding()
-                    .height(if (!currentItem.isVideo && items.size > 1) 142.dp else 84.dp)
+                    .height(76.dp)
             )
         }
         } // End viewerBackdrop stage

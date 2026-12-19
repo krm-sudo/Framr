@@ -34,17 +34,17 @@ enum class AiSrModel(
     val tileSize: Int = 256,
     val maxNeuralInEdge: Int = 768
 ) {
-    FAST_6B(
+    FAST_GENERAL_V3(
         titleId = "AI Cepat",
         titleEn = "AI Fast",
-        fileName = "realesrgan_anime_6b.onnx",
-        downloadUrl = "https://github.com/Parasaran-Python/pixelclarity-android/releases/download/v1.0.0-models/realesrgan_anime_6b.onnx",
-        sizeBytes = 18_357_011L,
-        sizeLabel = "18 MB",
-        sha256 = "65052d897fedacd7e8be956b4f40c3af8ff49b8e7a20dde3ba611c41f5cf63fe",
+        fileName = "realesr_general_x4v3.onnx",
+        downloadUrl = "https://huggingface.co/CoderViking/realesr-general-x4v3-onnx/resolve/main/realesr-general-x4v3.onnx",
+        sizeBytes = 4_866_417L,
+        sizeLabel = "5 MB",
+        sha256 = "1940a93ee08283a0a7286183186357b1688fe9fa8ede74604b424586aaddf112",
         nativeScale = 4,
-        tileSize = 256,
-        maxNeuralInEdge = 768
+        tileSize = 320,
+        maxNeuralInEdge = 1024
     ),
     PRO_X4PLUS(
         titleId = "AI Detail Pro",
@@ -55,8 +55,8 @@ enum class AiSrModel(
         sizeLabel = "68 MB",
         sha256 = "f8719e77074a76f7bd152715e936443fe5ef86ceb7933e022a9d08c6a81567f8",
         nativeScale = 4,
-        tileSize = 224,
-        maxNeuralInEdge = 576
+        tileSize = 192,
+        maxNeuralInEdge = 512
     )
 }
 
@@ -263,6 +263,8 @@ object RealEsrganEngine {
         val tilesY = ceil(inH.toDouble() / tileSize).toInt()
         val totalTiles = tilesX * tilesY
         var currentTile = 0
+        var reusablePixels = IntArray(0)
+        var reusableFloats = FloatArray(0)
 
         try {
             for (ty in 0 until tilesY) {
@@ -289,18 +291,20 @@ object RealEsrganEngine {
                     val tileW = endXPad - startXPad
                     val tileH = endYPad - startYPad
 
-                    val tilePixels = IntArray(tileW * tileH)
-                    workInput.getPixels(tilePixels, 0, tileW, startXPad, startYPad, tileW, tileH)
-
                     val planeSize = tileW * tileH
-                    val floatBuf = FloatBuffer.allocate(3 * planeSize)
+                    if (reusablePixels.size < planeSize) reusablePixels = IntArray(planeSize)
+                    workInput.getPixels(reusablePixels, 0, tileW, startXPad, startYPad, tileW, tileH)
+
+                    val neededFloats = 3 * planeSize
+                    if (reusableFloats.size < neededFloats) reusableFloats = FloatArray(neededFloats)
+                    val inv255 = 1f / 255f
                     for (i in 0 until planeSize) {
-                        val c = tilePixels[i]
-                        floatBuf.put(i, ((c ushr 16) and 0xFF) / 255f)
-                        floatBuf.put(planeSize + i, ((c ushr 8) and 0xFF) / 255f)
-                        floatBuf.put(2 * planeSize + i, (c and 0xFF) / 255f)
+                        val c = reusablePixels[i]
+                        reusableFloats[i] = ((c ushr 16) and 0xFF) * inv255
+                        reusableFloats[planeSize + i] = ((c ushr 8) and 0xFF) * inv255
+                        reusableFloats[2 * planeSize + i] = (c and 0xFF) * inv255
                     }
-                    floatBuf.rewind()
+                    val floatBuf = FloatBuffer.wrap(reusableFloats, 0, neededFloats)
 
                     val shape = longArrayOf(1, 3, tileH.toLong(), tileW.toLong())
                     val outTileW = tileW * scale

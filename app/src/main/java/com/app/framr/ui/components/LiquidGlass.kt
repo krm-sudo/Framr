@@ -143,6 +143,9 @@ import java.io.File
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.pow
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.layout.requiredWidth
 import kotlin.math.exp
 
 /**
@@ -1750,7 +1753,9 @@ fun FloatingGlassDock(
                 GlassSelectionPill(
                     motion = pill,
                     fillColor = indicatorColor,
-                    combinedBackdrop = combinedBackdrop,
+                    pageBackdrop = backdrop,
+                    barGlassBackdrop = barGlassBackdrop,
+                    tabRowBackdrop = tabRowBackdrop,
                     isDark = isDark,
                     modifier = Modifier
                         .matchParentSize()
@@ -2553,50 +2558,109 @@ fun MorphingLiquidGlassMenu(
     val morph by animateFloatAsState(
         targetValue = if (expanded) 1f else 0f,
         animationSpec = if (expanded) {
-            spring(dampingRatio = 0.72f, stiffness = 360f)
+            // Lush iOS 26 liquid droplet spring: drops diagonally, blooms with elastic overshoot, settles cleanly
+            spring(dampingRatio = 0.62f, stiffness = 285f)
         } else {
-            spring(dampingRatio = 0.88f, stiffness = 520f)
+            // Snappy liquid suction back into the `...` orb
+            spring(dampingRatio = 0.85f, stiffness = 460f)
         },
-        label = "ios26GpuLiquidMenu"
+        label = "ios26LiquidDropletMenu"
     )
     if (!expanded && morph <= 0.005f) return
 
     val clampedP = morph.coerceIn(0f, 1f)
+    val overshoot = (morph - 1f).coerceIn(-0.08f, 0.12f)
     val isDark = darkOverride ?: (MaterialTheme.colorScheme.background.luminance() < 0.5f)
-    val shape = RoundedCornerShape(24.dp)
     val density = LocalDensity.current
     val btnPx = with(density) { buttonSize.toPx() }
-    val menuWidthPx = with(density) { menuWidth.toPx() }.coerceAtLeast(1f)
+    val menuWidthPx = with(density) { menuWidth.toPx() }.coerceAtLeast(btnPx)
 
-    val midPulse = sin(clampedP * kotlin.math.PI.toFloat())
-    val overshoot = (morph - 1f).coerceIn(-0.08f, 0.08f)
-    // Start directly at the `...` orb size and bloom organically into full menu width/height
-    val startScaleX = (btnPx / menuWidthPx).coerceIn(0.18f, 0.32f)
-    val startScaleY = 0.20f
-    val sx = (startScaleX + (1f - startScaleX) * morph).coerceAtLeast(startScaleX) *
-        (1f - 0.035f * midPulse + overshoot * 0.10f)
-    val sy = (startScaleY + (1f - startScaleY) * morph).coerceAtLeast(startScaleY) *
-        (1f + 0.048f * midPulse + overshoot * 0.14f)
-    val menuAlpha = if (expanded) {
-        (clampedP / 0.20f).coerceIn(0f, 1f)
+    // Measure natural full menu height once so inner rows never reflow during droplet morph
+    var measuredFullHeightPx by remember { mutableIntStateOf(0) }
+    val effectiveFullH = if (measuredFullHeightPx > btnPx.roundToInt()) {
+        measuredFullHeightPx.toFloat()
     } else {
-        ((clampedP - 0.04f) / 0.26f).coerceIn(0f, 1f)
+        with(density) { 280.dp.toPx() }
     }
-    val pivotX = (1f - (btnPx * 0.5f) / menuWidthPx).coerceIn(0.75f, 0.94f)
 
-    Box(modifier = modifier) {
-        Column(
+    // Staggered droplet axes (exact 6-keyframe @oofus sequence: 305044 -> 305038 -> 305042 -> 305040 -> 305048 -> 305049):
+    // Phase 1 (0.00 -> 0.30): Height shoots downward first (p^0.55) while width stays narrow (p^1.52) => hanging droplet
+    // Phase 2 (0.30 -> 1.00): Width blooms rapidly outward into full rounded menu; reverses into suction droplet on close
+    val hProgress = clampedP.toDouble().pow(0.55).toFloat()
+    val wProgress = clampedP.toDouble().pow(1.52).toFloat()
+
+    val curWPx = (btnPx + (menuWidthPx - btnPx) * wProgress).coerceAtLeast(btnPx)
+    val curHPx = (btnPx + (effectiveFullH - btnPx) * hProgress).coerceAtLeast(btnPx)
+    val curWDp = with(density) { curWPx.toDp() }
+    val curHDp = with(density) { curHPx.toDp() }
+
+    // Diagonal liquid sling (305038.jpg): tilts ~13 deg down-left as the droplet peels off `...`, then straightens cleanly
+    val earlySling = sin(((clampedP - 0.02f) / 0.36f).coerceIn(0f, 1f) * kotlin.math.PI.toFloat())
+    val dropArc = sin(clampedP * kotlin.math.PI.toFloat())
+    val slingTiltDeg = 13.5f * earlySling
+    val slingShiftXPx = with(density) { (-9).dp.toPx() } * earlySling
+    val dropBouncePx = with(density) { 18.dp.toPx() } * dropArc * (1f - 0.34f * clampedP)
+
+    // Dynamic asymmetric droplet corner radii: pure circle (305044) -> pinched teardrop (305038/305042) -> 26.dp menu (305049)
+    val finalCornerPx = with(density) { 26.dp.toPx() }
+    val minPinchPx = with(density) { 14.dp.toPx() }
+    val maxRoundPx = (minOf(curWPx, curHPx) * 0.5f).coerceAtLeast(finalCornerPx)
+    val circleBlend = (1f - ((clampedP - 0.16f) / 0.62f).coerceIn(0f, 1f))
+    val baseCornerPx = finalCornerPx + (maxRoundPx - finalCornerPx) * circleBlend
+    val rTopStart = with(density) { (baseCornerPx * (1f - 0.08f * earlySling)).coerceIn(finalCornerPx, maxRoundPx).toDp() }
+    val rTopEnd = with(density) { (baseCornerPx * (1f - 0.38f * earlySling)).coerceIn(minPinchPx, maxRoundPx).toDp() }
+    val rBottomEnd = with(density) { baseCornerPx.coerceIn(finalCornerPx, maxRoundPx).toDp() }
+    val rBottomStart = with(density) { baseCornerPx.coerceIn(finalCornerPx, maxRoundPx).toDp() }
+    val morphShape = RoundedCornerShape(
+        topStart = rTopStart,
+        topEnd = rTopEnd,
+        bottomEnd = rBottomEnd,
+        bottomStart = rBottomStart
+    )
+
+    // Seamless orb handover only in the last sliver near p = 0
+    val containerAlpha = if (expanded) {
+        (clampedP / 0.08f).coerceIn(0f, 1f)
+    } else {
+        ((clampedP - 0.02f) / 0.10f).coerceIn(0f, 1f)
+    }
+
+    // Pure clear liquid droplet for p < 0.22 (305038/305042), then motion-blurred text blooms (305040)
+    // and snaps vertically crisp into final menu (305048 -> 305049)
+    val contentP = ((clampedP - 0.20f) / 0.54f).coerceIn(0f, 1f)
+    val settleStretch = sin(((clampedP - 0.55f) / 0.42f).coerceIn(0f, 1f) * kotlin.math.PI.toFloat())
+    val contentScaleX = 0.72f + 0.28f * contentP
+    val contentScaleY = (0.86f + 0.14f * contentP) * (1f + 0.075f * settleStretch)
+    val contentSlideY = with(density) { (-18).dp.toPx() } * (1f - contentP)
+    val contentBlurDp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && clampedP < 0.86f) {
+        ((1f - contentP) * 9.5f).coerceAtLeast(0f).dp
+    } else {
+        0.dp
+    }
+
+    val overScaleX = 1f + overshoot * 0.44f
+    val overScaleY = 1f + overshoot * 0.58f
+
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.TopEnd
+    ) {
+        Box(
             modifier = Modifier
-                .width(menuWidth)
+                .width(curWDp)
+                .height(curHDp)
                 .graphicsLayer {
-                    alpha = menuAlpha
-                    scaleX = sx
-                    scaleY = sy
-                    transformOrigin = TransformOrigin(pivotX, 0.08f)
+                    alpha = containerAlpha
+                    translationX = slingShiftXPx
+                    translationY = dropBouncePx
+                    rotationZ = slingTiltDeg
+                    scaleX = overScaleX
+                    scaleY = overScaleY
+                    transformOrigin = TransformOrigin(0.86f, 0.06f)
                 }
                 .shadow(
                     elevation = 22.dp,
-                    shape = shape,
+                    shape = morphShape,
                     ambientColor = Color.Black.copy(alpha = if (isDark) 0.52f else 0.24f),
                     spotColor = Color.Black.copy(alpha = if (isDark) 0.52f else 0.24f)
                 )
@@ -2604,7 +2668,7 @@ fun MorphingLiquidGlassMenu(
                     hazeState = hazeState,
                     liquidGlassEnabled = liquidGlassEnabled,
                     reduceDynamicBlur = reduceDynamicBlur,
-                    shape = shape,
+                    shape = morphShape,
                     darkOverride = darkOverride,
                     elevatedPopover = true
                 )
@@ -2612,10 +2676,30 @@ fun MorphingLiquidGlassMenu(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClick = {}
-                )
-                .padding(vertical = verticalPadding),
-            content = content
-        )
+                ),
+            contentAlignment = Alignment.TopEnd
+        ) {
+            Column(
+                modifier = Modifier
+                    .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
+                    .requiredWidth(menuWidth)
+                    .onSizeChanged { sz ->
+                        if (sz.height > 0 && sz.height != measuredFullHeightPx) {
+                            measuredFullHeightPx = sz.height
+                        }
+                    }
+                    .then(if (contentBlurDp > 0.2.dp) Modifier.blur(contentBlurDp) else Modifier)
+                    .graphicsLayer {
+                        alpha = contentP
+                        scaleX = contentScaleX
+                        scaleY = contentScaleY
+                        translationY = contentSlideY
+                        transformOrigin = TransformOrigin(0.82f, 0.10f)
+                    }
+                    .padding(vertical = verticalPadding),
+                content = content
+            )
+        }
     }
 }
 
