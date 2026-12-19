@@ -60,8 +60,9 @@ object HdTaskManager {
 
     fun initOnAppStart(context: Context) {
         val appCtx = context.applicationContext
-        // Clear any stale progress notification left behind if Android killed the process in background
+        // Clear any stale progress notification & obsolete 68 MB AI Pro model if present
         HdNotificationHelper.cancelProgress(appCtx)
+        AiSrModelManager.cleanupObsoleteModels(appCtx)
 
         val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val rawStatus = prefs.getString("status", HdTaskStatus.IDLE.name) ?: HdTaskStatus.IDLE.name

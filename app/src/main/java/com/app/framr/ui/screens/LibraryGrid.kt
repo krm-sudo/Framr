@@ -113,6 +113,8 @@ import com.app.framr.data.SmartCategory
 import androidx.compose.runtime.CompositionLocalProvider
 import com.app.framr.ui.components.GlassCircleButton
 import com.app.framr.ui.components.MorphingLiquidGlassMenu
+import com.app.framr.ui.components.PopupMenuController
+import androidx.compose.runtime.collectAsState
 import com.app.framr.ui.components.liquidMenuTriggerFeedback
 import com.app.framr.ui.components.LocalLiquidBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -206,6 +208,13 @@ fun LibraryGrid(
     val strings = LocalStrings.current
     var showMainMenu by remember { mutableStateOf(false) }
     var showSelectionMenu by remember { mutableStateOf(false) }
+    val menuDismissNonce by PopupMenuController.dismissNonce.collectAsState()
+    LaunchedEffect(menuDismissNonce) {
+        if (menuDismissNonce > 0) {
+            showMainMenu = false
+            showSelectionMenu = false
+        }
+    }
     LaunchedEffect(inSelectionMode) {
         if (!inSelectionMode) showSelectionMenu = false
     }

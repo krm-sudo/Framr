@@ -191,6 +191,8 @@ import com.app.framr.ui.i18n.LocalStrings
 import com.app.framr.data.PrivacyShareHelper
 import com.app.framr.ui.components.GlassCircleButton
 import com.app.framr.ui.components.MorphingLiquidGlassMenu
+import com.app.framr.ui.components.PopupMenuController
+import androidx.compose.runtime.collectAsState
 import com.app.framr.ui.components.liquidMenuTriggerFeedback
 import com.app.framr.ui.components.LiquidMetaballUpwardMenu
 import com.app.framr.ui.components.liquidElasticInteractive
@@ -252,6 +254,12 @@ fun ViewerScreen(
 
     var chromeVisible by remember { mutableStateOf(true) }
     var showMoreMenu by remember { mutableStateOf(false) }
+    val menuDismissNonce by PopupMenuController.dismissNonce.collectAsState()
+    LaunchedEffect(menuDismissNonce) {
+        if (menuDismissNonce > 0) {
+            showMoreMenu = false
+        }
+    }
     var showSpeedPicker by remember { mutableStateOf(false) }
     var showInfo by remember { mutableStateOf(false) }
     var showWallpaperDialog by remember { mutableStateOf(false) }
@@ -1281,6 +1289,9 @@ fun ViewerScreen(
                     else activeOcr.blocks.filter { it.id in selectedOcrBlockIds }.joinToString("\n") { it.text }
                 }
                 var showOcrMenu by remember(currentItem.uri, liveTextActive) { mutableStateOf(false) }
+                LaunchedEffect(menuDismissNonce) {
+                    if (menuDismissNonce > 0) showOcrMenu = false
+                }
                 val ocrChevronRot by animateFloatAsState(
                     targetValue = if (showOcrMenu) 180f else 0f,
                     animationSpec = spring(dampingRatio = 0.56f, stiffness = 360f),

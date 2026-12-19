@@ -2955,3 +2955,16 @@ fun LiquidMetaballUpwardMenu(
         }
     }
 }
+
+/**
+ * Global dismiss signal for all floating Liquid Glass pop-up menus.
+ * Fired automatically whenever the user switches tabs/pages, opens an overlay, or leaves the app.
+ */
+object PopupMenuController {
+    private val _dismissNonce = kotlinx.coroutines.flow.MutableStateFlow(0)
+    val dismissNonce: kotlinx.coroutines.flow.StateFlow<Int> = _dismissNonce
+
+    fun dismissAll() {
+        _dismissNonce.value = _dismissNonce.value + 1
+    }
+}

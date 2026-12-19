@@ -98,6 +98,7 @@ import com.app.framr.data.VaultManager
 import com.app.framr.data.AppLanguage
 import com.app.framr.ui.components.FloatingGlassDock
 import com.app.framr.ui.components.LocalLiquidBackdrop
+import com.app.framr.ui.components.PopupMenuController
 import com.app.framr.ui.i18n.LocalStrings
 import com.app.framr.ui.i18n.stringsFor
 import com.app.framr.ui.components.IosIcons
@@ -362,7 +363,9 @@ private fun FramrRoot(
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, permissionGranted) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+                PopupMenuController.dismissAll()
+            } else if (event == Lifecycle.Event.ON_RESUME) {
                 val nowGranted = hasFullStoragePermission(activity)
                 if (nowGranted != permissionGranted) {
                     permissionGranted = nowGranted
@@ -582,6 +585,11 @@ private fun FramrRoot(
             if (activeSubRoute != null) lastSubRoute = activeSubRoute
             if (activeSmartCategory != null) lastSmartCategory = activeSmartCategory
             if (activeAlbum != null) lastAlbum = activeAlbum
+
+            // Auto-close any open pop-up menu whenever user switches tabs, sub-pages, viewer, or overlays
+            LaunchedEffect(selectedTab, activeSubRoute, showSearch, viewerItems != null, showSwipeCleaner) {
+                PopupMenuController.dismissAll()
+            }
 
             var albumsTabMounted by remember { mutableStateOf(false) }
             var settingsTabMounted by remember { mutableStateOf(false) }

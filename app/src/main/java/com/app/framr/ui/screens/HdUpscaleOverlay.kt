@@ -265,13 +265,7 @@ fun HdUpscaleOverlay(
     val strings = LocalStrings.current
     val isEnglish = strings.setAsWallpaper == "Set as Wallpaper"
 
-    val initialEngine = remember {
-        when {
-            AiSrModelManager.isDownloaded(context, com.app.framr.data.AiSrModel.FAST_GENERAL_V3) -> HdEngineMode.AI_FAST
-            AiSrModelManager.isDownloaded(context, com.app.framr.data.AiSrModel.PRO_X4PLUS) -> HdEngineMode.AI_PRO
-            else -> HdEngineMode.AI_FAST
-        }
-    }
+    val initialEngine = remember { HdEngineMode.AI_FAST }
 
     var selectedEngine by remember { mutableStateOf(initialEngine) }
     var selectedScale by remember { mutableStateOf(HdScale.X2) }
@@ -791,7 +785,7 @@ fun HdUpscaleOverlay(
                     }
                 }
 
-                // Engine Selector: AI Cepat | AI Pro | Instan (LOCKED while processing/downloading/saving)
+                // Engine Selector: AI HD | Instan (LOCKED while processing/downloading/saving)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(7.dp)

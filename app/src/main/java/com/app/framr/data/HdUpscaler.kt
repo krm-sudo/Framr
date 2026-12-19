@@ -31,8 +31,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 enum class HdEngineMode(val labelId: String, val labelEn: String, val aiModel: AiSrModel?) {
-    AI_FAST("AI Cepat", "AI Fast", AiSrModel.FAST_GENERAL_V3),
-    AI_PRO("AI Pro", "AI Pro", AiSrModel.PRO_X4PLUS),
+    AI_FAST("AI HD", "AI HD", AiSrModel.FAST_GENERAL_V3),
     INSTANT("Instan", "Instant", null)
 }
 

@@ -38,6 +38,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.app.framr.ui.components.PopupMenuController
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -100,6 +103,10 @@ fun VaultScreen(
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     var selectionMode by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
+    val menuDismissNonce by PopupMenuController.dismissNonce.collectAsState()
+    LaunchedEffect(menuDismissNonce) {
+        if (menuDismissNonce > 0) showMenu = false
+    }
     var selectedPaths by remember { mutableStateOf<Set<String>>(emptySet()) }
 
     val selectedItems = remember(items, selectedPaths) {

@@ -35,8 +35,8 @@ enum class AiSrModel(
     val maxNeuralInEdge: Int = 768
 ) {
     FAST_GENERAL_V3(
-        titleId = "AI Cepat",
-        titleEn = "AI Fast",
+        titleId = "AI HD",
+        titleEn = "AI HD",
         fileName = "realesr_general_x4v3.onnx",
         downloadUrl = "https://huggingface.co/CoderViking/realesr-general-x4v3-onnx/resolve/main/realesr-general-x4v3.onnx",
         sizeBytes = 4_866_417L,
@@ -45,18 +45,6 @@ enum class AiSrModel(
         nativeScale = 4,
         tileSize = 320,
         maxNeuralInEdge = 1024
-    ),
-    PRO_X4PLUS(
-        titleId = "AI Detail Pro",
-        titleEn = "AI Pro",
-        fileName = "realesrgan_x4plus.onnx",
-        downloadUrl = "https://github.com/Parasaran-Python/pixelclarity-android/releases/download/v1.0.0-models/realesrgan_x4plus.onnx",
-        sizeBytes = 68_622_543L,
-        sizeLabel = "68 MB",
-        sha256 = "f8719e77074a76f7bd152715e936443fe5ef86ceb7933e022a9d08c6a81567f8",
-        nativeScale = 4,
-        tileSize = 192,
-        maxNeuralInEdge = 512
     )
 }
 
@@ -76,6 +64,14 @@ object AiSrModelManager {
     fun isDownloaded(context: Context, model: AiSrModel): Boolean {
         val f = getModelFile(context, model)
         return f.exists() && f.isFile && f.length() > (model.sizeBytes * 80L / 100L)
+    }
+
+    /** Automatically frees the old 68 MB AI Pro model if previously downloaded. */
+    fun cleanupObsoleteModels(context: Context) {
+        runCatching {
+            val oldPro = File(getModelsDir(context), "realesrgan_x4plus.onnx")
+            if (oldPro.exists()) oldPro.delete()
+        }
     }
 
     suspend fun downloadModel(
