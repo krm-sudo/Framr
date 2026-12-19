@@ -9,6 +9,7 @@ import coil.ImageLoaderFactory
 import coil.decode.VideoFrameDecoder
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
+import com.app.framr.data.HdTaskManager
 import com.app.framr.data.TrashCleanupWorker
 import kotlinx.coroutines.Dispatchers
 import java.util.concurrent.TimeUnit
@@ -17,6 +18,7 @@ class FramrApp : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        HdTaskManager.initOnAppStart(this)
         scheduleTrashCleanup()
     }
 

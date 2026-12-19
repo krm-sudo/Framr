@@ -183,7 +183,7 @@ object RealEsrganEngine {
             throw IllegalStateException("Model ${model.fileName} belum diunduh")
         }
 
-        val threads = max(2, min(6, Runtime.getRuntime().availableProcessors()))
+        val threads = max(2, min(4, Runtime.getRuntime().availableProcessors()))
         val opts = OrtSession.SessionOptions().apply {
             setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
             setExecutionMode(OrtSession.SessionOptions.ExecutionMode.SEQUENTIAL)

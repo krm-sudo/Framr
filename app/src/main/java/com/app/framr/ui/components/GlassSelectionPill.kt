@@ -107,7 +107,7 @@ internal class GlassPillMotion(
 
     private var running = false
 
-    private fun clearGlassImmediately() {
+    private fun resetAllPhysics() {
         lifted = false
         isGlassActive = false
         liftXPos = 0.0; liftXVel = 0.0
@@ -132,9 +132,9 @@ internal class GlassPillMotion(
     fun endPress() {
         isPressing = false
         if (!dragging) {
-            clearGlassImmediately()
-            publish()
-            isFlat = !travelActive
+            // Drop lifted state so glass melts fast, while keeping liftX/liftY momentum for BitChord jelly landing!
+            lifted = false
+            start()
         }
     }
 
@@ -149,11 +149,12 @@ internal class GlassPillMotion(
         travelFrom = travelPos
         travelTarget = next.toDouble()
         travelSign = signOfTravel(travelTarget - travelFrom)
-        // Never pop glossy glass on tap release — only show glass while finger is actively pressing
+        // Subtle elastic jelly cushion impulse on tab switch (without lingering glass)
         if (!isPressing && !dragging) {
-            clearGlassImmediately()
+            lifted = false
+            liftXVel += 2.6
+            liftYVel += 3.2
         }
-        publish()
         isFlat = false
         start()
     }
@@ -167,7 +168,7 @@ internal class GlassPillMotion(
         travelActive = false
         dragging = false
         isPressing = false
-        clearGlassImmediately()
+        resetAllPhysics()
         publish()
         isFlat = true
     }
@@ -205,10 +206,9 @@ internal class GlassPillMotion(
         travelVel = 0.0
         travelFrom = from
         travelTarget = next.toDouble()
-        // Kill glossy glass on the exact frame the finger lifts (zero lingering delay)
-        clearGlassImmediately()
-        publish()
-        isFlat = false
+        travelSign = signOfTravel(travelTarget - travelFrom)
+        // Release glass immediately while preserving under-damped BitChord jelly bounce on landing!
+        lifted = false
         start()
     }
 
@@ -253,22 +253,21 @@ internal class GlassPillMotion(
 
         val activelyHeld = (dragging || isPressing) && !reduceMotion
         lifted = activelyHeld
-        isGlassActive = activelyHeld
         val liftTarget = if (lifted) 1.0 else 0.0
-        // Inflate with bouncy under-damped BitChord lift; deflate fast & critically damped on release so zero glossy linger!
-        val liftStiff = if (lifted) LIFT_STIFFNESS else LIFT_DEFLATE_STIFFNESS
-        val liftDampX = if (lifted) LIFT_DAMPING_X else LIFT_DEFLATE_DAMPING
-        val liftDampY = if (lifted) LIFT_DAMPING_Y else LIFT_DEFLATE_DAMPING
-        stepLift(liftXPos, liftXVel, liftTarget, dt, liftStiff, liftDampX).let {
+        // Authentic BitChord under-damped elastic jelly spring for BOTH inflate and landing!
+        // Overshoots slightly below 0 and rebounds like a soft jelly drop landing on the dock.
+        stepLift(liftXPos, liftXVel, liftTarget, dt, LIFT_STIFFNESS, LIFT_DAMPING_X).let {
             liftXPos = it.first; liftXVel = it.second
         }
-        stepLift(liftYPos, liftYVel, liftTarget, dt, liftStiff, liftDampY).let {
+        stepLift(liftYPos, liftYVel, liftTarget, dt, LIFT_STIFFNESS, LIFT_DAMPING_Y).let {
             liftYPos = it.first; liftYVel = it.second
         }
+        // Glossy glass material melts fast on release while physical jelly bounce continues smoothly
         stepLift(liftPos, liftVel, liftTarget, dt, MATERIAL_STIFFNESS, MATERIAL_DAMPING).let {
             liftPos = it.first; liftVel = it.second
         }
-        val liftSettled = !lifted && abs(liftXPos) < 0.02 && abs(liftYPos) < 0.02 && liftPos < 0.02
+        val liftSettled = !lifted && abs(liftXPos) < 0.008 && abs(liftXVel) < 0.04 &&
+            abs(liftYPos) < 0.008 && abs(liftYVel) < 0.04 && liftPos < 0.015
 
         if (travelActive && travelSettled && !dragging) {
             travelActive = false
@@ -323,6 +322,7 @@ internal class GlassPillMotion(
         material = liftPos.coerceIn(0.0, 1.0).toFloat()
         deviation = squash.toFloat()
         glassPresence = (1 - handover).coerceIn(0.0, 1.0).toFloat()
+        isGlassActive = (dragging || isPressing || (glassPresence > 0.04f && material > 0.04f)) && !reduceMotion
     }
 
     private fun travelProgress(): Double {

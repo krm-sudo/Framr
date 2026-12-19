@@ -71,6 +71,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
@@ -89,6 +92,9 @@ import androidx.compose.ui.unit.sp
 import com.app.framr.data.AiSrModelManager
 import com.app.framr.data.HdEngineMode
 import com.app.framr.data.HdNotificationHelper
+import com.app.framr.data.HdTaskStatus
+import com.app.framr.data.HdTaskManager
+import androidx.compose.runtime.collectAsState
 import com.app.framr.data.HdOutputFormat
 import com.app.framr.data.HdPreset
 import com.app.framr.data.HdScale
@@ -109,9 +115,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.math.cos
 import kotlin.math.roundToInt
-import kotlin.math.sin
 
 /**
  * Ultra-lightweight pure-white luminous scan/shimmer veil (zero-lag Compose Canvas, no AGSL blur).
@@ -155,45 +159,94 @@ private fun LightWhiteScanOverlay(modifier: Modifier = Modifier) {
 }
 
 /**
- * Authentic iOS Cupertino 12-spoke spinning ActivityIndicator (pure Canvas, zero lag).
+ * Modern AI-style loading indicator (pure Canvas, zero lag):
+ * - Rotating luminous orbital sweep ring + gently breathing 4-point AI sparkle star in the center.
+ * - Compact mode (`showStar = false`) renders a sleek sweeping arc for buttons.
  */
 @Composable
-private fun IosCupertinoSpinner(
+private fun ModernAiLoader(
     modifier: Modifier = Modifier,
-    size: Dp = 32.dp,
-    color: Color = Color.White
+    size: Dp = 46.dp,
+    color: Color = Color.White,
+    showStar: Boolean = true
 ) {
-    val transition = rememberInfiniteTransition(label = "iosSpinner")
-    val activeSpoke by transition.animateFloat(
+    val transition = rememberInfiniteTransition(label = "modernAiLoader")
+    val angle by transition.animateFloat(
         initialValue = 0f,
-        targetValue = 12f,
+        targetValue = 360f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 900, easing = LinearEasing),
+            animation = tween(durationMillis = 1250, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
-        label = "iosSpinnerStep"
+        label = "aiRingAngle"
+    )
+    val pulse by transition.animateFloat(
+        initialValue = 0.84f,
+        targetValue = 1.12f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 900, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "aiStarPulse"
     )
     Canvas(modifier = modifier.size(size)) {
-        val count = 12
-        val step = activeSpoke.toInt() % count
-        val cx = this.size.width / 2f
-        val cy = this.size.height / 2f
-        val outerR = this.size.minDimension * 0.46f
-        val innerR = this.size.minDimension * 0.24f
-        val strokeW = (this.size.minDimension * 0.088f).coerceAtLeast(1.8f)
-        for (i in 0 until count) {
-            val dist = (step - i + count) % count
-            val alpha = (1f - (dist.toFloat() / count.toFloat()) * 0.80f).coerceIn(0.18f, 1f)
-            val rad = Math.toRadians((i * 30.0) - 90.0)
-            val cosA = cos(rad).toFloat()
-            val sinA = sin(rad).toFloat()
-            drawLine(
-                color = color.copy(alpha = alpha),
-                start = Offset(cx + innerR * cosA, cy + innerR * sinA),
-                end = Offset(cx + outerR * cosA, cy + outerR * sinA),
-                strokeWidth = strokeW,
-                cap = StrokeCap.Round
+        val w = this.size.width
+        val h = this.size.height
+        val cx = w / 2f
+        val cy = h / 2f
+        val minDim = this.size.minDimension
+        val strokeW = (minDim * if (showStar) 0.068f else 0.12f).coerceAtLeast(2f)
+        val ringPad = strokeW * 1.1f
+
+        // Subtle frosted track ring
+        drawCircle(
+            color = color.copy(alpha = 0.18f),
+            radius = (minDim / 2f) - ringPad,
+            center = Offset(cx, cy),
+            style = Stroke(width = strokeW)
+        )
+
+        // Luminous rotating sweep arc
+        rotate(degrees = angle, pivot = Offset(cx, cy)) {
+            drawArc(
+                brush = Brush.sweepGradient(
+                    0.0f to Color.Transparent,
+                    0.55f to color.copy(alpha = 0.25f),
+                    0.88f to color.copy(alpha = 0.95f),
+                    1.0f to color
+                ),
+                startAngle = 0f,
+                sweepAngle = 290f,
+                useCenter = false,
+                topLeft = Offset(ringPad, ringPad),
+                size = androidx.compose.ui.geometry.Size(w - ringPad * 2f, h - ringPad * 2f),
+                style = Stroke(width = strokeW, cap = StrokeCap.Round)
             )
+        }
+
+        if (showStar) {
+            // Soft central halo + crisp breathing 4-point AI sparkle star
+            val r = minDim * 0.24f * pulse
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(color.copy(alpha = 0.36f), Color.Transparent),
+                    center = Offset(cx, cy),
+                    radius = r * 1.55f
+                ),
+                radius = r * 1.55f,
+                center = Offset(cx, cy)
+            )
+            val star = Path().apply {
+                moveTo(cx, cy - r)
+                quadraticTo(cx, cy, cx + r, cy)
+                quadraticTo(cx, cy, cx, cy + r)
+                quadraticTo(cx, cy, cx - r, cy)
+                quadraticTo(cx, cy, cx, cy - r)
+                close()
+            }
+            rotate(degrees = -angle * 0.25f, pivot = Offset(cx, cy)) {
+                drawPath(path = star, color = color.copy(alpha = 0.96f))
+            }
         }
     }
 }
@@ -229,18 +282,29 @@ fun HdUpscaleOverlay(
     var isDownloadingModel by remember { mutableStateOf(false) }
     var downloadPercent by remember { mutableIntStateOf(0) }
 
+    val hdTask by HdTaskManager.state.collectAsState()
+    val isThisItemRunning = hdTask.status == HdTaskStatus.RUNNING && hdTask.itemUri == item.uri.toString()
+    val isAnyTaskRunning = hdTask.status == HdTaskStatus.RUNNING
+
     val sessionCache = remember(item.uri) { mutableMapOf<String, HdUpscaleResult>() }
     var sourcePreviewBitmap by remember(item.uri) { mutableStateOf<Bitmap?>(null) }
     var result by remember { mutableStateOf<HdUpscaleResult?>(null) }
-    var isProcessing by remember { mutableStateOf(false) }
-    var progressPercent by remember { mutableIntStateOf(0) }
-    var progressLabel by remember { mutableStateOf("") }
+    val isProcessing = isThisItemRunning
+    val progressPercent = if (isThisItemRunning) hdTask.percent else 0
+    val progressLabel = if (isThisItemRunning) hdTask.statusText else ""
     var isSaving by remember { mutableStateOf(false) }
     var splitFraction by remember { mutableFloatStateOf(0.5f) }
     var isZoomedIn by remember { mutableStateOf(false) }
 
-    // Manual trigger: NEVER auto-start HD processing until user picks engine + 2x/4x and taps "Proses HD"
-    var processRequestId by remember { mutableIntStateOf(0) }
+    // Sync completed result from app-scoped HdTaskManager if this photo just finished in background
+    LaunchedEffect(hdTask.status, hdTask.result, item.uri) {
+        if (hdTask.status == HdTaskStatus.COMPLETED && hdTask.itemUri == item.uri.toString() && hdTask.result != null) {
+            val doneRes = hdTask.result!!
+            val key = "${selectedEngine.name}_${selectedScale.name}_${selectedPreset.name}_${selectedFormat.name}"
+            sessionCache[key] = doneRes
+            result = doneRes
+        }
+    }
 
     val isControlsLocked = isProcessing || isDownloadingModel || isSaving
 
@@ -319,90 +383,24 @@ fun HdUpscaleOverlay(
     )
 
     BackHandler(enabled = true) {
-        if (!isControlsLocked) onDismiss()
+        if (!isDownloadingModel && !isSaving) {
+            if (isProcessing) {
+                Toast.makeText(
+                    context,
+                    if (isEnglish) "HD processing continues in background (check Settings)"
+                    else "Proses HD tetap berjalan di latar belakang (cek di Setelan)",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+            onDismiss()
+        }
     }
 
     DisposableEffect(Unit) {
         onDispose {
-            HdNotificationHelper.cancelProgress(context)
-            result = null
+            // Do NOT cancel HdTaskManager here — allow background HD task to continue cleanly!
             sessionCache.clear()
         }
-    }
-
-    // Runs ONLY when user explicitly taps "Proses HD" (processRequestId > 0)
-    LaunchedEffect(processRequestId) {
-        if (processRequestId <= 0) return@LaunchedEffect
-        if (needsModelDownload) return@LaunchedEffect
-
-        val runEngine = selectedEngine
-        val runScale = selectedScale
-        val runPreset = selectedPreset
-        val runFormat = selectedFormat
-        val exactKey = "${runEngine.name}_${runScale.name}_${runPreset.name}_${runFormat.name}"
-
-        isProcessing = true
-        progressPercent = 0
-        progressLabel = if (runEngine.aiModel != null) {
-            if (isEnglish) "Starting Real-ESRGAN AI…" else "Memulai AI Real-ESRGAN…"
-        } else {
-            if (isEnglish) "Enhancing HD…" else "Meningkatkan HD…"
-        }
-        HdNotificationHelper.showProgress(
-            context = context,
-            percent = 0,
-            status = progressLabel,
-            previewThumb = sourcePreviewBitmap,
-            isEnglish = isEnglish,
-            force = true
-        )
-        val computed = try {
-            HdUpscaler.process(
-                context = context,
-                item = item,
-                scale = runScale,
-                preset = runPreset,
-                format = runFormat,
-                engineMode = runEngine,
-                onProgress = { pct, status ->
-                    progressPercent = pct
-                    progressLabel = status
-                    HdNotificationHelper.showProgress(
-                        context = context,
-                        percent = pct,
-                        status = status,
-                        previewThumb = sourcePreviewBitmap,
-                        isEnglish = isEnglish
-                    )
-                }
-            )
-        } catch (c: CancellationException) {
-            HdNotificationHelper.cancelProgress(context)
-            throw c
-        } catch (t: Throwable) {
-            HdNotificationHelper.cancelProgress(context)
-            Toast.makeText(
-                context,
-                if (isEnglish) "AI failed, please try Instant mode" else "AI gagal, silakan coba mode Instan",
-                Toast.LENGTH_SHORT
-            ).show()
-            null
-        }
-        if (computed != null) {
-            sessionCache[exactKey] = computed
-            result = computed
-            HdNotificationHelper.showComplete(
-                context = context,
-                scaleLabel = runScale.label,
-                outputWidth = computed.outputWidth,
-                outputHeight = computed.outputHeight,
-                previewThumb = computed.enhancedPreview,
-                isEnglish = isEnglish
-            )
-        } else {
-            HdNotificationHelper.cancelProgress(context)
-        }
-        isProcessing = false
     }
 
     val hdBackdrop = rememberLayerBackdrop()
@@ -486,9 +484,10 @@ fun HdUpscaleOverlay(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         LightWhiteScanOverlay(modifier = Modifier.fillMaxSize())
-                                        IosCupertinoSpinner(
-                                            size = 34.dp,
-                                            color = Color.White
+                                        ModernAiLoader(
+                                            size = 48.dp,
+                                            color = Color.White,
+                                            showStar = true
                                         )
                                     }
                                 }
@@ -625,7 +624,7 @@ fun HdUpscaleOverlay(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Box(modifier = Modifier.alpha(if (isControlsLocked) 0.45f else 1f)) {
+                Box(modifier = Modifier.alpha(if (isDownloadingModel || isSaving) 0.45f else 1f)) {
                     GlassCircleButton(
                         icon = Icons.Rounded.Close,
                         contentDescription = if (isEnglish) "Close" else "Tutup",
@@ -635,7 +634,19 @@ fun HdUpscaleOverlay(
                         size = 44.dp,
                         iconSize = 22.dp,
                         darkOverride = true,
-                        onClick = { if (!isControlsLocked) onDismiss() }
+                        onClick = {
+                            if (!isDownloadingModel && !isSaving) {
+                                if (isProcessing) {
+                                    Toast.makeText(
+                                        context,
+                                        if (isEnglish) "HD processing continues in background (check Settings)"
+                                        else "Proses HD tetap berjalan di latar belakang (cek di Setelan)",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                                onDismiss()
+                            }
+                        }
                     )
                 }
 
@@ -909,37 +920,71 @@ fun HdUpscaleOverlay(
                         }
                     }
                 } else if (isProcessing) {
-                    // Locked Processing state button
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFF0A84FF).copy(alpha = 0.35f)),
-                        contentAlignment = Alignment.Center
+                    // Processing status pill + explicit "Batal" (Cancel) button
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF0A84FF).copy(alpha = 0.35f)),
+                            contentAlignment = Alignment.Center
                         ) {
-                            IosCupertinoSpinner(
-                                size = 18.dp,
-                                color = Color.White
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(9.dp)
+                            ) {
+                                ModernAiLoader(
+                                    size = 18.dp,
+                                    color = Color.White,
+                                    showStar = false
+                                )
+                                Text(
+                                    text = if (progressPercent > 0) {
+                                        if (isEnglish) "Processing ($progressPercent%)…" else "Memproses ($progressPercent%)…"
+                                    } else {
+                                        if (isEnglish) "Processing…" else "Memproses…"
+                                    },
+                                    color = Color.White,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .height(48.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFFF453A).copy(alpha = 0.88f))
+                                .bouncyClickable(pressedScale = 0.94f) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    HdTaskManager.cancelTask(context, isEnglish)
+                                    Toast.makeText(
+                                        context,
+                                        if (isEnglish) "HD processing cancelled" else "Proses HD dibatalkan",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                                .padding(horizontal = 20.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
                             Text(
-                                text = if (progressPercent > 0) {
-                                    if (isEnglish) "Processing HD ($progressPercent%)…" else "Memproses HD ($progressPercent%)…"
-                                } else {
-                                    if (isEnglish) "Processing HD…" else "Memproses HD…"
-                                },
+                                text = if (isEnglish) "Cancel" else "Batal",
                                 color = Color.White,
-                                fontSize = 14.5.sp,
+                                fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold
                             )
                         }
                     }
                 } else if (result == null) {
-                    // Explicit "Proses HD" CTA — starts Gemini Liquid Mesh + Real-ESRGAN only when user taps!
+                    // Explicit "Proses HD" CTA — starts app-scoped HdTaskManager only when user taps!
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -955,8 +1000,36 @@ fun HdUpscaleOverlay(
                             )
                             .bouncyClickable(pressedScale = 0.97f) {
                                 if (isControlsLocked) return@bouncyClickable
+                                if (isAnyTaskRunning) {
+                                    Toast.makeText(
+                                        context,
+                                        if (isEnglish) "Another HD task is running (check Settings)"
+                                        else "Proses HD lain sedang berjalan (cek di Setelan)",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                    return@bouncyClickable
+                                }
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                processRequestId++
+                                HdTaskManager.startTask(
+                                    context = context,
+                                    item = item,
+                                    scale = selectedScale,
+                                    preset = selectedPreset,
+                                    format = selectedFormat,
+                                    engineMode = selectedEngine,
+                                    previewThumb = sourcePreviewBitmap,
+                                    isEnglish = isEnglish,
+                                    onFailed = {
+                                        scope.launch(Dispatchers.Main) {
+                                            Toast.makeText(
+                                                context,
+                                                if (isEnglish) "AI failed, please try Instant mode"
+                                                else "AI gagal, silakan coba mode Instan",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                    }
+                                )
                             },
                         contentAlignment = Alignment.Center
                     ) {
@@ -997,6 +1070,7 @@ fun HdUpscaleOverlay(
                                     val savedUri = HdUpscaler.saveToGallery(context, item, toSave)
                                     isSaving = false
                                     if (savedUri != null) {
+                                        HdTaskManager.markSaved(context, isEnglish)
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                         Toast.makeText(
                                             context,
@@ -1019,9 +1093,10 @@ fun HdUpscaleOverlay(
                         contentAlignment = Alignment.Center
                     ) {
                         if (isSaving) {
-                            IosCupertinoSpinner(
+                            ModernAiLoader(
                                 size = 20.dp,
-                                color = Color.Black
+                                color = Color.Black,
+                                showStar = false
                             )
                         } else {
                             Row(

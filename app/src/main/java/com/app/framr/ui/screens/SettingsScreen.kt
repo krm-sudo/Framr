@@ -104,6 +104,14 @@ import com.app.framr.data.AppIconVariant
 import com.app.framr.data.AppLanguage
 import com.app.framr.ui.i18n.LocalStrings
 import com.app.framr.data.FramrSettings
+import kotlinx.coroutines.launch
+import com.app.framr.data.HdTaskStatus
+import com.app.framr.data.HdTaskManager
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.collectAsState
+import androidx.compose.material3.LinearProgressIndicator
+import android.widget.Toast
 import com.app.framr.data.ScrollDateMode
 import com.app.framr.data.ThemeMode
 import androidx.compose.runtime.CompositionLocalProvider
@@ -186,6 +194,219 @@ fun SettingsScreen(
                         subtitle = if (isId) "${strings.itemsCount(trashCount)} · hapus otomatis 15 hari" else "${strings.itemsCount(trashCount)} · auto-delete in 15 days",
                         onClick = onOpenTrash
                     )
+                }
+            }
+        }
+
+        // Group 1.5: HD Process Manager (live background status, cancel, save & history)
+        item {
+            val hdTask by HdTaskManager.state.collectAsState()
+            val hdScope = rememberCoroutineScope()
+            var isSavingFromSettings by remember { mutableStateOf(false) }
+
+            val statusLabel = when (hdTask.status) {
+                HdTaskStatus.IDLE -> if (isId) "Siaga" else "Idle"
+                HdTaskStatus.RUNNING -> if (isId) "Memproses ${hdTask.percent}%" else "Processing ${hdTask.percent}%"
+                HdTaskStatus.COMPLETED -> if (hdTask.isSaved) {
+                    if (isId) "Tersimpan" else "Saved"
+                } else {
+                    if (isId) "Selesai" else "Completed"
+                }
+                HdTaskStatus.CANCELLED -> if (isId) "Dibatalkan" else "Cancelled"
+                HdTaskStatus.INTERRUPTED -> if (isId) "Terhenti" else "Interrupted"
+                HdTaskStatus.FAILED -> if (isId) "Gagal" else "Failed"
+            }
+
+            val badgeColor = when (hdTask.status) {
+                HdTaskStatus.RUNNING -> Color(0xFF0A84FF)
+                HdTaskStatus.COMPLETED -> Color(0xFF30D158)
+                HdTaskStatus.CANCELLED, HdTaskStatus.INTERRUPTED -> Color(0xFFFF9F0A)
+                HdTaskStatus.FAILED -> Color(0xFFFF453A)
+                HdTaskStatus.IDLE -> muted
+            }
+
+            SettingsSection(title = if (isId) "MANAJEMEN PROSES HD" else "HD PROCESS MANAGER") {
+                SettingsCard {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = if (hdTask.status == HdTaskStatus.IDLE) onBg else badgeColor,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Column {
+                                    Text(
+                                        text = if (hdTask.status == HdTaskStatus.IDLE) {
+                                            if (isId) "Tidak ada proses HD aktif" else "No active HD process"
+                                        } else {
+                                            hdTask.itemName.ifBlank { if (isId) "Foto HD" else "HD Photo" }
+                                        },
+                                        color = onBg,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    val subLine = if (hdTask.status == HdTaskStatus.IDLE) {
+                                        if (isId) "Pantau progres, hasil selesai, atau batalkan proses HD di sini"
+                                        else "Monitor progress, completed results, or cancel HD jobs here"
+                                    } else {
+                                        val meta = listOf(hdTask.engineLabel, hdTask.scaleLabel)
+                                            .filter { it.isNotBlank() }
+                                            .joinToString(" · ")
+                                        val resInfo = if (hdTask.status == HdTaskStatus.COMPLETED && hdTask.outputWidth > 0) {
+                                            " · ${hdTask.outputWidth}×${hdTask.outputHeight}"
+                                        } else ""
+                                        val detail = hdTask.statusText.ifBlank { "" }
+                                        listOf(meta + resInfo, detail).filter { it.isNotBlank() }.joinToString(" — ")
+                                    }
+                                    Text(
+                                        text = subLine,
+                                        color = muted,
+                                        fontSize = 12.5.sp,
+                                        lineHeight = 16.sp,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .padding(start = 8.dp)
+                                    .clip(CircleShape)
+                                    .background(badgeColor.copy(alpha = 0.16f))
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = statusLabel,
+                                    color = badgeColor,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                        if (hdTask.status == HdTaskStatus.RUNNING) {
+                            LinearProgressIndicator(
+                                progress = { (hdTask.percent / 100f).coerceIn(0f, 1f) },
+                                color = Color(0xFF0A84FF),
+                                trackColor = onBg.copy(alpha = 0.12f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(5.dp)
+                                    .clip(CircleShape)
+                            )
+                        }
+
+                        if (hdTask.status != HdTaskStatus.IDLE) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (hdTask.status == HdTaskStatus.RUNNING) {
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(38.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFFFF453A).copy(alpha = 0.16f))
+                                            .bouncyClickable(pressedScale = 0.96f) {
+                                                HdTaskManager.cancelTask(context, !isId)
+                                                Toast.makeText(
+                                                    context,
+                                                    if (isId) "Proses HD dibatalkan" else "HD process cancelled",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = if (isId) "Batalkan Proses" else "Cancel Process",
+                                            color = Color(0xFFFF453A),
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                } else {
+                                    if (hdTask.status == HdTaskStatus.COMPLETED && !hdTask.isSaved && hdTask.result != null) {
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(38.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(0xFF0A84FF))
+                                                .bouncyClickable(pressedScale = 0.96f) {
+                                                    if (isSavingFromSettings) return@bouncyClickable
+                                                    isSavingFromSettings = true
+                                                    hdScope.launch {
+                                                        val uri = HdTaskManager.saveCompletedToGallery(context, !isId)
+                                                        isSavingFromSettings = false
+                                                        Toast.makeText(
+                                                            context,
+                                                            if (uri != null) {
+                                                                if (isId) "Foto HD tersimpan di Pictures/Framr HD"
+                                                                else "HD photo saved to Pictures/Framr HD"
+                                                            } else {
+                                                                if (isId) "Gagal menyimpan foto HD"
+                                                                else "Failed to save HD photo"
+                                                            },
+                                                            Toast.LENGTH_SHORT
+                                                        ).show()
+                                                    }
+                                                },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = if (isSavingFromSettings) {
+                                                    if (isId) "Menyimpan…" else "Saving…"
+                                                } else {
+                                                    if (isId) "Simpan ke Galeri" else "Save to Gallery"
+                                                },
+                                                color = Color.White,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(38.dp)
+                                            .clip(CircleShape)
+                                            .background(onBg.copy(alpha = 0.08f))
+                                            .bouncyClickable(pressedScale = 0.96f) {
+                                                HdTaskManager.clearHistory(context)
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = if (isId) "Bersihkan Status" else "Clear Status",
+                                            color = onBg.copy(alpha = 0.82f),
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
