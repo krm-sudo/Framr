@@ -30,6 +30,12 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
+enum class HdEngineMode(val labelId: String, val labelEn: String, val aiModel: AiSrModel?) {
+    AI_FAST("AI Cepat", "AI Fast", AiSrModel.FAST_6B),
+    AI_PRO("AI Pro", "AI Pro", AiSrModel.PRO_X4PLUS),
+    INSTANT("Instan", "Instant", null)
+}
+
 enum class HdScale(val factor: Int, val label: String) {
     X2(2, "2× HD"),
     X4(4, "4× Ultra HD")
@@ -111,7 +117,9 @@ object HdUpscaler {
         item: MediaItem,
         scale: HdScale,
         preset: HdPreset,
-        format: HdOutputFormat
+        format: HdOutputFormat,
+        engineMode: HdEngineMode = HdEngineMode.INSTANT,
+        onProgress: (percent: Int, statusText: String) -> Unit = { _, _ -> }
     ): HdUpscaleResult? = withContext(Dispatchers.Default) {
         val source = decodeOrientedBitmap(context, item) ?: return@withContext null
         coroutineContext.ensureActive()
@@ -132,43 +140,74 @@ object HdUpscaler {
         val outW = (origW * effectiveScale).roundToInt().coerceIn(origW, MAX_OUTPUT_EDGE)
         val outH = (origH * effectiveScale).roundToInt().coerceIn(origH, MAX_OUTPUT_EDGE)
 
-        // Prepare source pixels
-        val srcPixels = IntArray(origW * origH)
-        source.getPixels(srcPixels, 0, origW, 0, 0, origW, origH)
-        coroutineContext.ensureActive()
-
-        // Step 1: Edge-preserving 3x3 bilateral denoise (cleans JPEG blocks/noise before upscaling)
-        val denoised = if (preset.denoiseStrength > 0.05f) {
-            bilateralDenoise3x3(srcPixels, origW, origH, preset.denoiseStrength)
+        val aiModel = engineMode.aiModel
+        val fullEnhancedBitmap = if (aiModel != null && AiSrModelManager.isDownloaded(context, aiModel)) {
+            onProgress(5, "Menjalankan AI Real-ESRGAN…")
+            val neuralBmp = RealEsrganEngine.upscaleTiled(
+                context = context,
+                inputBitmap = source,
+                model = aiModel,
+                targetWidth = outW,
+                targetHeight = outH,
+                onTileProgress = { done, total, pct ->
+                    onProgress(pct, "AI Super-Resolution · Tile $done/$total ($pct%)")
+                }
+            )
+            // Optional gentle clarity finishing when user picks Crisp preset
+            if (preset == HdPreset.CRISP) {
+                val px = IntArray(outW * outH)
+                neuralBmp.getPixels(px, 0, outW, 0, 0, outW, outH)
+                val finished = enhanceDetailAndClarity(
+                    pixels = px,
+                    width = outW,
+                    height = outH,
+                    sharpAmount = 0.35f,
+                    clarityAmount = 0.14f,
+                    threshold = 6,
+                    saturationBoost = 1.03f
+                )
+                neuralBmp.setPixels(finished, 0, outW, 0, 0, outW, outH)
+            }
+            neuralBmp
         } else {
-            srcPixels
+            onProgress(20, "Membersihkan noise…")
+            val srcPixels = IntArray(origW * origH)
+            source.getPixels(srcPixels, 0, origW, 0, 0, origW, origH)
+            coroutineContext.ensureActive()
+
+            val denoised = if (preset.denoiseStrength > 0.05f) {
+                bilateralDenoise3x3(srcPixels, origW, origH, preset.denoiseStrength)
+            } else {
+                srcPixels
+            }
+            coroutineContext.ensureActive()
+
+            onProgress(55, "Upscale Lanczos-3…")
+            val upscaled = if (outW != origW || outH != origH) {
+                lanczos3Resize(denoised, origW, origH, outW, outH)
+            } else {
+                denoised.copyOf()
+            }
+            coroutineContext.ensureActive()
+
+            onProgress(82, "Menajamkan detail…")
+            val enhanced = enhanceDetailAndClarity(
+                pixels = upscaled,
+                width = outW,
+                height = outH,
+                sharpAmount = preset.sharpAmount,
+                clarityAmount = preset.clarityAmount,
+                threshold = preset.sharpThreshold,
+                saturationBoost = preset.saturationBoost
+            )
+            coroutineContext.ensureActive()
+
+            val bmp = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+            bmp.setPixels(enhanced, 0, outW, 0, 0, outW, outH)
+            bmp
         }
         coroutineContext.ensureActive()
-
-        // Step 2: True separable Lanczos-3 upscale
-        val upscaled = if (outW != origW || outH != origH) {
-            lanczos3Resize(denoised, origW, origH, outW, outH)
-        } else {
-            denoised.copyOf()
-        }
-        coroutineContext.ensureActive()
-
-        // Step 3: Multi-band Adaptive Unsharp Mask + Local Micro-Contrast + Vibrancy
-        val enhanced = enhanceDetailAndClarity(
-            pixels = upscaled,
-            width = outW,
-            height = outH,
-            sharpAmount = preset.sharpAmount,
-            clarityAmount = preset.clarityAmount,
-            threshold = preset.sharpThreshold,
-            saturationBoost = preset.saturationBoost
-        )
-        coroutineContext.ensureActive()
-
-        // Build full-resolution enhanced Bitmap
-        val fullEnhancedBitmap = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
-        fullEnhancedBitmap.setPixels(enhanced, 0, outW, 0, 0, outW, outH)
-        coroutineContext.ensureActive()
+        onProgress(96, "Menyusun hasil HD…")
 
         // Step 4: Encode to exact high-quality byte buffer so UI displays real output size
         val baos = ByteArrayOutputStream(max(256 * 1024, (origBytes * 2).toInt().coerceAtMost(8 * 1024 * 1024)))

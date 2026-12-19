@@ -97,6 +97,7 @@ import com.app.framr.data.VaultItem
 import com.app.framr.data.VaultManager
 import com.app.framr.data.AppLanguage
 import com.app.framr.ui.components.FloatingGlassDock
+import com.app.framr.ui.components.LocalLiquidBackdrop
 import com.app.framr.ui.i18n.LocalStrings
 import com.app.framr.ui.i18n.stringsFor
 import com.app.framr.ui.components.IosIcons
@@ -541,7 +542,8 @@ private fun FramrRoot(
     }
 
     CompositionLocalProvider(
-        LocalStrings provides strings
+        LocalStrings provides strings,
+        LocalLiquidBackdrop provides rootBackdrop
     ) {
     Box(modifier = Modifier.fillMaxSize()) {
         Box(

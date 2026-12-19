@@ -26,6 +26,7 @@ import android.graphics.BitmapFactory
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
@@ -134,6 +135,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import android.graphics.RenderEffect as AndroidRenderEffect
 import android.graphics.RuntimeShader
 import androidx.compose.ui.graphics.asComposeRenderEffect
@@ -330,11 +332,20 @@ fun ViewerScreen(
         }
     }
 
+    val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val viewerBgColor by animateColorAsState(
+        targetValue = if (chromeVisible) MaterialTheme.colorScheme.background else Color.Black,
+        animationSpec = tween(220),
+        label = "viewerBgFrame"
+    )
+    val chromeFg = if (isDarkTheme) Color.White else Color(0xFF111113)
+    val chromeMuted = if (isDarkTheme) Color.White.copy(alpha = 0.76f) else Color(0xFF3C3C43).copy(alpha = 0.78f)
+
     CompositionLocalProvider(LocalLiquidBackdrop provides viewerBackdrop) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(viewerBgColor)
     ) {
         // HorizontalPager for seamless swipe left/right between photos & videos!
         HorizontalPager(
@@ -379,6 +390,7 @@ fun ViewerScreen(
                     hazeState = hazeState,
                     liquidGlassEnabled = liquidGlassEnabled,
                     reduceDynamicBlur = reduceDynamicBlur,
+                    isDarkTheme = isDarkTheme,
                     onToggleChrome = { chromeVisible = !chromeVisible },
                     onPlaybackStateChange = { playing, posMs ->
                         if (isActivePage) {
@@ -429,7 +441,7 @@ fun ViewerScreen(
                     hazeState = hazeState,
                     liquidGlassEnabled = liquidGlassEnabled,
                     reduceDynamicBlur = reduceDynamicBlur,
-                    darkOverride = true,
+                    darkOverride = isDarkTheme,
                     size = 50.dp,
                     iconSize = 26.dp,
                     onClick = onClose
@@ -450,19 +462,19 @@ fun ViewerScreen(
                         verticalArrangement = Arrangement.Center,
                         modifier = Modifier
                             .height(50.dp)
-                            .shadow(16.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.45f))
+                            .shadow(16.dp, CircleShape, ambientColor = Color.Black.copy(alpha = if (isDarkTheme) 0.45f else 0.14f))
                             .liquidGlass(
                                 hazeState = hazeState,
                                 liquidGlassEnabled = liquidGlassEnabled,
                                 reduceDynamicBlur = reduceDynamicBlur,
                                 shape = CircleShape,
-                                darkOverride = true
+                                darkOverride = isDarkTheme
                             )
                             .padding(horizontal = 20.dp)
                     ) {
                         Text(
                             text = dateTitle,
-                            color = Color.White,
+                            color = chromeFg,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold,
                             lineHeight = 18.sp,
@@ -470,7 +482,7 @@ fun ViewerScreen(
                         )
                         Text(
                             text = timeSub,
-                            color = Color.White.copy(alpha = 0.76f),
+                            color = chromeMuted,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
                             lineHeight = 14.sp,
@@ -485,7 +497,7 @@ fun ViewerScreen(
                     hazeState = hazeState,
                     liquidGlassEnabled = liquidGlassEnabled,
                     reduceDynamicBlur = reduceDynamicBlur,
-                    darkOverride = true,
+                    darkOverride = isDarkTheme,
                     size = 50.dp,
                     iconSize = 26.dp,
                     modifier = Modifier.liquidMenuTriggerFeedback(expanded = showMoreMenu, direction = 1f),
@@ -624,10 +636,10 @@ fun ViewerScreen(
                                             alpha = if (isCurrent) 1f else 0.80f
                                         }
                                         .clip(shape)
-                                        .background(Color(0xFF1E1E22))
+                                        .background(if (isDarkTheme) Color(0xFF1E1E22) else Color(0xFFE5E5EA))
                                         .border(
-                                            width = if (isCurrent) 1.2.dp else 0.5.dp,
-                                            color = if (isCurrent) Color.White.copy(alpha = 0.82f) else Color.White.copy(alpha = 0.14f),
+                                            width = if (isCurrent) 1.4.dp else 0.5.dp,
+                                            color = if (isCurrent) chromeFg.copy(alpha = 0.85f) else chromeFg.copy(alpha = 0.16f),
                                             shape = shape
                                         )
                                 ) {
@@ -652,12 +664,12 @@ fun ViewerScreen(
                         .padding(horizontal = 16.dp)
                 ) {
                     val isWideScreen = maxWidth >= 380.dp
-                    val orbSize = if (isWideScreen) 54.dp else 50.dp
-                    val orbIconSize = if (isWideScreen) 27.dp else 25.dp
-                    val maxCenterWidth = (maxWidth - orbSize * 2 - 22.dp).coerceAtLeast(168.dp)
-                    val pillHPad = if (isWideScreen) 12.dp else 10.dp
-                    val slotWidth = ((maxCenterWidth - pillHPad * 2) / 4f).coerceIn(42.dp, 50.dp)
-                    val slotIconSize = if (isWideScreen) 26.dp else 24.dp
+                    val orbSize = if (isWideScreen) 54.dp else 52.dp
+                    val orbIconSize = if (isWideScreen) 29.dp else 27.dp
+                    val maxCenterWidth = (maxWidth - orbSize * 2 - 20.dp).coerceAtLeast(172.dp)
+                    val pillHPad = 8.dp
+                    val slotWidth = ((maxCenterWidth - pillHPad * 2) / 3.6f).coerceIn(44.dp, 54.dp)
+                    val slotIconSize = if (isWideScreen) 27.dp else 25.dp
 
                     // Single unified liquid spring drives width + scale + alpha in lockstep (60fps silky morph)
                     val screenshotReveal by animateFloatAsState(
@@ -679,32 +691,32 @@ fun ViewerScreen(
                             hazeState = hazeState,
                             liquidGlassEnabled = liquidGlassEnabled,
                             reduceDynamicBlur = reduceDynamicBlur,
-                            darkOverride = true,
+                            darkOverride = isDarkTheme,
                             size = orbSize,
                             iconSize = orbIconSize,
                             onClick = { shareItem(currentItem) }
                         )
 
-                        // Center Liquid Glass pill: Favorit · Info · Edit · Pindah · (+Screenshot Frame saat video di-pause)
+                        // Center Liquid Glass pill: Favorit · Info · Edit · (+Screenshot Frame saat video di-pause)
                         Row(
                             modifier = Modifier
                                 .height(orbSize)
-                                .shadow(18.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.58f))
+                                .shadow(18.dp, CircleShape, ambientColor = Color.Black.copy(alpha = if (isDarkTheme) 0.58f else 0.16f))
                                 .liquidGlass(
                                     hazeState = hazeState,
                                     liquidGlassEnabled = liquidGlassEnabled,
                                     reduceDynamicBlur = reduceDynamicBlur,
                                     shape = CircleShape,
-                                    darkOverride = true
+                                    darkOverride = isDarkTheme
                                 )
                                 .padding(horizontal = pillHPad),
-                            horizontalArrangement = Arrangement.Center,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             ViewerDockIcon(
                                 icon = if (isFavorite) IosIcons.HeartFilled else IosIcons.Heart,
                                 contentDescription = strings.favorite,
-                                tint = if (isFavorite) Color(0xFFFF375F) else Color.White,
+                                tint = if (isFavorite) Color(0xFFFF375F) else chromeFg,
                                 slotSize = slotWidth,
                                 iconSize = slotIconSize
                             ) {
@@ -713,7 +725,7 @@ fun ViewerScreen(
                             ViewerDockIcon(
                                 icon = IosIcons.InfoCircle,
                                 contentDescription = strings.mediaInfo,
-                                tint = Color.White,
+                                tint = chromeFg,
                                 slotSize = slotWidth,
                                 iconSize = slotIconSize
                             ) {
@@ -722,7 +734,7 @@ fun ViewerScreen(
                             ViewerDockIcon(
                                 icon = IosIcons.Settings,
                                 contentDescription = if (currentItem.isVideo) strings.trimVideo else strings.editPhoto,
-                                tint = Color.White,
+                                tint = chromeFg,
                                 slotSize = slotWidth,
                                 iconSize = slotIconSize
                             ) {
@@ -744,7 +756,7 @@ fun ViewerScreen(
                                     ViewerDockIcon(
                                         icon = IosIcons.CameraFrame,
                                         contentDescription = strings.screenshotFrame,
-                                        tint = Color.White,
+                                        tint = chromeFg,
                                         slotSize = slotWidth,
                                         iconSize = slotIconSize
                                     ) {
@@ -797,7 +809,7 @@ fun ViewerScreen(
                             hazeState = hazeState,
                             liquidGlassEnabled = liquidGlassEnabled,
                             reduceDynamicBlur = reduceDynamicBlur,
-                            darkOverride = true,
+                            darkOverride = isDarkTheme,
                             size = orbSize,
                             iconSize = orbIconSize,
                             onClick = { showTrashConfirm = true }
@@ -829,7 +841,7 @@ fun ViewerScreen(
             reduceDynamicBlur = reduceDynamicBlur,
             buttonSize = 50.dp,
             menuWidth = 248.dp,
-            darkOverride = true,
+            darkOverride = isDarkTheme,
             verticalPadding = 8.dp,
             modifier = Modifier
                 .align(Alignment.TopEnd)
@@ -838,11 +850,13 @@ fun ViewerScreen(
         ) {
             run {
                 run {
+                    val iosBlue = if (isDarkTheme) Color(0xFF0A84FF) else Color(0xFF007AFF)
                     if (currentItem.isVideo) {
                         GlassMenuRow(
                             icon = Icons.Rounded.Speed,
                             label = strings.speed,
                             trailingText = if (playbackSpeed == 1f) strings.normal else "${playbackSpeed}×",
+                            tint = chromeFg,
                             onClick = { showSpeedPicker = !showSpeedPicker }
                         )
                         AnimatedVisibility(visible = showSpeedPicker) {
@@ -859,7 +873,7 @@ fun ViewerScreen(
                                             .weight(1f)
                                             .clip(CircleShape)
                                             .background(
-                                                if (active) Color.White else Color.White.copy(alpha = 0.12f)
+                                                if (active) iosBlue else chromeFg.copy(alpha = 0.12f)
                                             )
                                             .bouncyClickable(pressedScale = 0.88f) {
                                                 playbackSpeed = spd
@@ -871,7 +885,7 @@ fun ViewerScreen(
                                     ) {
                                         Text(
                                             text = if (spd == 1f) "1×" else "${spd}×",
-                                            color = if (active) Color.Black else Color.White,
+                                            color = if (active) Color.White else chromeFg,
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             maxLines = 1
@@ -884,15 +898,17 @@ fun ViewerScreen(
                         GlassMenuRow(
                             icon = Icons.Rounded.AutoAwesome,
                             label = strings.enhanceHd,
+                            tint = chromeFg,
                             onClick = {
                                 showMoreMenu = false
                                 showHdUpscale = true
                             }
                         )
-                        GlassMenuDivider()
+                        GlassMenuDivider(isDarkTheme)
                         GlassMenuRow(
                             icon = Icons.Rounded.Wallpaper,
                             label = strings.setAsWallpaper,
+                            tint = chromeFg,
                             onClick = {
                                 showMoreMenu = false
                                 showWallpaperDialog = true
@@ -900,19 +916,21 @@ fun ViewerScreen(
                         )
                     }
 
-                    GlassMenuDivider()
+                    GlassMenuDivider(isDarkTheme)
                     GlassMenuRow(
                         icon = IosIcons.FolderMove,
                         label = strings.moveToFolder,
+                        tint = chromeFg,
                         onClick = {
                             showMoreMenu = false
                             showMoveDialog = true
                         }
                     )
-                    GlassMenuDivider()
+                    GlassMenuDivider(isDarkTheme)
                     GlassMenuRow(
                         icon = IosIcons.Lock,
                         label = strings.hideToVault,
+                        tint = chromeFg,
                         onClick = {
                             showMoreMenu = false
                             onHideToVault(currentItem)
@@ -1512,23 +1530,15 @@ private fun ZoomablePhotoPage(
     onTap: () -> Unit,
     onSwipeDownDismiss: () -> Unit
 ) {
-    var scale by remember(item.uri) { mutableFloatStateOf(1f) }
-    var offsetX by remember(item.uri) { mutableFloatStateOf(0f) }
-    var offsetY by remember(item.uri) { mutableFloatStateOf(0f) }
+    val scope = rememberCoroutineScope()
+    val scaleAnim = remember(item.uri) { Animatable(1f) }
+    val offsetXAnim = remember(item.uri) { Animatable(0f) }
+    val offsetYAnim = remember(item.uri) { Animatable(0f) }
+    var isZoomed by remember(item.uri) { mutableStateOf(false) }
 
-    LaunchedEffect(scale) {
-        onZoomChange(scale > 1.02f)
-        if (scale <= 1.02f) {
-            offsetX = 0f
-            offsetY = 0f
-        }
+    LaunchedEffect(isZoomed) {
+        onZoomChange(isZoomed)
     }
-
-    val animatedScale by animateFloatAsState(
-        targetValue = scale,
-        animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMedium),
-        label = "photoScale"
-    )
 
     Box(
         modifier = Modifier
@@ -1536,13 +1546,28 @@ private fun ZoomablePhotoPage(
             .pointerInput(item.uri) {
                 detectTapGestures(
                     onTap = { onTap() },
-                    onDoubleTap = {
-                        if (scale > 1.2f) {
-                            scale = 1f
-                            offsetX = 0f
-                            offsetY = 0f
+                    onDoubleTap = { tapOffset ->
+                        val curScale = scaleAnim.value
+                        val zoomSpec = spring<Float>(dampingRatio = 0.86f, stiffness = 360f)
+                        if (curScale > 1.15f) {
+                            isZoomed = false
+                            scope.launch {
+                                launch { scaleAnim.animateTo(1f, zoomSpec) }
+                                launch { offsetXAnim.animateTo(0f, zoomSpec) }
+                                launch { offsetYAnim.animateTo(0f, zoomSpec) }
+                            }
                         } else {
-                            scale = 2.6f
+                            val targetScale = 2.6f
+                            val maxX = (size.width * (targetScale - 1f)) / 2f
+                            val maxY = (size.height * (targetScale - 1f)) / 2f
+                            val targetX = ((size.width / 2f - tapOffset.x) * (targetScale - 1f)).coerceIn(-maxX, maxX)
+                            val targetY = ((size.height / 2f - tapOffset.y) * (targetScale - 1f)).coerceIn(-maxY, maxY)
+                            isZoomed = true
+                            scope.launch {
+                                launch { scaleAnim.animateTo(targetScale, zoomSpec) }
+                                launch { offsetXAnim.animateTo(targetX, zoomSpec) }
+                                launch { offsetYAnim.animateTo(targetY, zoomSpec) }
+                            }
                         }
                     }
                 )
@@ -1553,21 +1578,23 @@ private fun ZoomablePhotoPage(
                     do {
                         val event = awaitPointerEvent()
                         val pressedCount = event.changes.count { it.pressed }
-                        if (pressedCount >= 2 || scale > 1.02f) {
+                        val curScale = scaleAnim.value
+                        if (pressedCount >= 2 || curScale > 1.02f) {
                             val zoom = event.calculateZoom()
                             val pan = event.calculatePan()
-                            val newScale = (scale * zoom).coerceIn(1f, 5f)
-                            scale = newScale
-                            if (newScale > 1.02f) {
-                                val maxX = (size.width * (newScale - 1f)) / 2f
-                                val maxY = (size.height * (newScale - 1f)) / 2f
-                                offsetX = (offsetX + pan.x).coerceIn(-maxX, maxX)
-                                offsetY = (offsetY + pan.y).coerceIn(-maxY, maxY)
-                            } else {
-                                offsetX = 0f
-                                offsetY = 0f
+                            val newScale = (curScale * zoom).coerceIn(1f, 5f)
+                            val maxX = (size.width * (newScale - 1f)) / 2f
+                            val maxY = (size.height * (newScale - 1f)) / 2f
+                            val newX = if (newScale > 1.02f) (offsetXAnim.value + pan.x).coerceIn(-maxX, maxX) else 0f
+                            val newY = if (newScale > 1.02f) (offsetYAnim.value + pan.y).coerceIn(-maxY, maxY) else 0f
+                            val nowZoomed = newScale > 1.02f
+                            if (nowZoomed != isZoomed) isZoomed = nowZoomed
+                            scope.launch {
+                                scaleAnim.snapTo(newScale)
+                                offsetXAnim.snapTo(newX)
+                                offsetYAnim.snapTo(newY)
                             }
-                            if (pressedCount >= 2 || (scale > 1.02f && (pan.x != 0f || pan.y != 0f))) {
+                            if (pressedCount >= 2 || (curScale > 1.02f && (pan.x != 0f || pan.y != 0f))) {
                                 event.changes.forEach { it.consume() }
                             }
                         }
@@ -1583,10 +1610,11 @@ private fun ZoomablePhotoPage(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    scaleX = animatedScale
-                    scaleY = animatedScale
-                    translationX = offsetX
-                    translationY = offsetY
+                    val s = scaleAnim.value
+                    scaleX = s
+                    scaleY = s
+                    translationX = offsetXAnim.value
+                    translationY = offsetYAnim.value
                 }
         )
     }
@@ -1610,9 +1638,12 @@ private fun CustomGlassVideoPlayer(
     hazeState: HazeState,
     liquidGlassEnabled: Boolean,
     reduceDynamicBlur: Boolean,
+    isDarkTheme: Boolean = true,
     onToggleChrome: () -> Unit,
     onPlaybackStateChange: (Boolean, Long) -> Unit = { _, _ -> }
 ) {
+    val barFg = if (isDarkTheme) Color.White else Color(0xFF111113)
+    val barMuted = if (isDarkTheme) Color.White.copy(alpha = 0.68f) else Color(0xFF3C3C43).copy(alpha = 0.72f)
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     var isPlaying by remember(item.uri) { mutableStateOf(false) }
@@ -1980,7 +2011,7 @@ private fun CustomGlassVideoPlayer(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
-                    .padding(start = 18.dp, end = 18.dp, bottom = 84.dp)
+                    .padding(start = 16.dp, end = 16.dp, bottom = 92.dp)
             ) {
                 val shownPos = if (isScrubbing) scrubMs else positionMs
                 val progress = (shownPos.toFloat() / durationMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
@@ -1997,19 +2028,19 @@ private fun CustomGlassVideoPlayer(
                     ) {
                         Box(
                             modifier = Modifier
-                                .shadow(14.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.48f))
+                                .shadow(14.dp, CircleShape, ambientColor = Color.Black.copy(alpha = if (isDarkTheme) 0.48f else 0.16f))
                                 .liquidGlass(
                                     hazeState = videoHazeState,
                                     liquidGlassEnabled = liquidGlassEnabled,
                                     reduceDynamicBlur = reduceDynamicBlur,
                                     shape = CircleShape,
-                                    darkOverride = true
+                                    darkOverride = isDarkTheme
                                 )
                                 .padding(horizontal = 14.dp, vertical = 6.dp)
                         ) {
                             Text(
                                 text = "${formatTime(shownPos)}  /  ${formatTime(durationMs)}",
-                                color = Color.White,
+                                color = barFg,
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum")
@@ -2020,24 +2051,24 @@ private fun CustomGlassVideoPlayer(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(50.dp)
-                            .shadow(18.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.55f))
+                            .height(58.dp)
+                            .shadow(18.dp, CircleShape, ambientColor = Color.Black.copy(alpha = if (isDarkTheme) 0.55f else 0.16f))
                             .liquidGlass(
                                 hazeState = videoHazeState,
                                 liquidGlassEnabled = liquidGlassEnabled,
                                 reduceDynamicBlur = reduceDynamicBlur,
                                 shape = CircleShape,
-                                darkOverride = true,
+                                darkOverride = isDarkTheme,
                                 elevatedPopover = false
                             )
-                            .padding(horizontal = 10.dp),
+                            .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         // Inline one-handed Play/Pause toggle
                         Box(
                             modifier = Modifier
-                                .size(34.dp)
+                                .size(38.dp)
                                 .clip(CircleShape)
                                 .bouncyClickable(pressedScale = 0.84f) {
                                     val p = player ?: return@bouncyClickable
@@ -2058,15 +2089,15 @@ private fun CustomGlassVideoPlayer(
                             Icon(
                                 imageVector = if (isPlaying) IosIcons.PauseFill else IosIcons.PlayFill,
                                 contentDescription = if (isPlaying) "Jeda" else "Putar",
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp)
+                                tint = barFg,
+                                modifier = Modifier.size(22.dp)
                             )
                         }
 
                         Text(
                             text = formatTime(shownPos),
-                            color = Color.White.copy(alpha = 0.94f),
-                            fontSize = 11.5.sp,
+                            color = barFg.copy(alpha = 0.94f),
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
                         )
@@ -2074,6 +2105,7 @@ private fun CustomGlassVideoPlayer(
                         IosScrubberBar(
                             progress = progress,
                             isScrubbing = isScrubbing,
+                            tintColor = barFg,
                             onScrub = { frac ->
                                 isScrubbing = true
                                 scrubMs = (frac * durationMs).toLong()
@@ -2089,15 +2121,15 @@ private fun CustomGlassVideoPlayer(
 
                         Text(
                             text = formatTime(durationMs),
-                            color = Color.White.copy(alpha = 0.66f),
-                            fontSize = 11.5.sp,
+                            color = barMuted,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
                             style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
                         )
 
                         Box(
                             modifier = Modifier
-                                .size(34.dp)
+                                .size(38.dp)
                                 .clip(CircleShape)
                                 .bouncyClickable(pressedScale = 0.84f) { isMuted = !isMuted },
                             contentAlignment = Alignment.Center
@@ -2105,8 +2137,8 @@ private fun CustomGlassVideoPlayer(
                             Icon(
                                 imageVector = if (isMuted) IosIcons.VolumeOff else IosIcons.VolumeOn,
                                 contentDescription = "Suara",
-                                tint = Color.White,
-                                modifier = Modifier.size(19.dp)
+                                tint = barFg,
+                                modifier = Modifier.size(22.dp)
                             )
                         }
                     }
@@ -2163,7 +2195,7 @@ private fun GlassMenuRow(
         if (trailingText != null) {
             Text(
                 text = trailingText,
-                color = Color.White.copy(alpha = 0.62f),
+                color = tint.copy(alpha = 0.62f),
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium
             )
@@ -2172,10 +2204,10 @@ private fun GlassMenuRow(
 }
 
 @Composable
-private fun GlassMenuDivider() {
+private fun GlassMenuDivider(isDark: Boolean = true) {
     HorizontalDivider(
         thickness = 0.5.dp,
-        color = Color.White.copy(alpha = 0.12f),
+        color = if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.10f),
         modifier = Modifier.padding(horizontal = 14.dp)
     )
 }
@@ -2199,17 +2231,18 @@ private fun GlassInfoRow(label: String, value: String) {
 private fun IosScrubberBar(
     progress: Float,
     isScrubbing: Boolean,
+    tintColor: Color = Color.White,
     onScrub: (Float) -> Unit,
     onScrubFinished: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val trackHeight by animateDpAsState(
-        targetValue = if (isScrubbing) 8.dp else 5.dp,
+        targetValue = if (isScrubbing) 9.dp else 6.dp,
         animationSpec = spring(dampingRatio = 0.62f, stiffness = 420f),
         label = "scrubberHeight"
     )
     val thumbSize by animateDpAsState(
-        targetValue = if (isScrubbing) 14.dp else 9.dp,
+        targetValue = if (isScrubbing) 16.dp else 10.dp,
         animationSpec = spring(dampingRatio = 0.60f, stiffness = 420f),
         label = "scrubberThumb"
     )
@@ -2246,14 +2279,14 @@ private fun IosScrubberBar(
                 .fillMaxWidth()
                 .height(trackHeight)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.24f))
+                .background(tintColor.copy(alpha = 0.24f))
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth(clamped)
                     .fillMaxHeight()
                     .clip(CircleShape)
-                    .background(Color.White)
+                    .background(tintColor)
             )
         }
         val thumbOffsetX = ((maxWidth - thumbSize) * clamped).coerceAtLeast(0.dp)
@@ -2261,9 +2294,9 @@ private fun IosScrubberBar(
             modifier = Modifier
                 .offset(x = thumbOffsetX)
                 .size(thumbSize)
-                .shadow(if (isScrubbing) 8.dp else 3.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.5f))
+                .shadow(if (isScrubbing) 8.dp else 3.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.45f))
                 .clip(CircleShape)
-                .background(Color.White)
+                .background(tintColor)
         )
     }
 }

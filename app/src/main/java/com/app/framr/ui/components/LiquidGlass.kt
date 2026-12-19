@@ -794,8 +794,9 @@ fun LiquidGlassConfirmOverlay(
     val muted = if (isDark) Color.White.copy(alpha = 0.68f) else Color(0xFF636366)
     val pillBg = if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.07f)
     val pillBorder = if (isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.09f)
-    val confirmBg = if (isDestructive) Color(0xFFFF453A) else fg
-    val confirmFg = if (isDestructive) Color.White else (if (isDark) Color.Black else Color.White)
+    val iosBlue = if (isDark) Color(0xFF0A84FF) else Color(0xFF007AFF)
+    val confirmBg = if (isDestructive) Color(0xFFFF453A) else iosBlue
+    val confirmFg = Color.White
 
     LiquidGlassModalOverlay(
         visible = visible,
@@ -926,7 +927,7 @@ fun LiquidGlassMoveFolderOverlay(
     }
 
     LiquidGlassModalOverlay(
-        visible = visible,
+        visible = visible && pendingMoveTarget == null,
         hazeState = hazeState,
         liquidGlassEnabled = liquidGlassEnabled,
         reduceDynamicBlur = reduceDynamicBlur,
@@ -1340,12 +1341,12 @@ enum class MainTab(val label: String) {
  * - Authentic semi-implicit Euler physics (GlassPillMotion) with acceleration squash & handover.
  * - Pure black/white adaptive contrast tint on glass (0.65 alpha unselected).
  */
-private val DOCK_WIDTH = 266.dp
+private val DOCK_WIDTH = 274.dp
 private val DOCK_PILL_INSET = 4.dp
 private val DOCK_NAV_LIFT = 12.dp
-private val DOCK_TAB_VERTICAL_PADDING = 5.dp
-private val DOCK_ICON_LABEL_GAP = 2.5.dp
-private val DOCK_ICON_SIZE = 24.dp
+private val DOCK_TAB_VERTICAL_PADDING = 6.dp
+private val DOCK_ICON_LABEL_GAP = 3.dp
+private val DOCK_ICON_SIZE = 26.dp
 
 /**
  * Exact directional 45° glass rim highlight shader ported from Kyant0/backdrop (BitChord Highlight.Default).
@@ -1442,6 +1443,7 @@ fun FloatingGlassDock(
     val selectedIndex = tabs.indexOf(selectedTab).coerceAtLeast(0)
 
     val pillShape = remember { RoundedCornerShape(percent = 50) }
+    val iosBlue = if (isDark) Color(0xFF0A84FF) else Color(0xFF007AFF)
     val glassContentColor = if (isDark) Color.White else Color.Black
     val indicatorColor = if (isDark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.50f)
     val surfaceTintColor = (if (isDark) Color(0xFF121212) else Color(0xFFFAFAFA)).copy(alpha = 0.40f)
@@ -1497,7 +1499,7 @@ fun FloatingGlassDock(
         animationSpec = if (reduceAnimation) tween(180) else spring(dampingRatio = 0.76f, stiffness = 130f),
         label = "dockCenterMorph"
     )
-    val collapsedOrbSize = 64.dp
+    val collapsedOrbSize = 68.dp
     val currentDockWidth = DOCK_WIDTH - (DOCK_WIDTH - collapsedOrbSize) * collapseProgress
     val expandedTabsAlpha = (1f - collapseProgress * 1.55f).coerceIn(0f, 1f)
     val collapsedIconAlpha = ((collapseProgress - 0.38f) / 0.62f).coerceIn(0f, 1f)
@@ -1589,9 +1591,9 @@ fun FloatingGlassDock(
                         Icon(
                             imageVector = selectedTab.icon,
                             contentDescription = selectedTab.label,
-                            tint = glassContentColor,
+                            tint = iosBlue,
                             modifier = Modifier
-                                .size(26.dp)
+                                .size(28.dp)
                                 .graphicsLayer {
                                     alpha = collapsedIconAlpha
                                     val s = 0.72f + 0.28f * collapsedIconAlpha
@@ -1678,12 +1680,17 @@ fun FloatingGlassDock(
                         },
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    val activeVisualIndex = if (pill.isFlat) {
+                        selectedIndex
+                    } else {
+                        pill.position.roundToInt().coerceIn(0, tabs.lastIndex)
+                    }
                     tabs.forEachIndexed { idx, tab ->
-                        val isSelected = idx == selectedIndex
-                        val tint = if (isSelected) glassContentColor else glassContentColor.copy(alpha = 0.65f)
+                        val isSelected = idx == activeVisualIndex
+                        val tint = if (isSelected) iosBlue else glassContentColor.copy(alpha = if (isDark) 0.74f else 0.68f)
                         val iconScale by animateFloatAsState(
-                            targetValue = if (isSelected && !reduceAnimation) 1.08f else 1f,
-                            animationSpec = GlassSpring,
+                            targetValue = if (isSelected && !reduceAnimation) 1.06f else 1f,
+                            animationSpec = spring(dampingRatio = 0.74f, stiffness = 560f),
                             label = "dockTabScale"
                         )
 
@@ -2478,21 +2485,58 @@ half4 main(float2 fragCoord) {
  * 100% GPU-accelerated iOS 26/27 liquid surface-tension feedback for the trigger button (`...` or OCR pill).
  * Stays visible at all times — tugs gently toward the separating menu and rebounds elastically at 60/120fps!
  */
+/**
+ * Ultra-lightweight AGSL curved-glass edge-warp shader for iOS 26 Liquid Droplet Menu Morph.
+ * Runs 100% on GPU ONLY while mid-morph (progress in 0.02..0.97) to produce subtle refractive
+ * curved-edge distortion & specular bloom as the `...` orb expands into the pop-up menu.
+ */
+private const val LIQUID_MENU_MORPH_WARP_AGSL = """
+uniform shader content;
+uniform float2 resolution;
+uniform float warpAmount;
+
+half4 main(float2 coord) {
+    float2 res = max(resolution, float2(1.0));
+    float2 uv = coord / res;
+    float2 centered = (uv - 0.5) * 2.0;
+    float r2 = dot(centered, centered);
+    // Subtle iOS 26 convex droplet rim refraction during mid-morph
+    float factor = 1.0 + warpAmount * (0.045 * r2);
+    float2 warpedCoord = ((centered / max(factor, 0.85)) * 0.5 + 0.5) * res;
+    warpedCoord = clamp(warpedCoord, float2(0.0), res - float2(1.0));
+    half4 c = content.eval(warpedCoord);
+    // Subtle refractive edge sheen during expansion
+    float rimGlow = smoothstep(0.62, 1.0, sqrt(r2)) * warpAmount * 0.08;
+    return half4(min(half3(1.0), c.rgb + half3(rimGlow) * c.a), c.a);
+}
+"""
+
 @Composable
 fun Modifier.liquidMenuTriggerFeedback(
     expanded: Boolean,
-    direction: Float = 1f // +1f downward for top `...`, -1f upward for bottom OCR pill
+    direction: Float = 1f // +1f morphing `...` orb (dissolves into menu), -1f upward OCR pill
 ): Modifier {
     val morph by animateFloatAsState(
         targetValue = if (expanded) 1f else 0f,
         animationSpec = if (expanded) {
-            spring(dampingRatio = 0.66f, stiffness = 360f)
+            spring(dampingRatio = 0.72f, stiffness = 360f)
         } else {
-            spring(dampingRatio = 0.86f, stiffness = 480f)
+            spring(dampingRatio = 0.86f, stiffness = 500f)
         },
         label = "liquidTriggerFeedback"
     )
     if (!expanded && morph <= 0.004f) return this
+    if (direction > 0f) {
+        // Authentic iOS 26 button-to-menu droplet morph: orb blooms slightly and hands off cleanly to the menu
+        val clamped = morph.coerceIn(0f, 1f)
+        val orbAlpha = (1f - clamped / 0.24f).coerceIn(0f, 1f)
+        val orbScale = 1f + 0.18f * clamped
+        return this.graphicsLayer {
+            alpha = orbAlpha
+            scaleX = orbScale
+            scaleY = orbScale
+        }
+    }
     val density = LocalDensity.current
     val maxTugPx = with(density) { 4.5.dp.toPx() }
     val (offsetY, sx, sy) = computeLiquidButtonFeedback(
@@ -2509,11 +2553,11 @@ fun Modifier.liquidMenuTriggerFeedback(
 }
 
 /**
- * 60/120fps Hybrid iOS 26/27 Liquid Separation Menu for `...` buttons:
- * - Trigger `...` orb stays VISIBLE above the menu with elastic liquid tug & rebound.
- * - Real Kyant0 Refractive Liquid Glass menu separates cleanly (`10.dp` gap) on GPU `graphicsLayer`.
- * - Pure GPU `LIQUID_NECK_BRIDGE_AGSL` renders ONLY the glossy liquid meniscus neck between them
- *   (stretching, pinching thin, and snapping cleanly without EVER flashing over the glass panel!).
+ * 60/120fps Authentic iOS 26 GPU Liquid Droplet Morph Menu:
+ * - Expands directly from the `...` orb origin (`top = 0.dp`, anchored at the orb center) like a single
+ *   organic droplet of liquid glass — ZERO per-frame Layout resize and ZERO Modifier.blur() jank!
+ * - Applies GPU AGSL curved-glass edge warp (`LIQUID_MENU_MORPH_WARP_AGSL`) during mid-morph
+ *   so the expanding glass bends light realistically like iOS 26 Photos/Notes menus.
  */
 @Composable
 fun MorphingLiquidGlassMenu(
@@ -2531,9 +2575,9 @@ fun MorphingLiquidGlassMenu(
     val morph by animateFloatAsState(
         targetValue = if (expanded) 1f else 0f,
         animationSpec = if (expanded) {
-            spring(dampingRatio = 0.72f, stiffness = 400f)
+            spring(dampingRatio = 0.72f, stiffness = 360f)
         } else {
-            spring(dampingRatio = 0.88f, stiffness = 540f)
+            spring(dampingRatio = 0.88f, stiffness = 520f)
         },
         label = "ios26GpuLiquidMenu"
     )
@@ -2542,89 +2586,58 @@ fun MorphingLiquidGlassMenu(
     val clampedP = morph.coerceIn(0f, 1f)
     val isDark = darkOverride ?: (MaterialTheme.colorScheme.background.luminance() < 0.5f)
     val shape = RoundedCornerShape(24.dp)
-    val gapDp = 12.dp
     val density = LocalDensity.current
-    val pullPx = with(density) { 24.dp.toPx() }
-    val maxTugPx = with(density) { 4.5.dp.toPx() }
-    val (btnOffsetY, btnSx, btnSy) = computeLiquidButtonFeedback(morph, expanding = expanded, maxTugPx = maxTugPx, direction = 1f)
+    val btnPx = with(density) { buttonSize.toPx() }
+    val menuWidthPx = with(density) { menuWidth.toPx() }.coerceAtLeast(1f)
 
-    val neckShader = remember {
+    val warpShader = remember {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            runCatching { RuntimeShader(LIQUID_NECK_BRIDGE_AGSL) }.getOrNull()
+            runCatching { RuntimeShader(LIQUID_MENU_MORPH_WARP_AGSL) }.getOrNull()
         } else null
     }
 
     val midPulse = sin(clampedP * kotlin.math.PI.toFloat())
     val overshoot = (morph - 1f).coerceIn(-0.08f, 0.08f)
-    val baseScale = (0.36f + 0.64f * morph).coerceAtLeast(0.32f)
-    val sx = baseScale * (1f - 0.045f * midPulse - overshoot * 0.14f)
-    val sy = baseScale * (1f + 0.055f * midPulse + overshoot * 0.16f)
-    val ty = -pullPx * (1f - clampedP)
+    // Start directly at the `...` orb size and bloom organically into full menu width/height
+    val startScaleX = (btnPx / menuWidthPx).coerceIn(0.18f, 0.32f)
+    val startScaleY = 0.20f
+    val sx = (startScaleX + (1f - startScaleX) * morph).coerceAtLeast(startScaleX) *
+        (1f - 0.035f * midPulse + overshoot * 0.10f)
+    val sy = (startScaleY + (1f - startScaleY) * morph).coerceAtLeast(startScaleY) *
+        (1f + 0.048f * midPulse + overshoot * 0.14f)
     val menuAlpha = if (expanded) {
-        (clampedP / 0.28f).coerceIn(0f, 1f)
+        (clampedP / 0.20f).coerceIn(0f, 1f)
     } else {
-        ((clampedP - 0.06f) / 0.34f).coerceIn(0f, 1f)
+        ((clampedP - 0.04f) / 0.26f).coerceIn(0f, 1f)
     }
+    val pivotX = (1f - (btnPx * 0.5f) / menuWidthPx).coerceIn(0.75f, 0.94f)
 
     Box(modifier = modifier) {
-        // Ultra-lightweight GPU Liquid Meniscus Neck bridging `...` orb <-> top edge of separating menu!
-        if (neckShader != null && clampedP in 0.04f..0.76f) {
-            Canvas(
-                modifier = Modifier
-                    .width(menuWidth)
-                    .height(buttonSize + gapDp + 34.dp)
-            ) {
-                val btnPx = buttonSize.toPx()
-                val gapPx = gapDp.toPx()
-                val w = size.width
-
-                // Shape 1: Live `...` orb at top-right
-                val c1x = w - btnPx * 0.5f
-                val c1y = btnPx * 0.5f + btnOffsetY
-                val b1x = (btnPx * 0.5f) * btnSx
-                val b1y = (btnPx * 0.5f) * btnSy
-                val r1 = minOf(b1x, b1y)
-
-                // Shape 2: Top edge of the separating Kyant0 menu
-                val curMenuW = (w * sx).coerceAtLeast(btnPx)
-                val top2 = btnPx + gapPx + ty
-                val b2x = curMenuW * 0.5f
-                val b2y = 26.dp.toPx()
-                val c2x = w - curMenuW * 0.5f
-                val c2y = top2 + b2y
-                val r2 = 22.dp.toPx().coerceAtMost(minOf(b2x, b2y))
-
-                // Viscous liquid bridge pinches thin and snaps cleanly at clampedP ~0.72!
-                val snapT = ((clampedP - 0.04f) / 0.70f).coerceIn(0f, 1f)
-                val kPx = with(density) { (36f * (1f - snapT * 0.88f)).coerceAtLeast(2f).dp.toPx() }
-                val neckAlpha = sin(snapT * kotlin.math.PI.toFloat()).coerceIn(0f, 1f) * menuAlpha
-
-                if (neckAlpha > 0.01f) {
-                    neckShader.setFloatUniform("c1", c1x, c1y)
-                    neckShader.setFloatUniform("b1", b1x, b1y)
-                    neckShader.setFloatUniform("r1", r1)
-                    neckShader.setFloatUniform("c2", c2x, c2y)
-                    neckShader.setFloatUniform("b2", b2x, b2y)
-                    neckShader.setFloatUniform("r2", r2)
-                    neckShader.setFloatUniform("smoothK", kPx)
-                    neckShader.setFloatUniform("alphaScale", neckAlpha)
-                    neckShader.setFloatUniform("isDark", if (isDark) 1f else 0f)
-                    drawRect(brush = ShaderBrush(neckShader), size = size)
-                }
-            }
-        }
-
-        // Real Kyant0 Refractive Liquid Glass Menu (always-live 60/120fps GPU transform)
         Column(
             modifier = Modifier
-                .padding(top = buttonSize + gapDp)
                 .width(menuWidth)
                 .graphicsLayer {
                     alpha = menuAlpha
                     scaleX = sx
                     scaleY = sy
-                    translationY = ty
-                    transformOrigin = TransformOrigin(0.88f, 0f)
+                    transformOrigin = TransformOrigin(pivotX, 0.08f)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        warpShader != null &&
+                        liquidGlassEnabled &&
+                        !reduceDynamicBlur &&
+                        clampedP in 0.03f..0.96f &&
+                        size.width > 1f &&
+                        size.height > 1f
+                    ) {
+                        val warp = sin(clampedP * kotlin.math.PI.toFloat()).coerceIn(0f, 1f)
+                        warpShader.setFloatUniform("resolution", size.width, size.height)
+                        warpShader.setFloatUniform("warpAmount", warp)
+                        renderEffect = RenderEffect
+                            .createRuntimeShaderEffect(warpShader, "content")
+                            .asComposeRenderEffect()
+                    } else {
+                        renderEffect = null
+                    }
                 }
                 .shadow(
                     elevation = 22.dp,

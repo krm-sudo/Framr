@@ -166,6 +166,9 @@ internal class GlassPillMotion(
         travelFrom = from
         travelTarget = next.toDouble()
         travelSign = signOfTravel(travelTarget - travelFrom)
+        if (abs(from - next.toDouble()) < 0.35) {
+            lifted = false
+        }
         start()
     }
 
@@ -296,8 +299,8 @@ internal class GlassPillMotion(
         const val MATERIAL_STIFFNESS = 1000.0
         const val MATERIAL_DAMPING = 63.3
 
-        const val HANDOVER_START = 0.92
-        const val HANDOVER_TAU = 0.09
+        const val HANDOVER_START = 0.70
+        const val HANDOVER_TAU = 0.028
         const val GLASS_RETURN_TAU = 0.05
         const val FOLLOW_TAU = 0.05
         const val SIGN_TAU = 0.25

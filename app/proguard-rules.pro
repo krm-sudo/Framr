@@ -27,3 +27,7 @@
 -dontwarn javax.annotation.**
 -dontwarn org.codehaus.mojo.**
 -dontwarn kotlin.reflect.**
+
+# Keep ONNX Runtime AI Super-Resolution JNI classes
+-keep class ai.onnxruntime.** { *; }
+-dontwarn ai.onnxruntime.**

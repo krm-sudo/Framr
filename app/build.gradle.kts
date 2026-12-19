@@ -12,7 +12,7 @@ android {
         applicationId = "com.app.framr"
         minSdk = 26
         targetSdk = 35
-        versionCode = 90
+        versionCode = 91
         versionName = "1.0.0"
 
         vectorDrawables {
@@ -46,6 +46,16 @@ android {
 
     buildFeatures {
         compose = true
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = false
+        }
+    }
+
+    androidResources {
+        noCompress += listOf("onnx", "ort")
     }
 }
 
@@ -96,6 +106,9 @@ dependencies {
     // Settings persistence (DataStore)
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     implementation("com.google.android.gms:play-services-mlkit-text-recognition:19.0.1")
+
+    // On-device AI Super-Resolution (Real-ESRGAN ONNX Runtime)
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.24.2")
 }
 
 kotlin {

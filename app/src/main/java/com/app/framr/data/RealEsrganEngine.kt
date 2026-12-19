@@ -1,0 +1,365 @@
+package com.app.framr.data
+
+import ai.onnxruntime.OnnxTensor
+import ai.onnxruntime.OrtEnvironment
+import ai.onnxruntime.OrtSession
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.FloatBuffer
+import java.security.MessageDigest
+import kotlin.math.ceil
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+enum class AiSrModel(
+    val titleId: String,
+    val titleEn: String,
+    val fileName: String,
+    val downloadUrl: String,
+    val sizeBytes: Long,
+    val sizeLabel: String,
+    val sha256: String,
+    val nativeScale: Int = 4,
+    val tileSize: Int = 192
+) {
+    FAST_6B(
+        titleId = "AI Cepat",
+        titleEn = "AI Fast",
+        fileName = "realesrgan_anime_6b.onnx",
+        downloadUrl = "https://github.com/Parasaran-Python/pixelclarity-android/releases/download/v1.0.0-models/realesrgan_anime_6b.onnx",
+        sizeBytes = 18_357_011L,
+        sizeLabel = "18 MB",
+        sha256 = "65052d897fedacd7e8be956b4f40c3af8ff49b8e7a20dde3ba611c41f5cf63fe",
+        nativeScale = 4,
+        tileSize = 224
+    ),
+    PRO_X4PLUS(
+        titleId = "AI Detail Pro",
+        titleEn = "AI Pro",
+        fileName = "realesrgan_x4plus.onnx",
+        downloadUrl = "https://github.com/Parasaran-Python/pixelclarity-android/releases/download/v1.0.0-models/realesrgan_x4plus.onnx",
+        sizeBytes = 68_622_543L,
+        sizeLabel = "68 MB",
+        sha256 = "f8719e77074a76f7bd152715e936443fe5ef86ceb7933e022a9d08c6a81567f8",
+        nativeScale = 4,
+        tileSize = 160
+    )
+}
+
+object AiSrModelManager {
+
+    private const val BUFFER_SIZE = 64 * 1024
+
+    fun getModelsDir(context: Context): File {
+        val dir = File(context.noBackupFilesDir, "ai_sr_models")
+        if (!dir.exists()) dir.mkdirs()
+        return dir
+    }
+
+    fun getModelFile(context: Context, model: AiSrModel): File =
+        File(getModelsDir(context), model.fileName)
+
+    fun isDownloaded(context: Context, model: AiSrModel): Boolean {
+        val f = getModelFile(context, model)
+        return f.exists() && f.isFile && f.length() > (model.sizeBytes * 80L / 100L)
+    }
+
+    suspend fun downloadModel(
+        context: Context,
+        model: AiSrModel,
+        onProgress: (percent: Int, downloadedBytes: Long, totalBytes: Long) -> Unit
+    ): Result<File> = withContext(Dispatchers.IO) {
+        val target = getModelFile(context, model)
+        val tmp = File(getModelsDir(context), "${model.fileName}.tmp_${System.currentTimeMillis()}")
+        var conn: HttpURLConnection? = null
+        try {
+            var currentUrl = model.downloadUrl
+            var redirects = 0
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val c = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 20_000
+                    readTimeout = 30_000
+                    instanceFollowRedirects = true
+                    setRequestProperty("User-Agent", "Framr-Android-AI-Upscaler")
+                    setRequestProperty("Accept-Encoding", "identity")
+                }
+                conn = c
+                val code = c.responseCode
+                if (code in 300..399) {
+                    val loc = c.getHeaderField("Location")
+                    c.disconnect()
+                    if (loc != null && redirects < 6) {
+                        currentUrl = loc
+                        redirects++
+                        continue
+                    }
+                    throw IOException("Redirect failed ($code)")
+                }
+                if (code !in 200..299) {
+                    throw IOException("HTTP $code")
+                }
+                break
+            }
+
+            val activeConn = conn ?: throw IOException("No connection")
+            val total = activeConn.contentLengthLong.takeIf { it > 0L } ?: model.sizeBytes
+            val digest = MessageDigest.getInstance("SHA-256")
+            var downloaded = 0L
+            var lastPct = -1
+
+            activeConn.inputStream.use { input ->
+                tmp.outputStream().use { out ->
+                    val buf = ByteArray(BUFFER_SIZE)
+                    var n: Int
+                    while (input.read(buf).also { n = it } != -1) {
+                        currentCoroutineContext().ensureActive()
+                        out.write(buf, 0, n)
+                        digest.update(buf, 0, n)
+                        downloaded += n
+                        val pct = ((downloaded * 100L) / total.coerceAtLeast(1L)).toInt().coerceIn(0, 100)
+                        if (pct != lastPct) {
+                            lastPct = pct
+                            onProgress(pct, downloaded, total)
+                        }
+                    }
+                }
+            }
+
+            val shaHex = digest.digest().joinToString("") { "%02x".format(it) }
+            if (model.sha256.isNotBlank() && !shaHex.equals(model.sha256, ignoreCase = true)) {
+                tmp.delete()
+                throw IOException("Checksum mismatch")
+            }
+
+            if (target.exists()) target.delete()
+            if (!tmp.renameTo(target)) {
+                tmp.copyTo(target, overwrite = true)
+                tmp.delete()
+            }
+            onProgress(100, target.length(), target.length())
+            Result.success(target)
+        } catch (e: Throwable) {
+            tmp.delete()
+            Result.failure(e)
+        } finally {
+            conn?.disconnect()
+        }
+    }
+}
+
+/**
+ * Tiled on-device Real-ESRGAN ONNX Runtime super-resolution engine (adapted from PixelClarity).
+ * Runs overlap-padded tiles so any photo upscales cleanly without OOM, using NNAPI/CPU acceleration.
+ */
+object RealEsrganEngine {
+
+    private var cachedSession: OrtSession? = null
+    private var cachedModel: AiSrModel? = null
+    private val env: OrtEnvironment by lazy { OrtEnvironment.getEnvironment() }
+
+    @Synchronized
+    private fun getOrCreateSession(context: Context, model: AiSrModel): OrtSession {
+        if (cachedSession != null && cachedModel == model) {
+            return cachedSession!!
+        }
+        closeSession()
+        val file = AiSrModelManager.getModelFile(context, model)
+        if (!file.exists() || file.length() <= 0L) {
+            throw IllegalStateException("Model ${model.fileName} belum diunduh")
+        }
+
+        val opts = OrtSession.SessionOptions().apply {
+            setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+            setIntraOpNumThreads(max(1, min(4, Runtime.getRuntime().availableProcessors())))
+            try {
+                addNnapi()
+            } catch (_: Throwable) {
+                // Clean multi-threaded CPU fallback
+            }
+        }
+        val session = try {
+            env.createSession(file.absolutePath, opts)
+        } catch (_: Throwable) {
+            // Retry strictly on CPU if NNAPI rejected a specific op on this SoC
+            val cpuOpts = OrtSession.SessionOptions().apply {
+                setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+                setIntraOpNumThreads(max(1, min(4, Runtime.getRuntime().availableProcessors())))
+            }
+            env.createSession(file.absolutePath, cpuOpts)
+        }
+        cachedSession = session
+        cachedModel = model
+        return session
+    }
+
+    @Synchronized
+    fun closeSession() {
+        try {
+            cachedSession?.close()
+        } catch (_: Throwable) {
+        }
+        cachedSession = null
+        cachedModel = null
+    }
+
+    suspend fun upscaleTiled(
+        context: Context,
+        inputBitmap: Bitmap,
+        model: AiSrModel,
+        targetWidth: Int,
+        targetHeight: Int,
+        onTileProgress: (done: Int, total: Int, percent: Int) -> Unit
+    ): Bitmap = withContext(Dispatchers.Default) {
+        // Keep neural input bounded so 4x output stays <= 4096px (fast & OOM-safe)
+        val maxNeuralInEdge = 1024
+        val longestIn = max(inputBitmap.width, inputBitmap.height)
+        val workInput = if (longestIn > maxNeuralInEdge) {
+            val r = maxNeuralInEdge.toFloat() / longestIn.toFloat()
+            Bitmap.createScaledBitmap(
+                inputBitmap,
+                (inputBitmap.width * r).roundToInt().coerceAtLeast(1),
+                (inputBitmap.height * r).roundToInt().coerceAtLeast(1),
+                true
+            )
+        } else {
+            inputBitmap
+        }
+
+        val session = getOrCreateSession(context, model)
+        val inputName = session.inputNames.firstOrNull() ?: "input"
+
+        val inW = workInput.width
+        val inH = workInput.height
+        val scale = model.nativeScale
+        val rawOutW = inW * scale
+        val rawOutH = inH * scale
+
+        val outBitmap = Bitmap.createBitmap(rawOutW, rawOutH, Bitmap.Config.ARGB_8888)
+        val tileSize = model.tileSize
+        val tilePad = 10
+        val tilesX = ceil(inW.toDouble() / tileSize).toInt()
+        val tilesY = ceil(inH.toDouble() / tileSize).toInt()
+        val totalTiles = tilesX * tilesY
+        var currentTile = 0
+
+        try {
+            for (ty in 0 until tilesY) {
+                for (tx in 0 until tilesX) {
+                    if (!currentCoroutineContext().isActive) {
+                        outBitmap.recycle()
+                        if (workInput !== inputBitmap) workInput.recycle()
+                        throw kotlinx.coroutines.CancellationException("AI upscale cancelled")
+                    }
+                    currentTile++
+
+                    val startX = tx * tileSize
+                    val endX = min(startX + tileSize, inW)
+                    val startY = ty * tileSize
+                    val endY = min(startY + tileSize, inH)
+
+                    val startXPad = max(startX - tilePad, 0)
+                    val endXPad = min(endX + tilePad, inW)
+                    val startYPad = max(startY - tilePad, 0)
+                    val endYPad = min(endY + tilePad, inH)
+
+                    val padLeft = startX - startXPad
+                    val padTop = startY - startYPad
+                    val tileW = endXPad - startXPad
+                    val tileH = endYPad - startYPad
+
+                    val tilePixels = IntArray(tileW * tileH)
+                    workInput.getPixels(tilePixels, 0, tileW, startXPad, startYPad, tileW, tileH)
+
+                    val planeSize = tileW * tileH
+                    val floatBuf = FloatBuffer.allocate(3 * planeSize)
+                    for (i in 0 until planeSize) {
+                        val c = tilePixels[i]
+                        floatBuf.put(i, ((c ushr 16) and 0xFF) / 255f)
+                        floatBuf.put(planeSize + i, ((c ushr 8) and 0xFF) / 255f)
+                        floatBuf.put(2 * planeSize + i, (c and 0xFF) / 255f)
+                    }
+                    floatBuf.rewind()
+
+                    val shape = longArrayOf(1, 3, tileH.toLong(), tileW.toLong())
+                    val outTileW = tileW * scale
+                    val outTileH = tileH * scale
+                    val outPlane = outTileW * outTileH
+
+                    OnnxTensor.createTensor(env, floatBuf, shape).use { tensor ->
+                        session.run(mapOf(inputName to tensor)).use { results ->
+                            val rawValue = results[0].value
+                            val cropX0 = padLeft * scale
+                            val cropY0 = padTop * scale
+                            val cropW = (endX - startX) * scale
+                            val cropH = (endY - startY) * scale
+                            val cropped = IntArray(cropW * cropH)
+
+                            when (rawValue) {
+                                is Array<*> -> {
+                                    @Suppress("UNCHECKED_CAST")
+                                    val arr = rawValue as Array<Array<Array<FloatArray>>>
+                                    val rArr = arr[0][0]
+                                    val gArr = arr[0][1]
+                                    val bArr = arr[0][2]
+                                    for (row in 0 until cropH) {
+                                        val sr = cropY0 + row
+                                        val dstOff = row * cropW
+                                        for (col in 0 until cropW) {
+                                            val sc = cropX0 + col
+                                            val r = (rArr[sr][sc].coerceIn(0f, 1f) * 255f).roundToInt()
+                                            val g = (gArr[sr][sc].coerceIn(0f, 1f) * 255f).roundToInt()
+                                            val b = (bArr[sr][sc].coerceIn(0f, 1f) * 255f).roundToInt()
+                                            cropped[dstOff + col] = Color.rgb(r, g, b)
+                                        }
+                                    }
+                                }
+                                is OnnxTensor -> {
+                                    val obuf = rawValue.floatBuffer
+                                    for (row in 0 until cropH) {
+                                        val sr = cropY0 + row
+                                        val dstOff = row * cropW
+                                        for (col in 0 until cropW) {
+                                            val sc = cropX0 + col
+                                            val off = sr * outTileW + sc
+                                            val r = (obuf.get(off).coerceIn(0f, 1f) * 255f).roundToInt()
+                                            val g = (obuf.get(outPlane + off).coerceIn(0f, 1f) * 255f).roundToInt()
+                                            val b = (obuf.get(2 * outPlane + off).coerceIn(0f, 1f) * 255f).roundToInt()
+                                            cropped[dstOff + col] = Color.rgb(r, g, b)
+                                        }
+                                    }
+                                }
+                                else -> throw IllegalStateException("Unsupported ONNX output: ${rawValue?.javaClass}")
+                            }
+
+                            outBitmap.setPixels(cropped, 0, cropW, startX * scale, startY * scale, cropW, cropH)
+                        }
+                    }
+
+                    val pct = ((currentTile * 100f) / totalTiles.coerceAtLeast(1)).roundToInt().coerceIn(0, 100)
+                    onTileProgress(currentTile, totalTiles, pct)
+                }
+            }
+        } finally {
+            if (workInput !== inputBitmap) workInput.recycle()
+        }
+
+        if (outBitmap.width != targetWidth || outBitmap.height != targetHeight) {
+            val resized = Bitmap.createScaledBitmap(outBitmap, targetWidth, targetHeight, true)
+            outBitmap.recycle()
+            return@withContext resized
+        }
+        outBitmap
+    }
+}
