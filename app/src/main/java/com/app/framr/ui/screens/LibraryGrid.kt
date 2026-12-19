@@ -113,6 +113,7 @@ import com.app.framr.data.SmartCategory
 import androidx.compose.runtime.CompositionLocalProvider
 import com.app.framr.ui.components.GlassCircleButton
 import com.app.framr.ui.components.MorphingLiquidGlassMenu
+import com.app.framr.ui.components.liquidMenuTriggerFeedback
 import com.app.framr.ui.components.LocalLiquidBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -481,7 +482,7 @@ fun LibraryGrid(
             modifier = Modifier
                 .fillMaxSize()
                 .layerBackdrop(gridBackdrop)
-                .hazeSource(gridHazeState)
+                .then(if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) Modifier.hazeSource(gridHazeState) else Modifier)
         ) { loadingSkeleton ->
             val gridGap = if (cols >= 6) 1.dp else 2.dp
             if (loadingSkeleton) {
@@ -1033,11 +1034,6 @@ fun LibraryGrid(
                 .statusBarsPadding()
                 .padding(top = 8.dp, end = 16.dp)
         ) {
-            val mainEllipsisAlpha by animateFloatAsState(
-                targetValue = if (showMainMenu) 0f else 1f,
-                animationSpec = tween(durationMillis = if (showMainMenu) 35 else 120, delayMillis = if (showMainMenu) 0 else 170),
-                label = "mainEllipsisAlpha"
-            )
             GlassCircleButton(
                 icon = IosIcons.Ellipsis,
                 contentDescription = strings.menu,
@@ -1047,7 +1043,7 @@ fun LibraryGrid(
                 onClick = { showMainMenu = !showMainMenu },
                 size = 48.dp,
                 iconSize = 25.dp,
-                modifier = Modifier.graphicsLayer { alpha = mainEllipsisAlpha }
+                modifier = Modifier.liquidMenuTriggerFeedback(expanded = showMainMenu, direction = 1f)
             )
         }
 
@@ -1237,11 +1233,6 @@ fun LibraryGrid(
                             }
                         )
                     }
-                    val selEllipsisAlpha by animateFloatAsState(
-                        targetValue = if (showSelectionMenu) 0f else 1f,
-                        animationSpec = tween(durationMillis = if (showSelectionMenu) 35 else 120, delayMillis = if (showSelectionMenu) 0 else 170),
-                        label = "selEllipsisAlpha"
-                    )
                     GlassCircleButton(
                         icon = IosIcons.Ellipsis,
                         contentDescription = strings.more,
@@ -1251,7 +1242,7 @@ fun LibraryGrid(
                         onClick = { showSelectionMenu = !showSelectionMenu },
                         size = 48.dp,
                         iconSize = 25.dp,
-                        modifier = Modifier.graphicsLayer { alpha = selEllipsisAlpha }
+                        modifier = Modifier.liquidMenuTriggerFeedback(expanded = showSelectionMenu, direction = 1f)
                     )
                 }
             }

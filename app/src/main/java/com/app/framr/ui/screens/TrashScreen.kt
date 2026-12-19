@@ -63,6 +63,7 @@ import com.app.framr.data.TrashedItem
 import androidx.compose.runtime.CompositionLocalProvider
 import com.app.framr.ui.components.GlassCircleButton
 import com.app.framr.ui.components.MorphingLiquidGlassMenu
+import com.app.framr.ui.components.liquidMenuTriggerFeedback
 import com.app.framr.ui.components.LocalLiquidBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -381,11 +382,6 @@ fun TrashScreen(
                             )
                         }
                     }
-                    val trashEllipsisAlpha by animateFloatAsState(
-                        targetValue = if (showMenu) 0f else 1f,
-                        animationSpec = tween(durationMillis = if (showMenu) 35 else 120, delayMillis = if (showMenu) 0 else 170),
-                        label = "trashEllipsisAlpha"
-                    )
                     GlassCircleButton(
                         icon = IosIcons.Ellipsis,
                         contentDescription = strings.more,
@@ -395,7 +391,7 @@ fun TrashScreen(
                         onClick = { showMenu = !showMenu },
                         size = 48.dp,
                         iconSize = 25.dp,
-                        modifier = Modifier.graphicsLayer { alpha = trashEllipsisAlpha }
+                        modifier = Modifier.liquidMenuTriggerFeedback(expanded = showMenu, direction = 1f)
                     )
                 }
             }

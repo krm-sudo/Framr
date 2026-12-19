@@ -54,6 +54,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.ui.zIndex
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -144,10 +145,46 @@ class MainActivity : FragmentActivity() {
         handleIncomingIntent(intent)
     }
 
+    private fun enableHighRefreshRate() {
+        runCatching {
+            val activeDisplay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                display
+            } else {
+                @Suppress("DEPRECATION")
+                windowManager.defaultDisplay
+            } ?: return
+            val currentMode = activeDisplay.mode
+            val bestMode = activeDisplay.supportedModes
+                .filter {
+                    it.physicalWidth == currentMode.physicalWidth &&
+                        it.physicalHeight == currentMode.physicalHeight
+                }
+                .maxByOrNull { it.refreshRate }
+                ?: activeDisplay.supportedModes.maxByOrNull { it.refreshRate }
+                ?: return
+
+            val lp = window.attributes
+            if (lp.preferredDisplayModeId != bestMode.modeId || lp.preferredRefreshRate != bestMode.refreshRate) {
+                lp.preferredDisplayModeId = bestMode.modeId
+                lp.preferredRefreshRate = bestMode.refreshRate
+                window.attributes = lp
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                window.frameRateBoostOnTouchEnabled = true
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        enableHighRefreshRate()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        enableHighRefreshRate()
         prefs = AppPreferences(applicationContext)
         TrashManager.cleanupExpired(applicationContext)
         handleIncomingIntent(intent)
@@ -504,17 +541,7 @@ private fun FramrRoot(
                 .fillMaxSize()
                 .layerBackdrop(rootBackdrop)
                 .then(
-                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-                        showBatchMoveDialog ||
-                        !permissionGranted ||
-                        selectedPaths.isNotEmpty() ||
-                        forceSelectionMode ||
-                        showAppearance ||
-                        showLanguage ||
-                        showSearch ||
-                        activeAlbum != null ||
-                        activeSmartCategory != null
-                    ) {
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
                         Modifier.hazeSource(hazeState)
                     } else {
                         Modifier
@@ -528,7 +555,13 @@ private fun FramrRoot(
                 activeAlbum != null -> "sub:album:${activeAlbum.name}"
                 selectedTab == MainTab.SETTINGS && showAppearance -> "sub:appearance"
                 selectedTab == MainTab.SETTINGS && showLanguage -> "sub:language"
-                else -> "tab:${selectedTab.ordinal}"
+                else -> "tabs"
+            }
+            var albumsTabMounted by remember { mutableStateOf(false) }
+            var settingsTabMounted by remember { mutableStateOf(false) }
+            LaunchedEffect(selectedTab) {
+                if (selectedTab == MainTab.ALBUMS) albumsTabMounted = true
+                if (selectedTab == MainTab.SETTINGS) settingsTabMounted = true
             }
             AnimatedContent(
                 targetState = navRouteKey,
@@ -537,8 +570,8 @@ private fun FramrRoot(
                         fadeIn(tween(120, easing = FastOutSlowInEasing)) togetherWith
                             fadeOut(tween(100, easing = FastOutSlowInEasing))
                     } else {
-                        val initIsTab = initialState.startsWith("tab:")
-                        val targetIsTab = targetState.startsWith("tab:")
+                        val initIsTab = initialState == "tabs"
+                        val targetIsTab = targetState == "tabs"
                         when {
                             initIsTab && targetIsTab -> {
                                 val initOrd = initialState.removePrefix("tab:").toIntOrNull() ?: 0
@@ -784,7 +817,35 @@ private fun FramrRoot(
                             }
                         )
 
-                    route == "tab:${MainTab.LIBRARY.ordinal}" -> LibraryGrid(
+                    else -> {
+                        // Warm 3-Tab Host: LibraryGrid stays alive in memory — ZERO grid destruction & instant 60/120fps tab switches!
+                        val libAlpha by animateFloatAsState(
+                            targetValue = if (selectedTab == MainTab.LIBRARY) 1f else 0f,
+                            animationSpec = tween(130, easing = FastOutSlowInEasing),
+                            label = "tabLibAlpha"
+                        )
+                        val albAlpha by animateFloatAsState(
+                            targetValue = if (selectedTab == MainTab.ALBUMS) 1f else 0f,
+                            animationSpec = tween(130, easing = FastOutSlowInEasing),
+                            label = "tabAlbAlpha"
+                        )
+                        val setAlpha by animateFloatAsState(
+                            targetValue = if (selectedTab == MainTab.SETTINGS) 1f else 0f,
+                            animationSpec = tween(130, easing = FastOutSlowInEasing),
+                            label = "tabSetAlpha"
+                        )
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .zIndex(if (selectedTab == MainTab.LIBRARY) 1f else 0f)
+                                    .graphicsLayer {
+                                        alpha = libAlpha
+                                        scaleX = 0.985f + 0.015f * libAlpha
+                                        scaleY = 0.985f + 0.015f * libAlpha
+                                    }
+                            ) {
+                                LibraryGrid(
                             title = "Framr",
                             subtitle = strings.photosAndVideosCount(mediaItems.size),
                             items = mediaItems,
@@ -863,7 +924,19 @@ private fun FramrRoot(
                             reduceDynamicBlur = settings.reduceDynamicBlur
                         )
 
-                    route == "tab:${MainTab.ALBUMS.ordinal}" -> AlbumsScreen(
+                            }
+                            if (albumsTabMounted || selectedTab == MainTab.ALBUMS) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .zIndex(if (selectedTab == MainTab.ALBUMS) 1f else 0f)
+                                        .graphicsLayer {
+                                            alpha = albAlpha
+                                            scaleX = 0.985f + 0.015f * albAlpha
+                                            scaleY = 0.985f + 0.015f * albAlpha
+                                        }
+                                ) {
+                                    AlbumsScreen(
                             albums = albums,
                             smartCategories = smartCategories,
                             pinnedAlbums = settings.pinnedAlbums,
@@ -887,7 +960,20 @@ private fun FramrRoot(
                             }
                         )
 
-                    else -> SettingsScreen(
+                                }
+                            }
+                            if (settingsTabMounted || selectedTab == MainTab.SETTINGS) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .zIndex(if (selectedTab == MainTab.SETTINGS) 1f else 0f)
+                                        .graphicsLayer {
+                                            alpha = setAlpha
+                                            scaleX = 0.985f + 0.015f * setAlpha
+                                            scaleY = 0.985f + 0.015f * setAlpha
+                                        }
+                                ) {
+                                    SettingsScreen(
                             settings = settings,
                             trashCount = trashItems.size,
                             onLanguageChange = { lang ->
@@ -907,6 +993,10 @@ private fun FramrRoot(
                             onOpenTrash = { showTrash = true },
                             onResetDefaults = { showResetSettingsConfirm = true }
                         )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

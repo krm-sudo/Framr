@@ -186,6 +186,7 @@ import com.app.framr.ui.i18n.LocalStrings
 import com.app.framr.data.PrivacyShareHelper
 import com.app.framr.ui.components.GlassCircleButton
 import com.app.framr.ui.components.MorphingLiquidGlassMenu
+import com.app.framr.ui.components.liquidMenuTriggerFeedback
 import com.app.framr.ui.components.LiquidMetaballUpwardMenu
 import com.app.framr.ui.components.liquidElasticInteractive
 import com.app.framr.ui.components.GlassPillButton
@@ -475,11 +476,6 @@ fun ViewerScreen(
                     }
                 }
 
-                val viewerEllipsisAlpha by animateFloatAsState(
-                    targetValue = if (showMoreMenu) 0f else 1f,
-                    animationSpec = tween(durationMillis = if (showMoreMenu) 35 else 120, delayMillis = if (showMoreMenu) 0 else 170),
-                    label = "viewerEllipsisAlpha"
-                )
                 GlassCircleButton(
                     icon = IosIcons.Ellipsis,
                     contentDescription = strings.more,
@@ -489,7 +485,7 @@ fun ViewerScreen(
                     darkOverride = true,
                     size = 50.dp,
                     iconSize = 26.dp,
-                    modifier = Modifier.graphicsLayer { alpha = viewerEllipsisAlpha },
+                    modifier = Modifier.liquidMenuTriggerFeedback(expanded = showMoreMenu, direction = 1f),
                     onClick = {
                         showSpeedPicker = false
                         showMoreMenu = !showMoreMenu
