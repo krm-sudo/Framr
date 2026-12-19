@@ -1,0 +1,721 @@
+package com.app.framr.data
+
+import android.content.ContentValues
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
+import android.media.MediaScannerConnection
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.coroutines.coroutineContext
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+enum class HdScale(val factor: Int, val label: String) {
+    X2(2, "2× HD"),
+    X4(4, "4× Ultra HD")
+}
+
+enum class HdPreset(
+    val labelId: String,
+    val labelEn: String,
+    val denoiseStrength: Float,
+    val sharpAmount: Float,
+    val clarityAmount: Float,
+    val sharpThreshold: Int,
+    val saturationBoost: Float
+) {
+    SOFT(
+        labelId = "Halus",
+        labelEn = "Soft",
+        denoiseStrength = 0.65f,
+        sharpAmount = 0.55f,
+        clarityAmount = 0.16f,
+        sharpThreshold = 8,
+        saturationBoost = 1.03f
+    ),
+    BALANCED(
+        labelId = "Seimbang",
+        labelEn = "Balanced",
+        denoiseStrength = 0.48f,
+        sharpAmount = 0.92f,
+        clarityAmount = 0.28f,
+        sharpThreshold = 5,
+        saturationBoost = 1.06f
+    ),
+    CRISP(
+        labelId = "Tajam",
+        labelEn = "Crisp",
+        denoiseStrength = 0.35f,
+        sharpAmount = 1.32f,
+        clarityAmount = 0.40f,
+        sharpThreshold = 3,
+        saturationBoost = 1.09f
+    )
+}
+
+enum class HdOutputFormat(val label: String, val extension: String, val mimeType: String) {
+    JPEG_HQ("JPG 98%", "jpg", "image/jpeg"),
+    PNG_LOSSLESS("PNG", "png", "image/png")
+}
+
+data class HdUpscaleResult(
+    val originalPreview: Bitmap,
+    val enhancedPreview: Bitmap,
+    val encodedBytes: ByteArray,
+    val originalWidth: Int,
+    val originalHeight: Int,
+    val outputWidth: Int,
+    val outputHeight: Int,
+    val originalBytes: Long,
+    val outputBytes: Long,
+    val format: HdOutputFormat
+)
+
+/**
+ * 100% offline, zero-dependency HD Photo Upscaler & Detail Enhancer for Framr.
+ *
+ * Pipeline:
+ * 1. EXIF-aware full-resolution decode.
+ * 2. Edge-preserving 3x3 bilateral denoise (removes WhatsApp/JPEG block artifacts without blurring edges).
+ * 3. True separable Lanczos-3 resampling (2x / 4x, OOM-capped at 4096px longest edge).
+ * 4. Multi-band adaptive Unsharp Mask + Local Micro-Contrast (Clarity) + subtle vibrancy lift.
+ * 5. High-bitrate encode (JPEG 98% or lossless PNG) so both visual clarity and file size genuinely increase.
+ */
+object HdUpscaler {
+
+    private const val MAX_OUTPUT_EDGE = 4096
+    private const val MAX_PREVIEW_EDGE = 1440
+
+    suspend fun process(
+        context: Context,
+        item: MediaItem,
+        scale: HdScale,
+        preset: HdPreset,
+        format: HdOutputFormat
+    ): HdUpscaleResult? = withContext(Dispatchers.Default) {
+        val source = decodeOrientedBitmap(context, item) ?: return@withContext null
+        coroutineContext.ensureActive()
+
+        val origW = source.width
+        val origH = source.height
+        val origBytes = resolveOriginalSize(context, item)
+
+        // Compute target dimensions with 4K (4096px) OOM safety cap
+        val longest = max(origW, origH)
+        val rawTargetLongest = longest * scale.factor
+        val effectiveScale = if (rawTargetLongest > MAX_OUTPUT_EDGE) {
+            MAX_OUTPUT_EDGE.toFloat() / longest.toFloat()
+        } else {
+            scale.factor.toFloat()
+        }.coerceAtLeast(1f)
+
+        val outW = (origW * effectiveScale).roundToInt().coerceIn(origW, MAX_OUTPUT_EDGE)
+        val outH = (origH * effectiveScale).roundToInt().coerceIn(origH, MAX_OUTPUT_EDGE)
+
+        // Prepare source pixels
+        val srcPixels = IntArray(origW * origH)
+        source.getPixels(srcPixels, 0, origW, 0, 0, origW, origH)
+        coroutineContext.ensureActive()
+
+        // Step 1: Edge-preserving 3x3 bilateral denoise (cleans JPEG blocks/noise before upscaling)
+        val denoised = if (preset.denoiseStrength > 0.05f) {
+            bilateralDenoise3x3(srcPixels, origW, origH, preset.denoiseStrength)
+        } else {
+            srcPixels
+        }
+        coroutineContext.ensureActive()
+
+        // Step 2: True separable Lanczos-3 upscale
+        val upscaled = if (outW != origW || outH != origH) {
+            lanczos3Resize(denoised, origW, origH, outW, outH)
+        } else {
+            denoised.copyOf()
+        }
+        coroutineContext.ensureActive()
+
+        // Step 3: Multi-band Adaptive Unsharp Mask + Local Micro-Contrast + Vibrancy
+        val enhanced = enhanceDetailAndClarity(
+            pixels = upscaled,
+            width = outW,
+            height = outH,
+            sharpAmount = preset.sharpAmount,
+            clarityAmount = preset.clarityAmount,
+            threshold = preset.sharpThreshold,
+            saturationBoost = preset.saturationBoost
+        )
+        coroutineContext.ensureActive()
+
+        // Build full-resolution enhanced Bitmap
+        val fullEnhancedBitmap = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+        fullEnhancedBitmap.setPixels(enhanced, 0, outW, 0, 0, outW, outH)
+        coroutineContext.ensureActive()
+
+        // Step 4: Encode to exact high-quality byte buffer so UI displays real output size
+        val baos = ByteArrayOutputStream(max(256 * 1024, (origBytes * 2).toInt().coerceAtMost(8 * 1024 * 1024)))
+        when (format) {
+            HdOutputFormat.JPEG_HQ -> fullEnhancedBitmap.compress(Bitmap.CompressFormat.JPEG, 98, baos)
+            HdOutputFormat.PNG_LOSSLESS -> fullEnhancedBitmap.compress(Bitmap.CompressFormat.PNG, 100, baos)
+        }
+        val encodedBytes = baos.toByteArray()
+        coroutineContext.ensureActive()
+
+        // Build smooth display-sized before/after bitmaps for 60/120fps Before/After slider
+        val origPreview = downscaleForPreview(source, MAX_PREVIEW_EDGE)
+        val enhPreview = downscaleForPreview(fullEnhancedBitmap, MAX_PREVIEW_EDGE)
+
+        if (origPreview !== source) source.recycle()
+        if (enhPreview !== fullEnhancedBitmap) fullEnhancedBitmap.recycle()
+
+        HdUpscaleResult(
+            originalPreview = origPreview,
+            enhancedPreview = enhPreview,
+            encodedBytes = encodedBytes,
+            originalWidth = origW,
+            originalHeight = origH,
+            outputWidth = outW,
+            outputHeight = outH,
+            originalBytes = origBytes,
+            outputBytes = encodedBytes.size.toLong(),
+            format = format
+        )
+    }
+
+    suspend fun saveToGallery(
+        context: Context,
+        sourceItem: MediaItem,
+        result: HdUpscaleResult
+    ): Uri? = withContext(Dispatchers.IO) {
+        val baseName = sourceItem.displayName
+            .substringBeforeLast('.')
+            .replace(Regex("[^A-Za-z0-9_\\-]"), "_")
+            .take(36)
+            .ifBlank { "FRAMR" }
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val fileName = "${baseName}_HD_${stamp}.${result.format.extension}"
+
+        return@withContext try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
+                    put(MediaStore.Images.Media.MIME_TYPE, result.format.mimeType)
+                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Framr HD")
+                    put(MediaStore.Images.Media.IS_PENDING, 1)
+                }
+                val resolver = context.contentResolver
+                val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                    ?: return@withContext null
+                resolver.openOutputStream(uri)?.use { out ->
+                    out.write(result.encodedBytes)
+                    out.flush()
+                }
+                values.clear()
+                values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                resolver.update(uri, values, null, null)
+                uri
+            } else {
+                @Suppress("DEPRECATION")
+                val dir = File(
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
+                    "Framr HD"
+                )
+                if (!dir.exists()) dir.mkdirs()
+                val outFile = File(dir, fileName)
+                FileOutputStream(outFile).use { out ->
+                    out.write(result.encodedBytes)
+                    out.flush()
+                }
+                MediaScannerConnection.scanFile(
+                    context,
+                    arrayOf(outFile.absolutePath),
+                    arrayOf(result.format.mimeType),
+                    null
+                )
+                Uri.fromFile(outFile)
+            }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    fun formatFileSize(bytes: Long): String {
+        if (bytes <= 0L) return "0 KB"
+        val kb = bytes / 1024.0
+        if (kb < 1024.0) return String.format(Locale.US, "%.0f KB", kb)
+        val mb = kb / 1024.0
+        return String.format(Locale.US, "%.2f MB", mb)
+    }
+
+    private fun resolveOriginalSize(context: Context, item: MediaItem): Long {
+        if (item.sizeBytes > 0L) return item.sizeBytes
+        val f = File(item.path)
+        if (f.exists()) return f.length()
+        return try {
+            context.contentResolver.openAssetFileDescriptor(item.uri, "r")?.use { it.length } ?: 0L
+        } catch (_: Throwable) {
+            0L
+        }
+    }
+
+    private fun decodeOrientedBitmap(context: Context, item: MediaItem): Bitmap? {
+        // First read bounds to avoid OOM on gigantic 50MP+ originals
+        val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        val file = File(item.path)
+        val useFile = file.exists() && file.canRead()
+        try {
+            if (useFile) {
+                BitmapFactory.decodeFile(file.absolutePath, boundsOpts)
+            } else {
+                context.contentResolver.openInputStream(item.uri)?.use {
+                    BitmapFactory.decodeStream(it, null, boundsOpts)
+                }
+            }
+        } catch (_: Throwable) {
+            return null
+        }
+
+        val rawW = boundsOpts.outWidth
+        val rawH = boundsOpts.outHeight
+        if (rawW <= 0 || rawH <= 0) return null
+
+        var sample = 1
+        val maxSrc = MAX_OUTPUT_EDGE
+        while ((rawW / sample) > maxSrc || (rawH / sample) > maxSrc) {
+            sample *= 2
+        }
+
+        val decodeOpts = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+
+        val rawBitmap = try {
+            if (useFile) {
+                BitmapFactory.decodeFile(file.absolutePath, decodeOpts)
+            } else {
+                context.contentResolver.openInputStream(item.uri)?.use {
+                    BitmapFactory.decodeStream(it, null, decodeOpts)
+                }
+            }
+        } catch (_: Throwable) {
+            null
+        } ?: return null
+
+        val orientation = try {
+            val exif = if (useFile) {
+                ExifInterface(file.absolutePath)
+            } else {
+                context.contentResolver.openInputStream(item.uri)?.use { ExifInterface(it) }
+            }
+            exif?.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+                ?: ExifInterface.ORIENTATION_NORMAL
+        } catch (_: Throwable) {
+            ExifInterface.ORIENTATION_NORMAL
+        }
+
+        val matrix = Matrix()
+        when (orientation) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+            ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+            ExifInterface.ORIENTATION_TRANSPOSE -> {
+                matrix.postRotate(90f)
+                matrix.postScale(-1f, 1f)
+            }
+            ExifInterface.ORIENTATION_TRANSVERSE -> {
+                matrix.postRotate(270f)
+                matrix.postScale(-1f, 1f)
+            }
+            else -> return rawBitmap
+        }
+
+        return try {
+            val rotated = Bitmap.createBitmap(rawBitmap, 0, 0, rawBitmap.width, rawBitmap.height, matrix, true)
+            if (rotated !== rawBitmap) rawBitmap.recycle()
+            rotated
+        } catch (_: Throwable) {
+            rawBitmap
+        }
+    }
+
+    private fun downscaleForPreview(src: Bitmap, maxEdge: Int): Bitmap {
+        val longest = max(src.width, src.height)
+        if (longest <= maxEdge) return src
+        val ratio = maxEdge.toFloat() / longest.toFloat()
+        val w = (src.width * ratio).roundToInt().coerceAtLeast(1)
+        val h = (src.height * ratio).roundToInt().coerceAtLeast(1)
+        return Bitmap.createScaledBitmap(src, w, h, true)
+    }
+
+    /**
+     * Fast 3x3 edge-preserving bilateral filter.
+     * Smooths flat JPEG compression blocks while keeping high-contrast edges razor sharp.
+     */
+    private suspend fun bilateralDenoise3x3(
+        src: IntArray,
+        w: Int,
+        h: Int,
+        strength: Float
+    ): IntArray {
+        val out = IntArray(w * h)
+        // Color distance sigma (higher = smoother flat regions)
+        val sigma = (14f + strength * 24f)
+        val invTwoSigmaSq = 1f / (2f * sigma * sigma)
+
+        // Precompute range lookup table for squared color difference (0..3*255*255)
+        // Scaled down by 16 for compact 12KB LUT
+        val lutSize = 12200
+        val rangeLut = FloatArray(lutSize) { idx ->
+            val diffSq = idx * 16f
+            kotlin.math.exp(-diffSq * invTwoSigmaSq)
+        }
+
+        for (y in 0 until h) {
+            if ((y and 63) == 0) coroutineContext.ensureActive()
+            val yUp = if (y > 0) y - 1 else 0
+            val yDn = if (y < h - 1) y + 1 else h - 1
+            val row = y * w
+            val rowUp = yUp * w
+            val rowDn = yDn * w
+
+            for (x in 0 until w) {
+                val c = src[row + x]
+                val a = c ushr 24
+                val cr = (c ushr 16) and 0xFF
+                val cg = (c ushr 8) and 0xFF
+                val cb = c and 0xFF
+
+                val xL = if (x > 0) x - 1 else 0
+                val xR = if (x < w - 1) x + 1 else w - 1
+
+                var sumR = cr * 2.0f
+                var sumG = cg * 2.0f
+                var sumB = cb * 2.0f
+                var wSum = 2.0f
+
+                // 8 neighbors: cardinal weight 1.0, diagonal weight 0.65
+                fun accumulate(px: Int, spatialW: Float) {
+                    val nr = (px ushr 16) and 0xFF
+                    val ng = (px ushr 8) and 0xFF
+                    val nb = px and 0xFF
+                    val dr = nr - cr
+                    val dg = ng - cg
+                    val db = nb - cb
+                    val dSqIdx = ((dr * dr + dg * dg + db * db) ushr 4).coerceAtMost(lutSize - 1)
+                    val wt = spatialW * rangeLut[dSqIdx]
+                    sumR += nr * wt
+                    sumG += ng * wt
+                    sumB += nb * wt
+                    wSum += wt
+                }
+
+                accumulate(src[rowUp + x], 1.0f)
+                accumulate(src[rowDn + x], 1.0f)
+                accumulate(src[row + xL], 1.0f)
+                accumulate(src[row + xR], 1.0f)
+                accumulate(src[rowUp + xL], 0.65f)
+                accumulate(src[rowUp + xR], 0.65f)
+                accumulate(src[rowDn + xL], 0.65f)
+                accumulate(src[rowDn + xR], 0.65f)
+
+                val invW = 1f / wSum
+                val fr = (cr + ((sumR * invW) - cr) * strength).roundToInt().coerceIn(0, 255)
+                val fg = (cg + ((sumG * invW) - cg) * strength).roundToInt().coerceIn(0, 255)
+                val fb = (cb + ((sumB * invW) - cb) * strength).roundToInt().coerceIn(0, 255)
+                out[row + x] = (a shl 24) or (fr shl 16) or (fg shl 8) or fb
+            }
+        }
+        return out
+    }
+
+    private fun lanczos3Kernel(x: Double): Double {
+        val ax = abs(x)
+        if (ax < 1e-7) return 1.0
+        if (ax >= 3.0) return 0.0
+        val pix = PI * ax
+        return (sin(pix) / pix) * (sin(pix / 3.0) / (pix / 3.0))
+    }
+
+    /**
+     * Separable 2-pass Lanczos-3 resampler (horizontal then vertical).
+     * Produces crisp, ringing-controlled edges far superior to Android's bilinear createScaledBitmap.
+     */
+    private suspend fun lanczos3Resize(
+        src: IntArray,
+        srcW: Int,
+        srcH: Int,
+        dstW: Int,
+        dstH: Int
+    ): IntArray {
+        val radius = 3.0
+
+        // Precompute horizontal filter taps
+        val scaleX = srcW.toDouble() / dstW.toDouble()
+        val supportX = if (scaleX > 1.0) radius * scaleX else radius
+        val maxTapsX = (ceil(supportX * 2.0).toInt() + 2).coerceAtLeast(6)
+        val xStart = IntArray(dstW)
+        val xCount = IntArray(dstW)
+        val xWeights = FloatArray(dstW * maxTapsX)
+
+        for (dx in 0 until dstW) {
+            val center = (dx + 0.5) * scaleX - 0.5
+            val left = floor(center - supportX).toInt().coerceIn(0, srcW - 1)
+            val right = ceil(center + supportX).toInt().coerceIn(0, srcW - 1)
+            val count = (right - left + 1).coerceAtMost(maxTapsX)
+            xStart[dx] = left
+            xCount[dx] = count
+
+            val base = dx * maxTapsX
+            var sum = 0.0
+            val invScale = if (scaleX > 1.0) 1.0 / scaleX else 1.0
+            for (i in 0 until count) {
+                val sx = left + i
+                val w = lanczos3Kernel((sx - center) * invScale)
+                xWeights[base + i] = w.toFloat()
+                sum += w
+            }
+            if (sum != 0.0) {
+                val invSum = (1.0 / sum).toFloat()
+                for (i in 0 until count) xWeights[base + i] *= invSum
+            }
+        }
+
+        // Pass 1: Horizontal resize -> intermediate (dstW x srcH)
+        val temp = IntArray(dstW * srcH)
+        for (y in 0 until srcH) {
+            if ((y and 63) == 0) coroutineContext.ensureActive()
+            val srcRow = y * srcW
+            val dstRow = y * dstW
+            for (dx in 0 until dstW) {
+                val start = xStart[dx]
+                val count = xCount[dx]
+                val wBase = dx * maxTapsX
+                var r = 0f
+                var g = 0f
+                var b = 0f
+                for (i in 0 until count) {
+                    val px = src[srcRow + start + i]
+                    val wt = xWeights[wBase + i]
+                    r += ((px ushr 16) and 0xFF) * wt
+                    g += ((px ushr 8) and 0xFF) * wt
+                    b += (px and 0xFF) * wt
+                }
+                val ir = r.roundToInt().coerceIn(0, 255)
+                val ig = g.roundToInt().coerceIn(0, 255)
+                val ib = b.roundToInt().coerceIn(0, 255)
+                temp[dstRow + dx] = (0xFF shl 24) or (ir shl 16) or (ig shl 8) or ib
+            }
+        }
+
+        // Precompute vertical filter taps
+        val scaleY = srcH.toDouble() / dstH.toDouble()
+        val supportY = if (scaleY > 1.0) radius * scaleY else radius
+        val maxTapsY = (ceil(supportY * 2.0).toInt() + 2).coerceAtLeast(6)
+        val yStart = IntArray(dstH)
+        val yCount = IntArray(dstH)
+        val yWeights = FloatArray(dstH * maxTapsY)
+
+        for (dy in 0 until dstH) {
+            val center = (dy + 0.5) * scaleY - 0.5
+            val top = floor(center - supportY).toInt().coerceIn(0, srcH - 1)
+            val bottom = ceil(center + supportY).toInt().coerceIn(0, srcH - 1)
+            val count = (bottom - top + 1).coerceAtMost(maxTapsY)
+            yStart[dy] = top
+            yCount[dy] = count
+
+            val base = dy * maxTapsY
+            var sum = 0.0
+            val invScale = if (scaleY > 1.0) 1.0 / scaleY else 1.0
+            for (i in 0 until count) {
+                val sy = top + i
+                val w = lanczos3Kernel((sy - center) * invScale)
+                yWeights[base + i] = w.toFloat()
+                sum += w
+            }
+            if (sum != 0.0) {
+                val invSum = (1.0 / sum).toFloat()
+                for (i in 0 until count) yWeights[base + i] *= invSum
+            }
+        }
+
+        // Pass 2: Vertical resize -> output (dstW x dstH)
+        val dst = IntArray(dstW * dstH)
+        for (dy in 0 until dstH) {
+            if ((dy and 63) == 0) coroutineContext.ensureActive()
+            val start = yStart[dy]
+            val count = yCount[dy]
+            val wBase = dy * maxTapsY
+            val dstRow = dy * dstW
+            for (dx in 0 until dstW) {
+                var r = 0f
+                var g = 0f
+                var b = 0f
+                for (i in 0 until count) {
+                    val px = temp[(start + i) * dstW + dx]
+                    val wt = yWeights[wBase + i]
+                    r += ((px ushr 16) and 0xFF) * wt
+                    g += ((px ushr 8) and 0xFF) * wt
+                    b += (px and 0xFF) * wt
+                }
+                val ir = r.roundToInt().coerceIn(0, 255)
+                val ig = g.roundToInt().coerceIn(0, 255)
+                val ib = b.roundToInt().coerceIn(0, 255)
+                dst[dstRow + dx] = (0xFF shl 24) or (ir shl 16) or (ig shl 8) or ib
+            }
+        }
+
+        return dst
+    }
+
+    /**
+     * Multi-band adaptive Unsharp Mask + Local Micro-Contrast (Clarity) + Vibrancy.
+     * Operates on luminance for halo-free crisp edges while preserving natural skin/sky tones.
+     */
+    private suspend fun enhanceDetailAndClarity(
+        pixels: IntArray,
+        width: Int,
+        height: Int,
+        sharpAmount: Float,
+        clarityAmount: Float,
+        threshold: Int,
+        saturationBoost: Float
+    ): IntArray {
+        val total = width * height
+        // Compute luminance channel (0..255)
+        val luma = FloatArray(total)
+        for (i in 0 until total) {
+            val px = pixels[i]
+            val r = (px ushr 16) and 0xFF
+            val g = (px ushr 8) and 0xFF
+            val b = px and 0xFF
+            luma[i] = 0.299f * r + 0.587f * g + 0.114f * b
+        }
+        coroutineContext.ensureActive()
+
+        // Band 1: Fine blur (radius ~1.5px, 5-tap separable [1, 4, 6, 4, 1]/16)
+        val fineBlur = separableGaussian5(luma, width, height, stride = 1)
+        coroutineContext.ensureActive()
+
+        // Band 2: Medium blur for local micro-contrast / clarity (wider stride = 3)
+        val clarityBlur = separableGaussian5(fineBlur, width, height, stride = 3)
+        coroutineContext.ensureActive()
+
+        val out = IntArray(total)
+        val threshF = threshold.toFloat()
+
+        for (i in 0 until total) {
+            if ((i and 65535) == 0) coroutineContext.ensureActive()
+            val px = pixels[i]
+            val r = ((px ushr 16) and 0xFF).toFloat()
+            val g = ((px ushr 8) and 0xFF).toFloat()
+            val b = (px and 0xFF).toFloat()
+            val y = luma[i]
+
+            // Fine detail high-pass with soft noise gate (threshold)
+            val fineDiff = y - fineBlur[i]
+            val absFine = abs(fineDiff)
+            val gatedFine = if (absFine > threshF) {
+                val sign = if (fineDiff >= 0f) 1f else -1f
+                // Soft-clip extreme overshoot to prevent ugly bright halos
+                val excess = (absFine - threshF).coerceAtMost(42f)
+                sign * excess * sharpAmount
+            } else {
+                0f
+            }
+
+            // Local micro-contrast (clarity) gently lifts mid-scale texture pop
+            val clarityDiff = (fineBlur[i] - clarityBlur[i]).coerceIn(-28f, 28f)
+            val deltaLuma = gatedFine + clarityDiff * clarityAmount
+
+            // Apply luminance boost + subtle saturation lift
+            var nr = r + deltaLuma
+            var ng = g + deltaLuma
+            var nb = b + deltaLuma
+
+            if (saturationBoost > 1.001f) {
+                val newY = (y + deltaLuma).coerceIn(0f, 255f)
+                nr = newY + (nr - newY) * saturationBoost
+                ng = newY + (ng - newY) * saturationBoost
+                nb = newY + (nb - newY) * saturationBoost
+            }
+
+            val ir = nr.roundToInt().coerceIn(0, 255)
+            val ig = ng.roundToInt().coerceIn(0, 255)
+            val ib = nb.roundToInt().coerceIn(0, 255)
+            out[i] = (0xFF shl 24) or (ir shl 16) or (ig shl 8) or ib
+        }
+        return out
+    }
+
+    private suspend fun separableGaussian5(
+        src: FloatArray,
+        w: Int,
+        h: Int,
+        stride: Int
+    ): FloatArray {
+        val temp = FloatArray(w * h)
+        val s1 = stride
+        val s2 = stride * 2
+
+        // Horizontal pass
+        for (y in 0 until h) {
+            if ((y and 127) == 0) coroutineContext.ensureActive()
+            val row = y * w
+            for (x in 0 until w) {
+                val xm2 = (x - s2).coerceAtLeast(0)
+                val xm1 = (x - s1).coerceAtLeast(0)
+                val xp1 = (x + s1).coerceAtMost(w - 1)
+                val xp2 = (x + s2).coerceAtMost(w - 1)
+                temp[row + x] = (
+                    src[row + xm2] +
+                    src[row + xm1] * 4f +
+                    src[row + x] * 6f +
+                    src[row + xp1] * 4f +
+                    src[row + xp2]
+                ) * 0.0625f
+            }
+        }
+
+        // Vertical pass
+        val dst = FloatArray(w * h)
+        for (y in 0 until h) {
+            if ((y and 127) == 0) coroutineContext.ensureActive()
+            val ym2 = (y - s2).coerceAtLeast(0) * w
+            val ym1 = (y - s1).coerceAtLeast(0) * w
+            val y0 = y * w
+            val yp1 = (y + s1).coerceAtMost(h - 1) * w
+            val yp2 = (y + s2).coerceAtMost(h - 1) * w
+            for (x in 0 until w) {
+                dst[y0 + x] = (
+                    temp[ym2 + x] +
+                    temp[ym1 + x] * 4f +
+                    temp[y0 + x] * 6f +
+                    temp[yp1 + x] * 4f +
+                    temp[yp2 + x]
+                ) * 0.0625f
+            }
+        }
+        return dst
+    }
+}

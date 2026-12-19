@@ -107,6 +107,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -250,6 +251,7 @@ fun ViewerScreen(
     var showSpeedPicker by remember { mutableStateOf(false) }
     var showInfo by remember { mutableStateOf(false) }
     var showWallpaperDialog by remember { mutableStateOf(false) }
+    var showHdUpscale by remember { mutableStateOf(false) }
     var showMoveDialog by remember { mutableStateOf(false) }
     var showTrashConfirm by remember { mutableStateOf(false) }
     var playbackSpeed by remember { mutableFloatStateOf(1f) }
@@ -267,6 +269,7 @@ fun ViewerScreen(
     BackHandler {
         when {
             showInfo -> showInfo = false
+            showHdUpscale -> showHdUpscale = false
             showWallpaperDialog -> showWallpaperDialog = false
             showMoveDialog -> showMoveDialog = false
             showMoreMenu -> {
@@ -879,6 +882,15 @@ fun ViewerScreen(
                         }
                     } else {
                         GlassMenuRow(
+                            icon = Icons.Rounded.AutoAwesome,
+                            label = strings.enhanceHd,
+                            onClick = {
+                                showMoreMenu = false
+                                showHdUpscale = true
+                            }
+                        )
+                        GlassMenuDivider()
+                        GlassMenuRow(
                             icon = Icons.Rounded.Wallpaper,
                             label = strings.setAsWallpaper,
                             onClick = {
@@ -1093,6 +1105,21 @@ fun ViewerScreen(
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                 )
             }
+        }
+
+        // Interactive HD Photo Upscale Before/After Liquid Glass Overlay
+        AnimatedVisibility(
+            visible = showHdUpscale && !currentItem.isVideo,
+            enter = fadeIn(tween(220)),
+            exit = fadeOut(tween(180))
+        ) {
+            HdUpscaleOverlay(
+                item = currentItem,
+                liquidGlassEnabled = liquidGlassEnabled,
+                reduceDynamicBlur = reduceDynamicBlur,
+                onDismiss = { showHdUpscale = false },
+                onSaved = onMediaCreated
+            )
         }
 
         // Live Text OCR interactive text block highlights over the displayed photo/frame
