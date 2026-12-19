@@ -2419,6 +2419,62 @@ private fun computeLiquidButtonFeedback(
 }
 
 /**
+ * Ultra-lightweight GPU AGSL Liquid Meniscus Bridge Shader:
+ * Draws ONLY the glossy specular `smin()` liquid neck bridging Shape 1 (trigger button) and
+ * Shape 2 (separating menu edge), subtracting the interior of both shapes so it NEVER overlaps
+ * or flashes over the live Kyant0 Refractive Liquid Glass surfaces!
+ */
+private const val LIQUID_NECK_BRIDGE_AGSL = """
+uniform float2 c1;
+uniform float2 b1;
+uniform float r1;
+uniform float2 c2;
+uniform float2 b2;
+uniform float r2;
+uniform float smoothK;
+uniform float alphaScale;
+uniform float isDark;
+
+float sdRoundBox(float2 p, float2 b, float r) {
+    float2 q = abs(p) - b + float2(r);
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+
+float smin(float a, float b, float k) {
+    float h = clamp(0.5 + 0.5 * (b - a) / max(k, 0.001), 0.0, 1.0);
+    return mix(b, a, h) - k * h * (1.0 - h);
+}
+
+half4 main(float2 fragCoord) {
+    float d1 = sdRoundBox(fragCoord - c1, b1, r1);
+    float d2 = sdRoundBox(fragCoord - c2, b2, r2);
+    float d = smin(d1, d2, smoothK);
+
+    // Keep ONLY the liquid meniscus neck strictly outside both real Kyant0 glass bodies!
+    float mergedFill = 1.0 - smoothstep(-1.2, 1.2, d);
+    float outside1 = smoothstep(-2.0, 1.4, d1);
+    float outside2 = smoothstep(-2.0, 1.4, d2);
+    float neckMask = mergedFill * outside1 * outside2;
+    if (neckMask <= 0.005) return half4(0.0);
+
+    // Glossy edge highlight along the pinching hourglass waist
+    float2 eps = float2(1.5, 0.0);
+    float gx = smin(sdRoundBox(fragCoord + eps.xy - c1, b1, r1), sdRoundBox(fragCoord + eps.xy - c2, b2, r2), smoothK)
+             - smin(sdRoundBox(fragCoord - eps.xy - c1, b1, r1), sdRoundBox(fragCoord - eps.xy - c2, b2, r2), smoothK);
+    float gy = smin(sdRoundBox(fragCoord + eps.yx - c1, b1, r1), sdRoundBox(fragCoord + eps.yx - c2, b2, r2), smoothK)
+             - smin(sdRoundBox(fragCoord - eps.yx - c1, b1, r1), sdRoundBox(fragCoord - eps.yx - c2, b2, r2), smoothK);
+    float2 n = float2(gx, gy) / max(length(float2(gx, gy)), 0.0001);
+    float spec = pow(clamp(dot(n, normalize(float2(-0.707, -0.707))) * 0.5 + 0.5, 0.0, 1.0), 2.0) * 0.78 + 0.18;
+    float rim = smoothstep(-4.0, -0.2, d);
+
+    half3 baseRgb = (isDark > 0.5) ? half3(0.16, 0.16, 0.20) : half3(0.95, 0.95, 0.98);
+    half3 rgb = baseRgb + half3(spec * rim * 0.85 + 0.08);
+    float a = clamp(((isDark > 0.5 ? 0.52 : 0.64) + spec * rim * 0.35) * neckMask * alphaScale, 0.0, 1.0);
+    return half4(min(half3(1.0), rgb) * a, a);
+}
+"""
+
+/**
  * 100% GPU-accelerated iOS 26/27 liquid surface-tension feedback for the trigger button (`...` or OCR pill).
  * Stays visible at all times — tugs gently toward the separating menu and rebounds elastically at 60/120fps!
  */
@@ -2453,12 +2509,11 @@ fun Modifier.liquidMenuTriggerFeedback(
 }
 
 /**
- * 60/120fps GPU-accelerated iOS 26/27 Liquid Separation Menu for `...` buttons:
- * - Keeps the `...` button VISIBLE above the menu (separated cleanly by a 10.dp gap).
- * - ONE real Kyant0 Refractive Liquid Glass surface measured ONCE (zero per-frame re-layout,
- *   zero per-frame Modifier.blur, zero gray AGSL swap!).
- * - Animates purely on GPU graphicsLayer: pulls out from under the `...` orb with elastic liquid
- *   stretch & spring bounce on open, and zips cleanly back into the orb on close.
+ * 60/120fps Hybrid iOS 26/27 Liquid Separation Menu for `...` buttons:
+ * - Trigger `...` orb stays VISIBLE above the menu with elastic liquid tug & rebound.
+ * - Real Kyant0 Refractive Liquid Glass menu separates cleanly (`10.dp` gap) on GPU `graphicsLayer`.
+ * - Pure GPU `LIQUID_NECK_BRIDGE_AGSL` renders ONLY the glossy liquid meniscus neck between them
+ *   (stretching, pinching thin, and snapping cleanly without EVER flashing over the glass panel!).
  */
 @Composable
 fun MorphingLiquidGlassMenu(
@@ -2476,9 +2531,9 @@ fun MorphingLiquidGlassMenu(
     val morph by animateFloatAsState(
         targetValue = if (expanded) 1f else 0f,
         animationSpec = if (expanded) {
-            spring(dampingRatio = 0.72f, stiffness = 420f)
+            spring(dampingRatio = 0.72f, stiffness = 400f)
         } else {
-            spring(dampingRatio = 0.88f, stiffness = 560f)
+            spring(dampingRatio = 0.88f, stiffness = 540f)
         },
         label = "ios26GpuLiquidMenu"
     )
@@ -2487,8 +2542,17 @@ fun MorphingLiquidGlassMenu(
     val clampedP = morph.coerceIn(0f, 1f)
     val isDark = darkOverride ?: (MaterialTheme.colorScheme.background.luminance() < 0.5f)
     val shape = RoundedCornerShape(24.dp)
+    val gapDp = 12.dp
     val density = LocalDensity.current
-    val pullPx = with(density) { 22.dp.toPx() }
+    val pullPx = with(density) { 24.dp.toPx() }
+    val maxTugPx = with(density) { 4.5.dp.toPx() }
+    val (btnOffsetY, btnSx, btnSy) = computeLiquidButtonFeedback(morph, expanding = expanded, maxTugPx = maxTugPx, direction = 1f)
+
+    val neckShader = remember {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            runCatching { RuntimeShader(LIQUID_NECK_BRIDGE_AGSL) }.getOrNull()
+        } else null
+    }
 
     val midPulse = sin(clampedP * kotlin.math.PI.toFloat())
     val overshoot = (morph - 1f).coerceIn(-0.08f, 0.08f)
@@ -2497,16 +2561,63 @@ fun MorphingLiquidGlassMenu(
     val sy = baseScale * (1f + 0.055f * midPulse + overshoot * 0.16f)
     val ty = -pullPx * (1f - clampedP)
     val menuAlpha = if (expanded) {
-        (clampedP / 0.30f).coerceIn(0f, 1f)
+        (clampedP / 0.28f).coerceIn(0f, 1f)
     } else {
-        ((clampedP - 0.06f) / 0.36f).coerceIn(0f, 1f)
+        ((clampedP - 0.06f) / 0.34f).coerceIn(0f, 1f)
     }
 
-    Box(
-        modifier = modifier.padding(top = buttonSize + 10.dp)
-    ) {
+    Box(modifier = modifier) {
+        // Ultra-lightweight GPU Liquid Meniscus Neck bridging `...` orb <-> top edge of separating menu!
+        if (neckShader != null && clampedP in 0.04f..0.76f) {
+            Canvas(
+                modifier = Modifier
+                    .width(menuWidth)
+                    .height(buttonSize + gapDp + 34.dp)
+            ) {
+                val btnPx = buttonSize.toPx()
+                val gapPx = gapDp.toPx()
+                val w = size.width
+
+                // Shape 1: Live `...` orb at top-right
+                val c1x = w - btnPx * 0.5f
+                val c1y = btnPx * 0.5f + btnOffsetY
+                val b1x = (btnPx * 0.5f) * btnSx
+                val b1y = (btnPx * 0.5f) * btnSy
+                val r1 = minOf(b1x, b1y)
+
+                // Shape 2: Top edge of the separating Kyant0 menu
+                val curMenuW = (w * sx).coerceAtLeast(btnPx)
+                val top2 = btnPx + gapPx + ty
+                val b2x = curMenuW * 0.5f
+                val b2y = 26.dp.toPx()
+                val c2x = w - curMenuW * 0.5f
+                val c2y = top2 + b2y
+                val r2 = 22.dp.toPx().coerceAtMost(minOf(b2x, b2y))
+
+                // Viscous liquid bridge pinches thin and snaps cleanly at clampedP ~0.72!
+                val snapT = ((clampedP - 0.04f) / 0.70f).coerceIn(0f, 1f)
+                val kPx = with(density) { (36f * (1f - snapT * 0.88f)).coerceAtLeast(2f).dp.toPx() }
+                val neckAlpha = sin(snapT * kotlin.math.PI.toFloat()).coerceIn(0f, 1f) * menuAlpha
+
+                if (neckAlpha > 0.01f) {
+                    neckShader.setFloatUniform("c1", c1x, c1y)
+                    neckShader.setFloatUniform("b1", b1x, b1y)
+                    neckShader.setFloatUniform("r1", r1)
+                    neckShader.setFloatUniform("c2", c2x, c2y)
+                    neckShader.setFloatUniform("b2", b2x, b2y)
+                    neckShader.setFloatUniform("r2", r2)
+                    neckShader.setFloatUniform("smoothK", kPx)
+                    neckShader.setFloatUniform("alphaScale", neckAlpha)
+                    neckShader.setFloatUniform("isDark", if (isDark) 1f else 0f)
+                    drawRect(brush = ShaderBrush(neckShader), size = size)
+                }
+            }
+        }
+
+        // Real Kyant0 Refractive Liquid Glass Menu (always-live 60/120fps GPU transform)
         Column(
             modifier = Modifier
+                .padding(top = buttonSize + gapDp)
                 .width(menuWidth)
                 .graphicsLayer {
                     alpha = menuAlpha
@@ -2541,10 +2652,11 @@ fun MorphingLiquidGlassMenu(
 }
 
 /**
- * 60/120fps GPU-accelerated iOS 26/27 Upward Liquid Separation Menu for OCR `Teks Langsung ⌃`:
- * - Keeps the `Teks Langsung ⌃` pill VISIBLE at the bottom with elastic upward liquid tug & rebound.
- * - Real Kyant0 Refractive Liquid Glass menu separates cleanly above the pill (10.dp gap),
- *   animating 100% on GPU graphicsLayer with zero overlap and locked 60/120fps!
+ * 60/120fps Hybrid iOS 26/27 Upward Liquid Separation Menu for OCR `Teks Langsung ⌃`:
+ * - Keeps the `Teks Langsung ⌃` pill VISIBLE at the bottom with elastic upward tug & rebound.
+ * - Real Kyant0 Refractive Liquid Glass OCR menu separates cleanly above the pill (`12.dp` gap).
+ * - Pure GPU `LIQUID_NECK_BRIDGE_AGSL` renders the glossy liquid meniscus neck connecting the pill
+ *   to the bottom edge of the separating menu with zero overlap and locked 60/120fps!
  */
 @Composable
 fun LiquidMetaballUpwardMenu(
@@ -2562,17 +2674,26 @@ fun LiquidMetaballUpwardMenu(
     val morph by animateFloatAsState(
         targetValue = if (expanded) 1f else 0f,
         animationSpec = if (expanded) {
-            spring(dampingRatio = 0.72f, stiffness = 420f)
+            spring(dampingRatio = 0.72f, stiffness = 400f)
         } else {
-            spring(dampingRatio = 0.88f, stiffness = 560f)
+            spring(dampingRatio = 0.88f, stiffness = 540f)
         },
         label = "ios26GpuOcrMenu"
     )
     val clampedP = morph.coerceIn(0f, 1f)
     val showMenu = expanded || clampedP > 0.005f
     val shape = RoundedCornerShape(22.dp)
+    val gapDp = 12.dp
     val density = LocalDensity.current
-    val pullPx = with(density) { 22.dp.toPx() }
+    val pullPx = with(density) { 24.dp.toPx() }
+    val maxTugPx = with(density) { 4.5.dp.toPx() }
+    val (pillOffsetY, pillSx, pillSy) = computeLiquidButtonFeedback(morph, expanding = expanded, maxTugPx = maxTugPx, direction = -1f)
+
+    val neckShader = remember {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            runCatching { RuntimeShader(LIQUID_NECK_BRIDGE_AGSL) }.getOrNull()
+        } else null
+    }
 
     val midPulse = sin(clampedP * kotlin.math.PI.toFloat())
     val overshoot = (morph - 1f).coerceIn(-0.08f, 0.08f)
@@ -2581,56 +2702,109 @@ fun LiquidMetaballUpwardMenu(
     val sy = baseScale * (1f + 0.055f * midPulse + overshoot * 0.16f)
     val ty = pullPx * (1f - clampedP)
     val menuAlpha = if (expanded) {
-        (clampedP / 0.30f).coerceIn(0f, 1f)
+        (clampedP / 0.28f).coerceIn(0f, 1f)
     } else {
-        ((clampedP - 0.06f) / 0.36f).coerceIn(0f, 1f)
+        ((clampedP - 0.06f) / 0.34f).coerceIn(0f, 1f)
     }
 
-    Column(
+    Box(
         modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        contentAlignment = Alignment.BottomCenter
     ) {
-        if (showMenu) {
-            Column(
+        // Ultra-lightweight GPU Liquid Meniscus Neck bridging bottom OCR pill <-> bottom edge of separating menu!
+        if (neckShader != null && clampedP in 0.04f..0.76f) {
+            Canvas(
                 modifier = Modifier
+                    .align(Alignment.BottomCenter)
                     .width(menuWidth)
-                    .graphicsLayer {
-                        alpha = menuAlpha
-                        scaleX = sx
-                        scaleY = sy
-                        translationY = ty
-                        transformOrigin = TransformOrigin(0.5f, 1f)
-                    }
-                    .shadow(
-                        elevation = 22.dp,
-                        shape = shape,
-                        ambientColor = Color.Black.copy(alpha = 0.56f),
-                        spotColor = Color.Black.copy(alpha = 0.56f)
-                    )
-                    .liquidGlass(
-                        hazeState = hazeState,
-                        liquidGlassEnabled = liquidGlassEnabled,
-                        reduceDynamicBlur = reduceDynamicBlur,
-                        shape = shape,
-                        darkOverride = darkOverride,
-                        elevatedPopover = true
-                    )
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {}
-                    )
-                    .padding(vertical = 6.dp),
-                content = menuContent
-            )
+                    .height(pillHeight + gapDp + 34.dp)
+            ) {
+                val pillH = pillHeight.toPx()
+                val gapPx = gapDp.toPx()
+                val w = size.width
+                val h = size.height
+
+                // Shape 1: Live `Teks Langsung` pill at bottom-center
+                val pillW = w * 0.74f
+                val c1x = w * 0.5f
+                val c1y = h - pillH * 0.5f + pillOffsetY
+                val b1x = (pillW * 0.5f) * pillSx
+                val b1y = (pillH * 0.5f) * pillSy
+                val r1 = minOf(b1x, b1y)
+
+                // Shape 2: Bottom edge of the separating Kyant0 OCR menu
+                val curMenuW = (w * sx).coerceAtLeast(pillW)
+                val bot2 = h - pillH - gapPx + ty
+                val b2x = curMenuW * 0.5f
+                val b2y = 24.dp.toPx()
+                val c2x = w * 0.5f
+                val c2y = bot2 - b2y
+                val r2 = 20.dp.toPx().coerceAtMost(minOf(b2x, b2y))
+
+                val snapT = ((clampedP - 0.04f) / 0.70f).coerceIn(0f, 1f)
+                val kPx = with(density) { (38f * (1f - snapT * 0.88f)).coerceAtLeast(2f).dp.toPx() }
+                val neckAlpha = sin(snapT * kotlin.math.PI.toFloat()).coerceIn(0f, 1f) * menuAlpha
+
+                if (neckAlpha > 0.01f) {
+                    neckShader.setFloatUniform("c1", c1x, c1y)
+                    neckShader.setFloatUniform("b1", b1x, b1y)
+                    neckShader.setFloatUniform("r1", r1)
+                    neckShader.setFloatUniform("c2", c2x, c2y)
+                    neckShader.setFloatUniform("b2", b2x, b2y)
+                    neckShader.setFloatUniform("r2", r2)
+                    neckShader.setFloatUniform("smoothK", kPx)
+                    neckShader.setFloatUniform("alphaScale", neckAlpha)
+                    neckShader.setFloatUniform("isDark", if (darkOverride) 1f else 0f)
+                    drawRect(brush = ShaderBrush(neckShader), size = size)
+                }
+            }
         }
 
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.liquidMenuTriggerFeedback(expanded = expanded, direction = -1f)
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(gapDp)
         ) {
-            triggerPill()
+            if (showMenu) {
+                Column(
+                    modifier = Modifier
+                        .width(menuWidth)
+                        .graphicsLayer {
+                            alpha = menuAlpha
+                            scaleX = sx
+                            scaleY = sy
+                            translationY = ty
+                            transformOrigin = TransformOrigin(0.5f, 1f)
+                        }
+                        .shadow(
+                            elevation = 22.dp,
+                            shape = shape,
+                            ambientColor = Color.Black.copy(alpha = 0.56f),
+                            spotColor = Color.Black.copy(alpha = 0.56f)
+                        )
+                        .liquidGlass(
+                            hazeState = hazeState,
+                            liquidGlassEnabled = liquidGlassEnabled,
+                            reduceDynamicBlur = reduceDynamicBlur,
+                            shape = shape,
+                            darkOverride = darkOverride,
+                            elevatedPopover = true
+                        )
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {}
+                        )
+                        .padding(vertical = 6.dp),
+                    content = menuContent
+                )
+            }
+
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.liquidMenuTriggerFeedback(expanded = expanded, direction = -1f)
+            ) {
+                triggerPill()
+            }
         }
     }
 }

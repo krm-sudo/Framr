@@ -94,6 +94,7 @@ import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.window.Popup
 import com.app.framr.R
 import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Speed
 import com.app.framr.data.AppIconVariant
 import com.app.framr.data.AppLanguage
 import com.app.framr.ui.i18n.LocalStrings
@@ -128,6 +129,7 @@ fun SettingsScreen(
     onVideoSeekSecondsChange: (Int) -> Unit = {},
     onOpenAppearance: () -> Unit,
     onOpenLanguage: () -> Unit = {},
+    onHighRefreshRateChange: (Boolean) -> Unit = {},
     onOpenTrash: () -> Unit,
     onResetDefaults: () -> Unit
 ) {
@@ -429,6 +431,14 @@ fun SettingsScreen(
                         title = strings.languageLabel,
                         subtitle = if (settings.language == AppLanguage.INDONESIAN) "Indonesia" else "English",
                         onClick = onOpenLanguage
+                    )
+                    SettingsHairline()
+                    SettingsSwitchRow(
+                        icon = Icons.Outlined.Speed,
+                        title = if (isId) "Refresh Rate Tinggi" else "High Refresh Rate",
+                        subtitle = if (isId) "Aktifkan 90/120Hz (bawaan 60Hz hemat daya)" else "Enable 90/120Hz mode (default 60Hz)",
+                        checked = settings.highRefreshRate,
+                        onCheckedChange = onHighRefreshRateChange
                     )
                 }
             }

@@ -145,7 +145,10 @@ class MainActivity : FragmentActivity() {
         handleIncomingIntent(intent)
     }
 
-    private fun enableHighRefreshRate() {
+    private var highRefreshRateEnabled: Boolean = false
+
+    fun applyRefreshRate(highRefreshRate: Boolean) {
+        highRefreshRateEnabled = highRefreshRate
         runCatching {
             val activeDisplay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 display
@@ -154,37 +157,39 @@ class MainActivity : FragmentActivity() {
                 windowManager.defaultDisplay
             } ?: return
             val currentMode = activeDisplay.mode
-            val bestMode = activeDisplay.supportedModes
-                .filter {
-                    it.physicalWidth == currentMode.physicalWidth &&
-                        it.physicalHeight == currentMode.physicalHeight
-                }
-                .maxByOrNull { it.refreshRate }
-                ?: activeDisplay.supportedModes.maxByOrNull { it.refreshRate }
-                ?: return
+            val nativeModes = activeDisplay.supportedModes.filter {
+                it.physicalWidth == currentMode.physicalWidth &&
+                    it.physicalHeight == currentMode.physicalHeight
+            }.ifEmpty { activeDisplay.supportedModes.toList() }
+
+            val targetMode = if (highRefreshRate) {
+                nativeModes.maxByOrNull { it.refreshRate }
+            } else {
+                nativeModes.minByOrNull { kotlin.math.abs(it.refreshRate - 60f) }
+            } ?: return
 
             val lp = window.attributes
-            if (lp.preferredDisplayModeId != bestMode.modeId || lp.preferredRefreshRate != bestMode.refreshRate) {
-                lp.preferredDisplayModeId = bestMode.modeId
-                lp.preferredRefreshRate = bestMode.refreshRate
+            if (lp.preferredDisplayModeId != targetMode.modeId || lp.preferredRefreshRate != targetMode.refreshRate) {
+                lp.preferredDisplayModeId = targetMode.modeId
+                lp.preferredRefreshRate = targetMode.refreshRate
                 window.attributes = lp
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                window.frameRateBoostOnTouchEnabled = true
+                window.frameRateBoostOnTouchEnabled = highRefreshRate
             }
         }
     }
 
     override fun onResume() {
         super.onResume()
-        enableHighRefreshRate()
+        applyRefreshRate(highRefreshRateEnabled)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        enableHighRefreshRate()
+        applyRefreshRate(false)
         prefs = AppPreferences(applicationContext)
         TrashManager.cleanupExpired(applicationContext)
         handleIncomingIntent(intent)
@@ -194,6 +199,9 @@ class MainActivity : FragmentActivity() {
             var liveDarknessOverride by remember { mutableStateOf<Float?>(null) }
             LaunchedEffect(settings.darknessLevel) {
                 liveDarknessOverride = null
+            }
+            LaunchedEffect(settings.highRefreshRate) {
+                applyRefreshRate(settings.highRefreshRate)
             }
             FramrTheme(
                 themeMode = settings.themeMode,
@@ -990,6 +998,7 @@ private fun FramrRoot(
                             },
                             onOpenAppearance = { showAppearance = true },
                             onOpenLanguage = { showLanguage = true },
+                            onHighRefreshRateChange = { enabled -> scope.launch { prefs.setHighRefreshRate(enabled) } },
                             onOpenTrash = { showTrash = true },
                             onResetDefaults = { showResetSettingsConfirm = true }
                         )

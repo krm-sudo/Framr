@@ -45,6 +45,7 @@ data class FramrSettings(
     val liquidGlassEnabled: Boolean = true,
     val reduceDynamicBlur: Boolean = false,
     val reduceAnimation: Boolean = false,
+    val highRefreshRate: Boolean = false,
     val gridColumns: Int = 3,
     val iconVariant: AppIconVariant = AppIconVariant.LIGHT,
     val scrollDateMode: ScrollDateMode = ScrollDateMode.MONTH_YEAR,
@@ -61,6 +62,7 @@ class AppPreferences(private val context: Context) {
         val LIQUID_GLASS = booleanPreferencesKey("liquid_glass_enabled")
         val REDUCE_BLUR = booleanPreferencesKey("reduce_dynamic_blur")
         val REDUCE_ANIM = booleanPreferencesKey("reduce_animation")
+        val HIGH_REFRESH_RATE = booleanPreferencesKey("high_refresh_rate")
         val GRID_COLUMNS = intPreferencesKey("grid_columns")
         val ICON = stringPreferencesKey("icon_variant")
         val SCROLL_DATE_MODE = stringPreferencesKey("scroll_date_mode")
@@ -77,6 +79,7 @@ class AppPreferences(private val context: Context) {
             liquidGlassEnabled = prefs[Keys.LIQUID_GLASS] ?: true,
             reduceDynamicBlur = prefs[Keys.REDUCE_BLUR] ?: false,
             reduceAnimation = prefs[Keys.REDUCE_ANIM] ?: false,
+            highRefreshRate = prefs[Keys.HIGH_REFRESH_RATE] ?: false,
             gridColumns = (prefs[Keys.GRID_COLUMNS] ?: 3).coerceIn(2, 6),
             iconVariant = prefs[Keys.ICON]?.let { runCatching { AppIconVariant.valueOf(it) }.getOrNull() } ?: AppIconVariant.LIGHT,
             scrollDateMode = prefs[Keys.SCROLL_DATE_MODE]?.let { runCatching { ScrollDateMode.valueOf(it) }.getOrNull() } ?: ScrollDateMode.MONTH_YEAR,
@@ -108,6 +111,10 @@ class AppPreferences(private val context: Context) {
 
     suspend fun setReduceAnimation(enabled: Boolean) {
         context.dataStore.edit { it[Keys.REDUCE_ANIM] = enabled }
+    }
+
+    suspend fun setHighRefreshRate(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.HIGH_REFRESH_RATE] = enabled }
     }
 
     suspend fun setGridColumns(columns: Int) {
