@@ -27,17 +27,25 @@ object MediaRepository {
     private val IMAGE_EXTS = setOf("jpg", "jpeg", "png", "webp", "heic", "heif", "gif", "bmp")
     private val VIDEO_EXTS = setOf("mp4", "mkv", "webm", "mov", "3gp", "m4v", "avi")
 
+    private val SKIP_DIR_NAMES = setOf(
+        "sent", "private", "stickers", "whatsapp stickers", "whatsapp voice notes",
+        "whatsapp audio", "whatsapp documents", "cache", "temp", "tmp",
+        "thumbnails", ".thumbnails", "framr_trash", ".framr_trash", "framr_vault",
+        "android", "obb", "data", "alarms", "notifications", "ringtones", "podcasts",
+        "audiobooks", "music", "lost.dir"
+    )
+
     suspend fun loadAllMedia(context: Context): List<MediaItem> = withContext(Dispatchers.IO) {
         val loaded = coroutineScope {
             val images = async { queryCollection(context, isVideo = false) }
             val videos = async { queryCollection(context, isVideo = true) }
             images.await() + videos.await()
         }
-        val existingPaths = HashSet<String>(loaded.size + 64)
+        val existingPaths = HashSet<String>(loaded.size + 128)
         for (item in loaded) {
             existingPaths.add(item.path)
         }
-        val extras = scanUnindexedWhatsAppAndDownloadMedia(context, existingPaths)
+        val extras = scanAllUnindexedStorageMedia(context, existingPaths)
         val combined = if (extras.isEmpty()) loaded else loaded + extras
         val filtered = combined
             .distinctBy { it.path }
@@ -47,83 +55,100 @@ object MediaRepository {
     }
 
     /**
-     * Direct fast scan for WhatsApp (Standard & Business, Android 11+ /Android/media/ & legacy /WhatsApp/Media/)
-     * and Download folders so media downloaded from WhatsApp appears immediately even if MediaStore
-     * delayed or skipped indexing it.
+     * Universal fast filesystem scan across ALL user storage folders (Alight Motion, CapCut,
+     * WhatsApp/Business, Telegram, Pictures, Movies, DCIM, Download, Documents, etc.) so newly
+     * saved photos/videos from ANY app appear immediately even when Android MediaStore delays
+     * or skips indexing them. Respects `.nomedia`, hidden folders, and cache/system dirs.
      */
-    private fun scanUnindexedWhatsAppAndDownloadMedia(
+    private fun scanAllUnindexedStorageMedia(
         context: Context,
-        existingPaths: Set<String>
+        existingPaths: MutableSet<String>
     ): List<MediaItem> {
         val root = runCatching { Environment.getExternalStorageDirectory() }.getOrNull() ?: return emptyList()
-        if (!root.exists()) return emptyList()
+        if (!root.exists() || !root.canRead()) return emptyList()
 
-        val candidateDirs = listOf(
-            File(root, "Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Images"),
-            File(root, "Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Video"),
-            File(root, "Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Animated Gifs"),
-            File(root, "Android/media/com.whatsapp.w4b/WhatsApp Business/Media/WhatsApp Business Images"),
-            File(root, "Android/media/com.whatsapp.w4b/WhatsApp Business/Media/WhatsApp Business Video"),
-            File(root, "WhatsApp/Media/WhatsApp Images"),
-            File(root, "WhatsApp/Media/WhatsApp Video"),
-            File(root, "WhatsApp/Media/WhatsApp Animated Gifs"),
-            File(root, "Pictures/WhatsApp"),
-            File(root, "Download")
-        )
-
-        val found = ArrayList<MediaItem>(32)
-        val toRescan = ArrayList<String>(32)
+        val found = ArrayList<MediaItem>(64)
+        val toRescan = ArrayList<String>(64)
         var syntheticId = -200000L
 
-        for (dir in candidateDirs) {
-            if (!dir.exists() || !dir.isDirectory) continue
-            val files = runCatching { dir.listFiles() }.getOrNull() ?: continue
-            val bucketName = dir.name.ifBlank { "WhatsApp" }
-            for (f in files) {
-                if (!f.isFile) continue
+        fun scanDir(dir: File, depth: Int, maxDepth: Int) {
+            if (depth > maxDepth || !dir.exists() || !dir.isDirectory) return
+            val children = runCatching { dir.listFiles() }.getOrNull() ?: return
+
+            // Respect .nomedia in subdirectories (keeps app caches / WhatsApp Sent & Stickers out)
+            if (depth > 0 && children.any { it.isFile && it.name.equals(".nomedia", ignoreCase = true) }) {
+                return
+            }
+
+            val bucketName = dir.name.ifBlank { "Penyimpanan" }
+            for (f in children) {
                 val name = f.name
                 if (name.startsWith(".")) continue
-                val absPath = f.absolutePath
-                if (absPath in existingPaths) continue
-                val size = f.length()
-                if (size <= 0L) continue
-                val ext = f.extension.lowercase()
-                val isVid = ext in VIDEO_EXTS
-                val isImg = !isVid && ext in IMAGE_EXTS
-                if (!isImg && !isVid) continue
+                if (f.isDirectory) {
+                    val lowerName = name.lowercase()
+                    if (lowerName in SKIP_DIR_NAMES) continue
+                    scanDir(f, depth + 1, maxDepth)
+                } else if (f.isFile) {
+                    val absPath = f.absolutePath
+                    if (absPath in existingPaths) continue
+                    val ext = f.extension.lowercase()
+                    val isVid = ext in VIDEO_EXTS
+                    val isImg = !isVid && ext in IMAGE_EXTS
+                    if (!isImg && !isVid) continue
+                    val size = f.length()
+                    if (size <= 0L) continue
 
-                val mime = when (ext) {
-                    "jpg", "jpeg" -> "image/jpeg"
-                    "png" -> "image/png"
-                    "webp" -> "image/webp"
-                    "gif" -> "image/gif"
-                    "heic", "heif" -> "image/heic"
-                    "mp4", "m4v" -> "video/mp4"
-                    "mkv" -> "video/x-matroska"
-                    "webm" -> "video/webm"
-                    "mov" -> "video/quicktime"
-                    "3gp" -> "video/3gpp"
-                    else -> if (isVid) "video/*" else "image/*"
-                }
+                    val mime = when (ext) {
+                        "jpg", "jpeg" -> "image/jpeg"
+                        "png" -> "image/png"
+                        "webp" -> "image/webp"
+                        "gif" -> "image/gif"
+                        "heic", "heif" -> "image/heic"
+                        "bmp" -> "image/bmp"
+                        "mp4", "m4v" -> "video/mp4"
+                        "mkv" -> "video/x-matroska"
+                        "webm" -> "video/webm"
+                        "mov" -> "video/quicktime"
+                        "3gp" -> "video/3gpp"
+                        "avi" -> "video/x-msvideo"
+                        else -> if (isVid) "video/*" else "image/*"
+                    }
 
-                found.add(
-                    MediaItem(
-                        id = syntheticId--,
-                        uri = Uri.fromFile(f),
-                        path = absPath,
-                        displayName = name,
-                        bucketName = bucketName,
-                        mimeType = mime,
-                        isVideo = isVid,
-                        durationMs = 0L,
-                        sizeBytes = size,
-                        width = 0,
-                        height = 0,
-                        dateModifiedSec = f.lastModified() / 1000L
+                    existingPaths.add(absPath)
+                    found.add(
+                        MediaItem(
+                            id = syntheticId--,
+                            uri = Uri.fromFile(f),
+                            path = absPath,
+                            displayName = name,
+                            bucketName = bucketName,
+                            mimeType = mime,
+                            isVideo = isVid,
+                            durationMs = 0L,
+                            sizeBytes = size,
+                            width = 0,
+                            height = 0,
+                            dateModifiedSec = (f.lastModified() / 1000L).coerceAtLeast(0L)
+                        )
                     )
-                )
-                if (toRescan.size < 40) {
-                    toRescan.add(absPath)
+                    if (toRescan.size < 64) {
+                        toRescan.add(absPath)
+                    }
+                }
+            }
+        }
+
+        // 1. Scan all visible top-level folders on external storage (DCIM, Pictures, Movies, Download,
+        //    AlightMotion, CapCut, Telegram, Documents, etc. — automatically skips Android/ & hidden dirs)
+        scanDir(root, depth = 0, maxDepth = 4)
+
+        // 2. Also explicitly scan Android/media/* (WhatsApp, WhatsApp Business, Telegram, etc. on Android 11+)
+        val androidMediaDir = File(root, "Android/media")
+        if (androidMediaDir.exists() && androidMediaDir.isDirectory) {
+            val pkgDirs = runCatching { androidMediaDir.listFiles() }.getOrNull().orEmpty()
+            for (pkgDir in pkgDirs) {
+                if (pkgDir.isDirectory && !pkgDir.name.startsWith(".")) {
+                    scanDir(pkgDir, depth = 1, maxDepth = 5)
                 }
             }
         }
@@ -294,8 +319,13 @@ object MediaRepository {
             if (isVideo) add(MediaStore.Video.VideoColumns.DURATION)
         }.toTypedArray()
 
-        // Filter non-empty files directly inside SQLite — super fast!
-        val selection = "$sizeCol > 0"
+        // Exclude only unfinished IS_PENDING writes on Android 10+; NEVER filter by SIZE > 0 in SQLite
+        // because apps like Alight Motion, CapCut, and WhatsApp often leave MediaStore SIZE = 0 initially!
+        val selection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            "${MediaStore.MediaColumns.IS_PENDING} = 0"
+        } else {
+            null
+        }
 
         val result = ArrayList<MediaItem>(256)
         runCatching {
@@ -323,6 +353,22 @@ object MediaRepository {
                     if (lower.contains("/framr_trash/") || lower.contains("/.framr_trash/") || lower.contains("/framr_vault/")) {
                         continue
                     }
+                    var sizeBytes = cursor.getLong(idxSize)
+                    var rawDate = cursor.getLong(idxDate)
+                    if (sizeBytes <= 0L || rawDate <= 0L) {
+                        val diskFile = File(path)
+                        if (!diskFile.exists()) continue
+                        if (sizeBytes <= 0L) {
+                            sizeBytes = diskFile.length()
+                            if (sizeBytes <= 0L) continue
+                        }
+                        if (rawDate <= 0L) {
+                            rawDate = diskFile.lastModified() / 1000L
+                        }
+                    }
+                    // Normalize millisecond timestamps to seconds so newly exported files sort at the very top
+                    val dateModifiedSec = if (rawDate > 10_000_000_000L) rawDate / 1000L else rawDate
+
                     val id = cursor.getLong(idxId)
                     val uri = ContentUris.withAppendedId(collection, id)
                     val bucket = cursor.getString(idxBucket) ?: File(path).parentFile?.name.orEmpty()
@@ -336,10 +382,10 @@ object MediaRepository {
                             mimeType = cursor.getString(idxMime) ?: if (isVideo) "video/*" else "image/*",
                             isVideo = isVideo,
                             durationMs = if (idxDur >= 0) cursor.getLong(idxDur) else 0L,
-                            sizeBytes = cursor.getLong(idxSize),
+                            sizeBytes = sizeBytes,
                             width = cursor.getInt(idxW),
                             height = cursor.getInt(idxH),
-                            dateModifiedSec = cursor.getLong(idxDate)
+                            dateModifiedSec = dateModifiedSec
                         )
                     )
                 }

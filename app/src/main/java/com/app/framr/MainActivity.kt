@@ -402,8 +402,10 @@ private fun FramrRoot(
         } else {
             MediaStore.Video.Media.EXTERNAL_CONTENT_URI
         }
+        val filesUri = MediaStore.Files.getContentUri("external")
         resolver.registerContentObserver(imageUri, true, contentObserver)
         resolver.registerContentObserver(videoUri, true, contentObserver)
+        resolver.registerContentObserver(filesUri, true, contentObserver)
         onDispose {
             debounceJob?.cancel()
             resolver.unregisterContentObserver(contentObserver)
