@@ -352,14 +352,14 @@ fun ViewerScreen(
     // Sync system status bar icon contrast with Light/Dark Viewer top frame
     val currentView = LocalView.current
     DisposableEffect(isDarkTheme, chromeVisible, showHdUpscale) {
-        val window = (context.findActivity())?.window
+        val window = (context.findHostActivity())?.window
         if (window != null) {
             val controller = WindowCompat.getInsetsController(window, currentView)
             controller.isAppearanceLightStatusBars = !isDarkTheme && chromeVisible && !showHdUpscale
             controller.isAppearanceLightNavigationBars = !isDarkTheme && chromeVisible && !showHdUpscale
         }
         onDispose {
-            val w = (context.findActivity())?.window
+            val w = (context.findHostActivity())?.window
             if (w != null) {
                 val controller = WindowCompat.getInsetsController(w, currentView)
                 controller.isAppearanceLightStatusBars = !isDarkTheme
