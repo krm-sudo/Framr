@@ -342,7 +342,7 @@ fun ViewerScreen(
         label = "viewerBgFrame"
     )
     val chromeFg = if (isDarkTheme) Color.White else Color(0xFF111113)
-    val chromeMuted = if (isDarkTheme) Color.White.copy(alpha = 0.76f) else Color(0xFF3C3C43).copy(alpha = 0.78f)
+    val chromeMuted = if (isDarkTheme) Color.White.copy(alpha = 0.80f) else Color(0xFF1C1C1E).copy(alpha = 0.88f)
     val frameBarAlpha by animateFloatAsState(
         targetValue = if (chromeVisible) 1f else 0f,
         animationSpec = tween(200),
@@ -518,13 +518,19 @@ fun ViewerScreen(
                         verticalArrangement = Arrangement.Center,
                         modifier = Modifier
                             .height(50.dp)
-                            .shadow(16.dp, CircleShape, ambientColor = Color.Black.copy(alpha = if (isDarkTheme) 0.45f else 0.14f))
+                            .shadow(
+                                elevation = if (isDarkTheme) 16.dp else 5.dp,
+                                shape = CircleShape,
+                                ambientColor = Color.Black.copy(alpha = if (isDarkTheme) 0.45f else 0.09f),
+                                spotColor = Color.Black.copy(alpha = if (isDarkTheme) 0.45f else 0.11f)
+                            )
                             .liquidGlass(
                                 hazeState = hazeState,
                                 liquidGlassEnabled = liquidGlassEnabled,
                                 reduceDynamicBlur = reduceDynamicBlur,
                                 shape = CircleShape,
-                                darkOverride = isDarkTheme
+                                darkOverride = isDarkTheme,
+                                elevatedPopover = !isDarkTheme
                             )
                             .padding(horizontal = 20.dp)
                     ) {
@@ -757,13 +763,19 @@ fun ViewerScreen(
                         Row(
                             modifier = Modifier
                                 .height(orbSize)
-                                .shadow(18.dp, CircleShape, ambientColor = Color.Black.copy(alpha = if (isDarkTheme) 0.58f else 0.16f))
+                                .shadow(
+                                    elevation = if (isDarkTheme) 18.dp else 5.dp,
+                                    shape = CircleShape,
+                                    ambientColor = Color.Black.copy(alpha = if (isDarkTheme) 0.58f else 0.09f),
+                                    spotColor = Color.Black.copy(alpha = if (isDarkTheme) 0.58f else 0.11f)
+                                )
                                 .liquidGlass(
                                     hazeState = hazeState,
                                     liquidGlassEnabled = liquidGlassEnabled,
                                     reduceDynamicBlur = reduceDynamicBlur,
                                     shape = CircleShape,
-                                    darkOverride = isDarkTheme
+                                    darkOverride = isDarkTheme,
+                                    elevatedPopover = !isDarkTheme
                                 )
                                 .padding(horizontal = pillHPad),
                             horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
@@ -1424,7 +1436,7 @@ fun ViewerScreen(
                 darkOverride = isDarkTheme,
                 size = 54.dp,
                 iconSize = 26.dp,
-                iconTintOverride = if (liveTextActive) Color(0xFF0A84FF) else Color.White,
+                iconTintOverride = if (liveTextActive) Color(0xFF0A84FF) else chromeFg,
                 onClick = {
                     val nextActive = !liveTextActive
                     liveTextActive = nextActive
@@ -1497,9 +1509,10 @@ fun ViewerScreen(
                 hazeState = hazeState,
                 liquidGlassEnabled = liquidGlassEnabled,
                 reduceDynamicBlur = reduceDynamicBlur,
-                darkOverride = true,
+                darkOverride = isDarkTheme,
                 size = 54.dp,
                 iconSize = 26.dp,
+                iconTintOverride = chromeFg,
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     viewerHostActivity?.requestedOrientation = if (isViewerLandscape) {
@@ -2108,14 +2121,19 @@ private fun CustomGlassVideoPlayer(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(58.dp)
-                            .shadow(18.dp, CircleShape, ambientColor = Color.Black.copy(alpha = if (isDarkTheme) 0.55f else 0.16f))
+                            .shadow(
+                                elevation = if (isDarkTheme) 18.dp else 6.dp,
+                                shape = CircleShape,
+                                ambientColor = Color.Black.copy(alpha = if (isDarkTheme) 0.55f else 0.10f),
+                                spotColor = Color.Black.copy(alpha = if (isDarkTheme) 0.55f else 0.12f)
+                            )
                             .liquidGlass(
                                 hazeState = videoHazeState,
                                 liquidGlassEnabled = liquidGlassEnabled,
                                 reduceDynamicBlur = reduceDynamicBlur,
                                 shape = CircleShape,
                                 darkOverride = isDarkTheme,
-                                elevatedPopover = false
+                                elevatedPopover = !isDarkTheme
                             )
                             .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,

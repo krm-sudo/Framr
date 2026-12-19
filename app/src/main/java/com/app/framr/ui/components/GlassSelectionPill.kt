@@ -219,18 +219,22 @@ internal class GlassPillMotion(
             lifted = false
         }
         val liftTarget = if (lifted) 1.0 else 0.0
-        stepLift(liftXPos, liftXVel, liftTarget, dt, LIFT_STIFFNESS, LIFT_DAMPING_X).let {
+        // Inflate with bouncy under-damped BitChord lift; deflate fast & critically damped on release so zero glossy linger!
+        val liftStiff = if (lifted) LIFT_STIFFNESS else LIFT_DEFLATE_STIFFNESS
+        val liftDampX = if (lifted) LIFT_DAMPING_X else LIFT_DEFLATE_DAMPING
+        val liftDampY = if (lifted) LIFT_DAMPING_Y else LIFT_DEFLATE_DAMPING
+        stepLift(liftXPos, liftXVel, liftTarget, dt, liftStiff, liftDampX).let {
             liftXPos = it.first; liftXVel = it.second
         }
-        stepLift(liftYPos, liftYVel, liftTarget, dt, LIFT_STIFFNESS, LIFT_DAMPING_Y).let {
+        stepLift(liftYPos, liftYVel, liftTarget, dt, liftStiff, liftDampY).let {
             liftYPos = it.first; liftYVel = it.second
         }
         stepLift(liftPos, liftVel, liftTarget, dt, MATERIAL_STIFFNESS, MATERIAL_DAMPING).let {
             liftPos = it.first; liftVel = it.second
         }
-        val liftSettled = !lifted && liftXPos == 0.0 && liftYPos == 0.0 && liftPos == 0.0
+        val liftSettled = !lifted && abs(liftXPos) < 0.02 && abs(liftYPos) < 0.02 && liftPos < 0.02
 
-        if (travelActive && travelSettled && liftSettled && !dragging) {
+        if (travelActive && travelSettled && !dragging) {
             travelActive = false
         }
 
@@ -306,15 +310,17 @@ internal class GlassPillMotion(
         const val TRAVEL_STIFFNESS = 280.0
         const val TRAVEL_DAMPING = 31.4
 
-        const val LIFT_STIFFNESS = 250.0
-        const val LIFT_DAMPING_X = 19.0
-        const val LIFT_DAMPING_Y = 22.1
+        const val LIFT_STIFFNESS = 260.0
+        const val LIFT_DAMPING_X = 19.5
+        const val LIFT_DAMPING_Y = 22.5
+        const val LIFT_DEFLATE_STIFFNESS = 520.0
+        const val LIFT_DEFLATE_DAMPING = 45.6
 
-        const val MATERIAL_STIFFNESS = 1000.0
-        const val MATERIAL_DAMPING = 63.3
+        const val MATERIAL_STIFFNESS = 1800.0
+        const val MATERIAL_DAMPING = 84.8
 
-        const val HANDOVER_START = 0.55
-        const val HANDOVER_TAU = 0.012
+        const val HANDOVER_START = 0.52
+        const val HANDOVER_TAU = 0.008
         const val GLASS_RETURN_TAU = 0.05
         const val FOLLOW_TAU = 0.05
         const val SIGN_TAU = 0.25
@@ -349,7 +355,7 @@ internal class GlassPillMotion(
             damping: Double,
         ): Pair<Double, Double> {
             val r = springStep(x, vel, target, dt, stiffness, damping)
-            return if (abs(r.first - target) < 0.0008 && abs(r.second) < 0.01) target to 0.0 else r
+            return if (abs(r.first - target) < 0.015 && abs(r.second) < 0.08) target to 0.0 else r
         }
     }
 }
