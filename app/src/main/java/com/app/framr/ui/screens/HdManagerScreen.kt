@@ -45,6 +45,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -74,9 +75,12 @@ import com.app.framr.data.HdTaskStatus
 import com.app.framr.data.MediaItem
 import com.app.framr.ui.components.GlassCircleButton
 import com.app.framr.ui.components.IosIcons
+import com.app.framr.ui.components.LocalLiquidBackdrop
 import com.app.framr.ui.components.bouncyClickable
 import com.app.framr.ui.components.liquidGlass
 import com.app.framr.ui.i18n.LocalStrings
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.Dispatchers
@@ -114,8 +118,10 @@ object HdHistoryRepository {
     private val IMAGE_EXTS = setOf("jpg", "jpeg", "png", "webp")
 
     suspend fun loadSavedHdFiles(): List<HdHistoryItem> = withContext(Dispatchers.IO) {
-        val picDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
-        val hdDir = File(picDir, "Framr HD")
+        val hdDir = runCatching {
+            val picDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
+            File(picDir, "Framr HD")
+        }.getOrNull() ?: return@withContext emptyList()
         if (!hdDir.exists() || !hdDir.isDirectory) return@withContext emptyList()
         val files = runCatching { hdDir.listFiles() }.getOrNull().orEmpty()
         files.asSequence()
@@ -163,6 +169,7 @@ object HdHistoryRepository {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HdManagerScreen(
+    hazeState: HazeState,
     liquidGlassEnabled: Boolean,
     reduceDynamicBlur: Boolean,
     onOpenItem: (MediaItem) -> Unit,
@@ -183,7 +190,10 @@ fun HdManagerScreen(
     val iosBlue = if (isDark) Color(0xFF0A84FF) else Color(0xFF007AFF)
     val iosRed = Color(0xFFFF453A)
 
-    val pageHazeState = remember { HazeState() }
+    val hdBackdrop = rememberLayerBackdrop {
+        drawRect(bg)
+        drawContent()
+    }
     val hdTask by HdTaskManager.state.collectAsState()
     var historyItems by remember { mutableStateOf<List<HdHistoryItem>>(emptyList()) }
     var isLoadingHistory by remember { mutableStateOf(true) }
@@ -221,9 +231,10 @@ fun HdManagerScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .hazeSource(pageHazeState),
+                .layerBackdrop(hdBackdrop)
+                .statusBarsPadding(),
             contentPadding = PaddingValues(
-                top = 104.dp,
+                top = 68.dp,
                 bottom = if (isSelectionMode && selectedPaths.isNotEmpty()) 112.dp else 44.dp,
                 start = 16.dp,
                 end = 16.dp
@@ -557,73 +568,75 @@ fun HdManagerScreen(
             }
         }
 
-        // Floating iOS Liquid Glass Back Button + Select Pill
-        Row(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            GlassCircleButton(
-                icon = IosIcons.ChevronLeft,
-                contentDescription = strings.back,
-                hazeState = pageHazeState,
-                liquidGlassEnabled = liquidGlassEnabled,
-                reduceDynamicBlur = reduceDynamicBlur,
-                darkOverride = isDark,
-                size = 48.dp,
-                iconSize = 24.dp,
-                onClick = {
-                    if (isSelectionMode) {
-                        isSelectionMode = false
-                        selectedPaths = emptySet()
-                    } else {
-                        onBack()
-                    }
-                }
-            )
-
-            if (historyItems.isNotEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .height(42.dp)
-                        .shadow(
-                            elevation = if (isDark) 14.dp else 4.dp,
-                            shape = CircleShape,
-                            ambientColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.10f)
-                        )
-                        .liquidGlass(
-                            hazeState = pageHazeState,
-                            liquidGlassEnabled = liquidGlassEnabled,
-                            reduceDynamicBlur = reduceDynamicBlur,
-                            shape = CircleShape,
-                            darkOverride = isDark,
-                            elevatedPopover = !isDark
-                        )
-                        .bouncyClickable(pressedScale = 0.92f) {
-                            if (isSelectionMode) {
-                                isSelectionMode = false
-                                selectedPaths = emptySet()
-                            } else {
-                                isSelectionMode = true
-                            }
-                        }
-                        .padding(horizontal = 18.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = if (isSelectionMode) {
-                            if (isId) "Selesai" else "Done"
+        // Floating iOS Liquid Glass Back Button + Select Pill (uses sibling hdBackdrop to prevent recursive RenderNode crash!)
+        CompositionLocalProvider(LocalLiquidBackdrop provides hdBackdrop) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                GlassCircleButton(
+                    icon = IosIcons.ChevronLeft,
+                    contentDescription = strings.back,
+                    hazeState = hazeState,
+                    liquidGlassEnabled = liquidGlassEnabled,
+                    reduceDynamicBlur = reduceDynamicBlur,
+                    darkOverride = isDark,
+                    size = 48.dp,
+                    iconSize = 24.dp,
+                    onClick = {
+                        if (isSelectionMode) {
+                            isSelectionMode = false
+                            selectedPaths = emptySet()
                         } else {
-                            if (isId) "Pilih" else "Select"
-                        },
-                        color = onBg,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                            onBack()
+                        }
+                    }
+                )
+
+                if (historyItems.isNotEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .height(42.dp)
+                            .shadow(
+                                elevation = if (isDark) 14.dp else 4.dp,
+                                shape = CircleShape,
+                                ambientColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.10f)
+                            )
+                            .liquidGlass(
+                                hazeState = hazeState,
+                                liquidGlassEnabled = liquidGlassEnabled,
+                                reduceDynamicBlur = reduceDynamicBlur,
+                                shape = CircleShape,
+                                darkOverride = isDark,
+                                elevatedPopover = !isDark
+                            )
+                            .bouncyClickable(pressedScale = 0.92f) {
+                                if (isSelectionMode) {
+                                    isSelectionMode = false
+                                    selectedPaths = emptySet()
+                                } else {
+                                    isSelectionMode = true
+                                }
+                            }
+                            .padding(horizontal = 18.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (isSelectionMode) {
+                                if (isId) "Selesai" else "Done"
+                            } else {
+                                if (isId) "Pilih" else "Select"
+                            },
+                            color = onBg,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
             }
         }

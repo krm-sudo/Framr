@@ -1024,6 +1024,7 @@ private fun FramrRoot(
                         }
 
                         route == "sub:hd_manager" -> HdManagerScreen(
+                            hazeState = hazeState,
                             liquidGlassEnabled = settings.liquidGlassEnabled,
                             reduceDynamicBlur = settings.reduceDynamicBlur,
                             onOpenItem = { item ->
