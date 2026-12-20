@@ -1414,7 +1414,7 @@ private const val BITCHORD_HIGHLIGHT_AGSL = """
  * - Dark mode: Kyant0 native HighlightStyle.Ambient (SrcOver, subtle lit edge, shadow edge fades to black -> no glowing white ring on #000000!)
  * - Light mode: Crisp directional specular catchlight (falloff = 2.0f) matching Apple Music iOS 26.
  */
-private fun ios26GlassHighlight(isDark: Boolean): Highlight =
+internal fun ios26GlassHighlight(isDark: Boolean): Highlight =
     if (isDark) {
         Highlight(
             width = 0.5f.dp,
@@ -1539,6 +1539,12 @@ fun FloatingGlassDock(
         lastHapticTab = selectedIndex
     }
 
+    LaunchedEffect(isCollapsed) {
+        if (isCollapsed) {
+            pill.snapTo(selectedIndex)
+        }
+    }
+
     val currentSelectedIndexState = androidx.compose.runtime.rememberUpdatedState(selectedIndex)
     val currentTabStepPxState = androidx.compose.runtime.rememberUpdatedState(tabStepPx)
     val currentIsRtlState = androidx.compose.runtime.rememberUpdatedState(isRtl)
@@ -1572,6 +1578,14 @@ fun FloatingGlassDock(
         Box(
             modifier = Modifier
                 .width(currentDockWidth)
+                .graphicsLayer {
+                    if (!reduceAnimation && collapseProgress < 0.15f) {
+                        val s = 1f + 0.018f * pill.material
+                        scaleX = s
+                        scaleY = s
+                        translationX = pill.overdragDp * density.density
+                    }
+                }
                 .then(
                     if (isCollapsed) {
                         Modifier.bouncyClickable(pressedScale = 0.87f) {
@@ -1729,9 +1743,12 @@ fun FloatingGlassDock(
                                 onHorizontalDrag = { _, delta ->
                                     if (!holding) return@detectHorizontalDragGestures
                                     totalDrag += delta * direction
-                                    val absoluteIndexFloat = (dragStartIndex + totalDrag / step)
+                                    val rawIndexFloat = dragStartIndex + totalDrag / step
+                                    val absoluteIndexFloat = rawIndexFloat
                                         .coerceIn(0f, tabs.lastIndex.toFloat())
                                     pill.dragTo(absoluteIndexFloat)
+                                    val excess = (rawIndexFloat - absoluteIndexFloat) * direction
+                                    pill.setOverdrag(excess)
 
                                     val approxTab = absoluteIndexFloat.roundToInt()
                                     if (approxTab != lastHapticTab) {
