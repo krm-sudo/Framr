@@ -2219,6 +2219,8 @@ private fun CustomGlassVideoPlayer(
     var scrubMs by remember(item.uri) { mutableLongStateOf(0L) }
     var seekStreakDir by remember(item.uri) { mutableIntStateOf(0) } // -1 rewind, +1 forward, 0 idle
     var seekStreakTotalSec by remember(item.uri) { mutableIntStateOf(0) }
+    var lastSeekDir by remember(item.uri) { mutableIntStateOf(1) }
+    var lastSeekTotalSec by remember(item.uri) { mutableIntStateOf(0) }
     var seekStreakNonce by remember(item.uri) { mutableIntStateOf(0) }
     var firstFrameRendered by remember(item.uri) { mutableStateOf(false) }
     var playerViewRef by remember(item.uri) { mutableStateOf<PlayerView?>(null) }
@@ -2397,6 +2399,8 @@ private fun CustomGlassVideoPlayer(
                         seekStreakDir = dir
                         seekStreakTotalSec = safeSeekSec
                     }
+                    lastSeekDir = seekStreakDir
+                    lastSeekTotalSec = seekStreakTotalSec
                     seekStreakNonce++
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 }
@@ -2519,6 +2523,8 @@ private fun CustomGlassVideoPlayer(
                                 seekStreakDir = -1
                                 seekStreakTotalSec = safeSeekSec
                             }
+                            lastSeekDir = seekStreakDir
+                            lastSeekTotalSec = seekStreakTotalSec
                             seekStreakNonce++
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         }
@@ -2571,6 +2577,8 @@ private fun CustomGlassVideoPlayer(
                                 seekStreakDir = 1
                                 seekStreakTotalSec = safeSeekSec
                             }
+                            lastSeekDir = seekStreakDir
+                            lastSeekTotalSec = seekStreakTotalSec
                             seekStreakNonce++
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         }
@@ -2578,134 +2586,94 @@ private fun CustomGlassVideoPlayer(
                 }
             }
 
-            // YouTube x iOS Lightweight Cumulative Side-Arc Seek Overlay (120fps, zero heavy blur!)
+            // Clean Minimal iOS Cumulative Seek Indicator (zero exit-flip glitch, zero center collision, 120fps)
             AnimatedVisibility(
                 visible = seekStreakDir != 0 && seekStreakTotalSec > 0,
-                enter = fadeIn(tween(110)),
-                exit = fadeOut(tween(220)),
-                modifier = Modifier.fillMaxSize()
+                enter = fadeIn(tween(110)) + scaleIn(
+                    initialScale = 0.86f,
+                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f)
+                ),
+                exit = fadeOut(tween(170)) + scaleOut(
+                    targetScale = 0.90f,
+                    animationSpec = tween(170)
+                ),
+                modifier = Modifier
+                    .align(if (lastSeekDir > 0) Alignment.CenterEnd else Alignment.CenterStart)
+                    .padding(horizontal = 24.dp)
             ) {
-                val isForward = seekStreakDir > 0
+                val isForward = lastSeekDir > 0
+                val displaySec = lastSeekTotalSec
                 val isIdLang = LocalStrings.current.language == com.app.framr.data.AppLanguage.INDONESIAN
                 val pulseProgress = remember { Animatable(0f) }
                 LaunchedEffect(seekStreakNonce) {
                     pulseProgress.snapTo(0f)
                     pulseProgress.animateTo(
                         targetValue = 1f,
-                        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing)
+                        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing)
                     )
                 }
-                val t = pulseProgress.value
-                val arcShape = if (isForward) {
-                    RoundedCornerShape(topStart = 220.dp, bottomStart = 220.dp)
-                } else {
-                    RoundedCornerShape(topEnd = 220.dp, bottomEnd = 220.dp)
-                }
 
-                Box(modifier = Modifier.fillMaxSize()) {
-                    Box(
-                        modifier = Modifier
-                            .align(if (isForward) Alignment.CenterEnd else Alignment.CenterStart)
-                            .fillMaxWidth(0.45f)
-                            .fillMaxHeight(0.72f)
-                            .clip(arcShape)
-                            .background(
-                                Brush.horizontalGradient(
-                                    colors = if (isForward) {
-                                        listOf(
-                                            Color.White.copy(alpha = 0.08f + 0.08f * (1f - t)),
-                                            Color.White.copy(alpha = 0.16f + 0.08f * (1f - t))
-                                        )
-                                    } else {
-                                        listOf(
-                                            Color.White.copy(alpha = 0.16f + 0.08f * (1f - t)),
-                                            Color.White.copy(alpha = 0.08f + 0.08f * (1f - t))
-                                        )
-                                    }
-                                )
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        // Soft expanding iOS ripple circle on every tap
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            val cx = if (isForward) size.width * 0.56f else size.width * 0.44f
-                            val cy = size.height * 0.50f
-                            val maxR = size.minDimension * 0.85f
-                            val curR = maxR * (0.28f + 0.72f * t)
-                            drawCircle(
-                                color = Color.White.copy(alpha = (0.18f * (1f - t)).coerceAtLeast(0f)),
-                                radius = curR,
-                                center = Offset(cx, cy)
-                            )
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier
+                        .graphicsLayer {
+                            val t = pulseProgress.value
+                            val pop = 1f + 0.09f * kotlin.math.sin(t * kotlin.math.PI.toFloat())
+                            val nudge = (if (isForward) 5f else -5f) * kotlin.math.sin(t * kotlin.math.PI.toFloat())
+                            scaleX = pop
+                            scaleY = pop
+                            translationX = nudge.dp.toPx()
                         }
-
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.graphicsLayer {
-                                val pop = 1f + 0.08f * kotlin.math.sin(t * kotlin.math.PI.toFloat())
-                                scaleX = pop
-                                scaleY = pop
-                            }
-                        ) {
-                            // Animated 3-chevron cascade (YouTube-clear, iOS rounded stroke)
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                for (i in 0..2) {
-                                    val order = if (isForward) i else (2 - i)
-                                    val waveCenter = 0.18f + order * 0.24f
-                                    val dist = kotlin.math.abs(t - waveCenter)
-                                    val chevAlpha = (1f - (dist / 0.34f)).coerceIn(0.28f, 1f)
-                                    Canvas(modifier = Modifier.size(width = 12.dp, height = 18.dp)) {
-                                        val w = size.width
-                                        val h = size.height
-                                        val strokeW = 2.6.dp.toPx()
-                                        val path = androidx.compose.ui.graphics.Path().apply {
-                                            if (isForward) {
-                                                moveTo(w * 0.24f, h * 0.18f)
-                                                lineTo(w * 0.78f, h * 0.50f)
-                                                lineTo(w * 0.24f, h * 0.82f)
-                                            } else {
-                                                moveTo(w * 0.76f, h * 0.18f)
-                                                lineTo(w * 0.22f, h * 0.50f)
-                                                lineTo(w * 0.76f, h * 0.82f)
-                                            }
-                                        }
-                                        drawPath(
-                                            path = path,
-                                            color = Color.White.copy(alpha = chevAlpha),
-                                            style = androidx.compose.ui.graphics.drawscope.Stroke(
-                                                width = strokeW,
-                                                cap = androidx.compose.ui.graphics.StrokeCap.Round,
-                                                join = androidx.compose.ui.graphics.StrokeJoin.Round
-                                            )
-                                        )
-                                    }
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Color(0xA61C1C1E))
+                        .border(0.6.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(20.dp))
+                        .padding(horizontal = 16.dp, vertical = 11.dp)
+                ) {
+                    // Clean 3-chevron iOS directional pulse (pure Canvas draw phase)
+                    Canvas(modifier = Modifier.size(width = 34.dp, height = 14.dp)) {
+                        val t = pulseProgress.value
+                        val strokeW = 2.2.dp.toPx()
+                        val slotW = size.width / 3f
+                        val h = size.height
+                        for (i in 0..2) {
+                            val order = if (isForward) i else (2 - i)
+                            val waveCenter = 0.18f + order * 0.25f
+                            val dist = kotlin.math.abs(t - waveCenter)
+                            val chevAlpha = (1f - (dist / 0.36f)).coerceIn(0.32f, 1f)
+                            val x0 = i * slotW
+                            val path = androidx.compose.ui.graphics.Path().apply {
+                                if (isForward) {
+                                    moveTo(x0 + slotW * 0.22f, h * 0.16f)
+                                    lineTo(x0 + slotW * 0.78f, h * 0.50f)
+                                    lineTo(x0 + slotW * 0.22f, h * 0.84f)
+                                } else {
+                                    moveTo(x0 + slotW * 0.78f, h * 0.16f)
+                                    lineTo(x0 + slotW * 0.22f, h * 0.50f)
+                                    lineTo(x0 + slotW * 0.78f, h * 0.84f)
                                 }
                             }
-
-                            // Crisp iOS pill counter (+10 detik -> +20 detik -> +30 detik)
-                            Box(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(Color.Black.copy(alpha = 0.38f))
-                                    .border(0.5.dp, Color.White.copy(alpha = 0.22f), CircleShape)
-                                    .padding(horizontal = 12.dp, vertical = 5.dp)
-                            ) {
-                                val unit = if (isIdLang) "detik" else "sec"
-                                val sign = if (isForward) "+" else "−"
-                                Text(
-                                    text = "$sign$seekStreakTotalSec $unit",
-                                    color = Color.White,
-                                    fontSize = 13.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = (-0.2).sp
+                            drawPath(
+                                path = path,
+                                color = Color.White.copy(alpha = chevAlpha),
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(
+                                    width = strokeW,
+                                    cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                                    join = androidx.compose.ui.graphics.StrokeJoin.Round
                                 )
-                            }
+                            )
                         }
                     }
+
+                    val unit = if (isIdLang) "dtk" else "s"
+                    val sign = if (isForward) "+" else "−"
+                    Text(
+                        text = "$sign$displaySec $unit",
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = (-0.2).sp
+                    )
                 }
             }
 

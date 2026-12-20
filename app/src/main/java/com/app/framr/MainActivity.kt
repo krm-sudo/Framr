@@ -358,22 +358,11 @@ private fun FramrRoot(
         }
     }
 
-    var showSplashIntro by remember { mutableStateOf(externalViewRequest == null) }
-    var splashLogoEntered by remember { mutableStateOf(false) }
     var launchedFromExternal by remember { mutableStateOf(false) }
-
-    LaunchedEffect(Unit) {
-        if (showSplashIntro) {
-            splashLogoEntered = true
-            delay(480L)
-            showSplashIntro = false
-        }
-    }
 
     LaunchedEffect(externalViewRequest) {
         val req = externalViewRequest ?: return@LaunchedEffect
         val (extUri, intentMime) = req
-        showSplashIntro = false
         val item = resolveExternalMediaItem(activity, extUri, intentMime)
         val matchedIndex = mediaItems.indexOfFirst {
             it.uri == extUri || (item.sizeBytes > 0L && it.displayName == item.displayName && it.sizeBytes == item.sizeBytes)
@@ -1273,7 +1262,7 @@ private fun FramrRoot(
 
         // Liquid Glass Storage Permission Popup floating directly over the main Gallery!
         LiquidGlassModalOverlay(
-            visible = !permissionGranted && !showSplashIntro,
+            visible = !permissionGranted,
             hazeState = hazeState,
             liquidGlassEnabled = settings.liquidGlassEnabled,
             reduceDynamicBlur = settings.reduceDynamicBlur,
@@ -1363,39 +1352,6 @@ private fun FramrRoot(
                         fontWeight = FontWeight.Medium
                     )
                 }
-            }
-        }
-
-        // Brief silky Framr Logo Splash Intro dissolving smoothly into the main Gallery
-        val splashScale by animateFloatAsState(
-            targetValue = if (splashLogoEntered) 1f else 0.86f,
-            animationSpec = spring(dampingRatio = 0.72f, stiffness = 360f),
-            label = "splashLogoScale"
-        )
-        AnimatedVisibility(
-            visible = showSplashIntro,
-            enter = fadeIn(tween(120)),
-            exit = fadeOut(tween(260, easing = FastOutSlowInEasing))
-        ) {
-            val isDarkSplash = MaterialTheme.colorScheme.background.luminance() < 0.5f
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background),
-                contentAlignment = Alignment.Center
-            ) {
-                Image(
-                    painter = painterResource(
-                        if (isDarkSplash) R.drawable.ic_framr_fg_light_ink else R.drawable.ic_framr_fg_dark_ink
-                    ),
-                    contentDescription = "Framr",
-                    modifier = Modifier
-                        .size(84.dp)
-                        .graphicsLayer {
-                            scaleX = splashScale
-                            scaleY = splashScale
-                        }
-                )
             }
         }
 
