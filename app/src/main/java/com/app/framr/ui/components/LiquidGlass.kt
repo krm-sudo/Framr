@@ -2523,18 +2523,18 @@ fun Modifier.liquidMenuTriggerFeedback(
     val morph by animateFloatAsState(
         targetValue = if (expanded) 1f else 0f,
         animationSpec = if (expanded) {
-            spring(dampingRatio = 0.56f, stiffness = 215f)
+            spring(dampingRatio = 0.52f, stiffness = 128f)
         } else {
-            spring(dampingRatio = 0.84f, stiffness = 290f)
+            spring(dampingRatio = 0.82f, stiffness = 240f)
         },
         label = "liquidTriggerFeedback"
     )
     if (!expanded && morph <= 0.004f) return this
     if (direction > 0f) {
-        // Authentic iOS 26 button-to-menu droplet morph: orb blooms slightly and hands off cleanly to the menu
+        // Instant handoff on Frame 1-2: the real `...` orb hands off cleanly to the pinched liquid droplet
         val clamped = morph.coerceIn(0f, 1f)
-        val orbAlpha = (1f - clamped / 0.24f).coerceIn(0f, 1f)
-        val orbScale = 1f + 0.18f * clamped
+        val orbAlpha = (1f - clamped / 0.08f).coerceIn(0f, 1f)
+        val orbScale = 1f - 0.06f * clamped
         return this.graphicsLayer {
             alpha = orbAlpha
             scaleX = orbScale
@@ -2576,53 +2576,70 @@ fun MorphingLiquidGlassMenu(
     verticalPadding: Dp = 6.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    // True iOS 26 Single-Surface Liquid Capsule Morph (calibrated 1:1 to iOS frame-by-frame F62->F68->F74->F81->F87):
-    // 1. Launches as a tilted narrow vertical glass pill directly out of the `...` orb (+13deg tilt, pill corners)
-    // 2. Stretches vertically first, then blooms horizontally with ~8% elastic overshoot (dampingRatio=0.56)
-    // 3. Real GPU RenderEffect blur on the inner menu content clears from frosted glass (16dp) -> razor sharp (0dp)!
+    // True iOS 26 2-Stage Pinched Liquid Droplet -> Menu Bloom (1:1 to iOS F62 -> F68 -> F74 -> F81 -> F87):
+    // - Stage 1 (p = 0.00..0.54): A real CircleShape glass orb starting at the exact `...` button position gets
+    //   PINCHED & PULLED DOWNWARD into an imperfect tilted liquid oval (F68), then swells into a big frosted
+    //   liquid bubble in the center of the menu zone (F74) — ZERO rectangular menu visible yet!
+    // - Stage 2 (p = 0.38..1.00+overshoot): Constant RoundedCornerShape(26.dp) menu blooms out of the bubble
+    //   with ~14% elastic overshoot & -2.2deg pendulum rebound (F81), sharpening via GPU RenderEffect blur -> 0dp (F87).
+    // - Both layers use CONSTANT shapes (CircleShape & RoundedCornerShape(26.dp)) so Kyant0 drawBackdrop NEVER
+    //   caches a distorted corner radius!
     val morph by animateFloatAsState(
         targetValue = if (expanded) 1f else 0f,
         animationSpec = if (expanded) {
-            spring(dampingRatio = 0.56f, stiffness = 215f)
+            spring(dampingRatio = 0.52f, stiffness = 128f)
         } else {
-            spring(dampingRatio = 0.84f, stiffness = 295f)
+            spring(dampingRatio = 0.82f, stiffness = 240f)
         },
-        label = "ios26SingleSurfaceMenuMorph"
+        label = "ios26PinchedDropletMenuMorph"
     )
     if (!expanded && morph <= 0.004f) return
 
     val p = morph.coerceIn(0f, 1f)
-    val overshoot = (morph - 1f).coerceIn(-0.08f, 0.22f)
+    val overshoot = (morph - 1f).coerceIn(-0.08f, 0.26f)
     val isDark = darkOverride ?: (MaterialTheme.colorScheme.background.luminance() < 0.5f)
     val density = LocalDensity.current
-    val btnPx = with(density) { buttonSize.toPx() }
-    val menuWidthPx = with(density) { menuWidth.toPx() }.coerceAtLeast(btnPx)
+    val btnPx = with(density) { buttonSize.toPx() }.coerceAtLeast(1f)
+    val fallbackW = with(density) { menuWidth.toPx() }.coerceAtLeast(btnPx)
+    val fallbackH = with(density) { 260.dp.toPx() }
 
-    // Out-of-phase vertical-first liquid capsule stretch (F68 narrow pill -> F74 tall capsule -> F81 wide overshoot -> F87 settle)
-    val startScaleX = (btnPx / menuWidthPx).coerceIn(0.18f, 0.28f)
-    val startScaleY = 0.20f
-    val wEase = p.toDouble().pow(1.48).toFloat()
-    val hEase = p.toDouble().pow(0.68).toFloat()
+    var measuredSize by remember { mutableStateOf(IntSize.Zero) }
+    val wPx = if (measuredSize.width > 0) measuredSize.width.toFloat() else fallbackW
+    val hPx = if (measuredSize.height > 0) measuredSize.height.toFloat() else fallbackH
 
-    val menuSx = (startScaleX + (1f - startScaleX) * wEase) * (1f + overshoot * 0.78f)
-    val menuSy = (startScaleY + (1f - startScaleY) * hEase) * (1f + overshoot * 1.02f)
+    // Stage 1: Pinched & Pulled Imperfect Liquid Droplet (CircleShape stretched via GPU graphicsLayer)
+    val dropT = (p / 0.56f).coerceIn(0f, 1f)
+    val dropArc = sin(dropT * kotlin.math.PI.toFloat())
+    val targetCenterX = -(wPx * 0.5f - btnPx * 0.5f).coerceAtLeast(0f)
+    val targetCenterY = (hPx * 0.5f - btnPx * 0.5f).coerceAtLeast(0f)
+    val dropTx = targetCenterX * dropT.toDouble().pow(1.25).toFloat()
+    val dropTy = targetCenterY * dropT.toDouble().pow(0.72).toFloat() + with(density) { 10.dp.toPx() * dropArc }
+    // Pinches slightly narrower first (F68), then swells wide into the F74 frosted liquid bubble
+    val dropMaxSx = (wPx / btnPx) * 0.72f
+    val dropMaxSy = (hPx / btnPx) * 0.80f
+    val dropSx = (1f - 0.16f * dropArc + (dropMaxSx - 1f) * dropT.toDouble().pow(2.15).toFloat()).coerceAtLeast(0.75f)
+    val dropSy = (1f + (dropMaxSy - 1f) * dropT.toDouble().pow(1.20).toFloat()).coerceAtLeast(1f)
+    val dropRot = 18f * dropArc * (1f - 0.35f * dropT)
+    val dropAlpha = if (p <= 0.42f) {
+        1f
+    } else {
+        (1f - (p - 0.42f) / 0.18f).coerceIn(0f, 1f)
+    }
 
-    // Organic diagonal liquid sling + pendulum tilt (+13deg at launch -> -1.8deg elastic rebound -> 0deg rest)
-    val bell = sin(p * kotlin.math.PI.toFloat())
-    val tiltDeg = (13.5f * bell * (1f - 0.55f * p)) - (overshoot * 14f)
-    val slingX = with(density) { (14.dp.toPx() * (1f - p) - 6.dp.toPx() * overshoot) }
-    val slingY = with(density) { (-10.dp.toPx() * (1f - p) + 12.dp.toPx() * bell + 7.dp.toPx() * overshoot) }
+    // Stage 2: Constant 26.dp iOS 26 Menu Card emerging from the F74 liquid bubble -> F81 overshoot -> F87 crisp settle
+    val menuShape = RoundedCornerShape(26.dp)
+    val menuT = ((p - 0.36f) / 0.64f).coerceIn(0f, 1f)
+    val menuAlpha = ((p - 0.38f) / 0.16f).coerceIn(0f, 1f)
+    val menuSx = (0.58f + 0.42f * menuT.toDouble().pow(1.15).toFloat()) * (1f + overshoot * 0.85f)
+    val menuSy = (0.68f + 0.32f * menuT.toDouble().pow(0.85).toFloat()) * (1f + overshoot * 0.96f)
+    val menuTx = (wPx * 0.14f) * (1f - menuT) - with(density) { 8.dp.toPx() * overshoot }
+    val menuTy = -(hPx * 0.08f) * (1f - menuT) + with(density) { 9.dp.toPx() * overshoot }
+    val menuRot = (6.5f * (1f - menuT)) - (overshoot * 14f)
 
-    // Continuous corner-radius morph: full capsule (54dp) -> iOS 26 menu corner (26dp)
-    val cornerDp = (26f + 28f * (1f - p).toDouble().pow(1.6).toFloat()).dp
-    val shape = RoundedCornerShape(cornerDp)
-    val pivotX = (1f - (btnPx * 0.48f) / menuWidthPx).coerceIn(0.78f, 0.92f)
-
-    val shellAlpha = (p / 0.14f).coerceIn(0f, 1f)
-    // Content fades in smoothly inside the expanding glass while GPU blur sharpens 16dp -> 0dp (zero harsh ghosting!)
-    val contentAlpha = ((p - 0.22f) / 0.42f).coerceIn(0f, 1f)
+    // Inner menu text/icons sharpen smoothly via GPU RenderEffect blur from frosted F74 -> crisp F87
+    val contentAlpha = ((p - 0.44f) / 0.30f).coerceIn(0f, 1f)
     val contentBlurPx = with(density) {
-        val b = ((1f - ((p - 0.18f) / 0.68f).coerceIn(0f, 1f)) * 14f).coerceAtLeast(0f)
+        val b = ((1f - ((p - 0.42f) / 0.46f).coerceIn(0f, 1f)) * 16f).coerceAtLeast(0f)
         b.dp.toPx()
     }
 
@@ -2630,21 +2647,55 @@ fun MorphingLiquidGlassMenu(
         modifier = modifier,
         contentAlignment = Alignment.TopEnd
     ) {
+        // Stage 1 Layer: Pinched Liquid Circle Orb -> Tilted Imperfect Droplet (F68) -> Swelling Bubble (F74)
+        if (dropAlpha > 0.005f) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(buttonSize)
+                    .graphicsLayer {
+                        alpha = dropAlpha
+                        scaleX = dropSx
+                        scaleY = dropSy
+                        rotationZ = dropRot
+                        translationX = dropTx
+                        translationY = dropTy
+                        transformOrigin = TransformOrigin.Center
+                    }
+                    .shadow(
+                        elevation = (10f + 12f * dropT).dp,
+                        shape = CircleShape,
+                        ambientColor = Color.Black.copy(alpha = if (isDark) 0.48f else 0.18f),
+                        spotColor = Color.Black.copy(alpha = if (isDark) 0.48f else 0.18f)
+                    )
+                    .liquidGlass(
+                        hazeState = hazeState,
+                        liquidGlassEnabled = liquidGlassEnabled,
+                        reduceDynamicBlur = reduceDynamicBlur,
+                        shape = CircleShape,
+                        darkOverride = darkOverride,
+                        elevatedPopover = true
+                    )
+            )
+        }
+
+        // Stage 2 Layer: Constant 26.dp Menu Card (stays measured in tree, blooms seamlessly out of F74 -> F81 -> F87)
         Column(
             modifier = Modifier
                 .width(menuWidth)
+                .onSizeChanged { measuredSize = it }
                 .graphicsLayer {
-                    alpha = shellAlpha
+                    alpha = menuAlpha
                     scaleX = menuSx
                     scaleY = menuSy
-                    rotationZ = tiltDeg
-                    translationX = slingX
-                    translationY = slingY
-                    transformOrigin = TransformOrigin(pivotX, 0.08f)
+                    rotationZ = menuRot
+                    translationX = menuTx
+                    translationY = menuTy
+                    transformOrigin = TransformOrigin.Center
                 }
                 .shadow(
-                    elevation = (8f + 16f * p).dp,
-                    shape = shape,
+                    elevation = (12f + 12f * menuT).dp,
+                    shape = menuShape,
                     ambientColor = Color.Black.copy(alpha = if (isDark) 0.52f else 0.22f),
                     spotColor = Color.Black.copy(alpha = if (isDark) 0.52f else 0.22f)
                 )
@@ -2652,7 +2703,7 @@ fun MorphingLiquidGlassMenu(
                     hazeState = hazeState,
                     liquidGlassEnabled = liquidGlassEnabled,
                     reduceDynamicBlur = reduceDynamicBlur,
-                    shape = shape,
+                    shape = menuShape,
                     darkOverride = darkOverride,
                     elevatedPopover = true
                 )
