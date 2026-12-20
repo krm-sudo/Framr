@@ -172,8 +172,9 @@ object RealEsrganEngine {
 
     @Synchronized
     private fun getOrCreateSession(context: Context, model: AiSrModel): OrtSession {
-        if (cachedSession != null && cachedModel == model) {
-            return cachedSession!!
+        val existing = cachedSession
+        if (existing != null && cachedModel == model) {
+            return existing
         }
         closeSession()
         val file = AiSrModelManager.getModelFile(context, model)

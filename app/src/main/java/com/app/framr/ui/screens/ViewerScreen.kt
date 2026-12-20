@@ -1,4 +1,9 @@
 package com.app.framr.ui.screens
+import com.app.framr.data.OcrTextBlock
+import android.view.MenuItem
+import android.view.Menu
+import android.view.ActionMode
+import android.graphics.Rect as AndroidRect
 
 import android.app.Activity
 import androidx.core.view.WindowCompat
@@ -488,7 +493,7 @@ fun ViewerScreen(
                 ZoomablePhotoPage(
                     item = media,
                     liveTextActive = isActivePage && liveTextActive,
-                    ocrWords = if (isActivePage && liveTextActive) (ocrResult?.words ?: emptyList()) else emptyList(),
+                    ocrBlocks = if (isActivePage && liveTextActive) (ocrResult?.blocks ?: emptyList()) else emptyList(),
                     ocrImageWidth = if (isActivePage && liveTextActive) (ocrResult?.imageWidth ?: 0) else 0,
                     ocrImageHeight = if (isActivePage && liveTextActive) (ocrResult?.imageHeight ?: 0) else 0,
                     ocrSelStart = if (isActivePage) ocrSelStart else -1,
@@ -1312,40 +1317,32 @@ fun ViewerScreen(
             )
         }
 
-        // Google Lens-style Floating Selection Toolbar + Bottom Quick-Action OCR Menu
+        // Paragraph-Level Flat OCR + Native Android ActionMode Toolbar (Salin, Terjemahkan, Pilih Semua, Bagikan)
         val activeOcr = ocrResult
+        val hostView = LocalView.current
         if (liveTextActive && activeOcr != null && activeOcr.hasText) {
             val isIdLang = strings.language == com.app.framr.data.AppLanguage.INDONESIAN
-            val ocrWords = activeOcr.words
-            val hasWordSel = ocrSelStart >= 0 && ocrSelEnd >= 0 && ocrWords.isNotEmpty()
-            val selMin = if (hasWordSel) minOf(ocrSelStart, ocrSelEnd).coerceIn(0, ocrWords.lastIndex) else -1
-            val selMax = if (hasWordSel) maxOf(ocrSelStart, ocrSelEnd).coerceIn(0, ocrWords.lastIndex) else -1
+            val ocrBlocks = activeOcr.blocks
+            val hasBlockSel = ocrSelStart >= 0 && ocrSelEnd >= 0 && ocrBlocks.isNotEmpty()
+            val selMin = if (hasBlockSel) minOf(ocrSelStart, ocrSelEnd).coerceIn(0, ocrBlocks.lastIndex) else -1
+            val selMax = if (hasBlockSel) maxOf(ocrSelStart, ocrSelEnd).coerceIn(0, ocrBlocks.lastIndex) else -1
 
             val selectedText = remember(activeOcr, selMin, selMax) {
-                if (selMin < 0 || selMax < 0 || ocrWords.isEmpty()) ""
-                else {
-                    val sb = StringBuilder()
-                    var prevLine = -1
-                    for (i in selMin..selMax) {
-                        val w = ocrWords[i]
-                        if (sb.isNotEmpty()) {
-                            sb.append(if (w.lineId != prevLine) "\n" else " ")
-                        }
-                        sb.append(w.text)
-                        prevLine = w.lineId
-                    }
-                    sb.toString()
-                }
+                if (selMin < 0 || selMax < 0 || ocrBlocks.isEmpty()) ""
+                else (selMin..selMax).joinToString("
+
+") { idx -> ocrBlocks[idx].text.trim() }
             }
 
-            // Paused Video Frame OCR fallback (photos render 1:1 zoom-synced OCR directly inside ZoomablePhotoPage)
             val resolvedOcrW = activeOcr.imageWidth.takeIf { it > 0 } ?: currentItem.width
             val resolvedOcrH = activeOcr.imageHeight.takeIf { it > 0 } ?: currentItem.height
-            if (currentItem.isVideo && ocrWords.isNotEmpty()) {
-                GoogleLensOcrWordCanvas(
+
+            // Paused Video Frame OCR fallback (photos render 1:1 zoom-synced OCR directly inside ZoomablePhotoPage)
+            if (currentItem.isVideo && ocrBlocks.isNotEmpty()) {
+                OcrParagraphCanvas(
                     itemWidth = resolvedOcrW,
                     itemHeight = resolvedOcrH,
-                    words = ocrWords,
+                    blocks = ocrBlocks,
                     selStart = selMin,
                     selEnd = selMax,
                     scale = 1f,
@@ -1359,234 +1356,242 @@ fun ViewerScreen(
                 )
             }
 
-            // Floating Google Lens Selection Action Bar (Salin · Terjemahkan · Pilih Semua)
-            if (hasWordSel && selectedText.isNotBlank()) {
-                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                    val cw = constraints.maxWidth.toFloat().coerceAtLeast(1f)
-                    val ch = constraints.maxHeight.toFloat().coerceAtLeast(1f)
-                    val imgAspect = if (resolvedOcrW > 0 && resolvedOcrH > 0) {
-                        resolvedOcrW.toFloat() / resolvedOcrH.toFloat()
-                    } else cw / ch
-                    val containerAspect = cw / ch
-                    val drawW = if (imgAspect > containerAspect) cw else ch * imgAspect
-                    val drawH = if (imgAspect > containerAspect) cw / imgAspect else ch
-                    val originY = (ch - drawH) * 0.5f
+            // Native Phone Floating ActionMode (uses OS Salin, Pilih Semua, Bagikan & installed ACTION_PROCESS_TEXT / Terjemahkan!)
+            DisposableEffect(liveTextActive, selMin, selMax, currentItem.uri) {
+                var modeRef: ActionMode? = null
+                if (hasBlockSel && selectedText.isNotBlank() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    val processIntent = Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain")
+                    val processActivities = runCatching {
+                        context.packageManager.queryIntentActivities(processIntent, 0)
+                    }.getOrDefault(emptyList())
+                    val hasSystemTranslate = processActivities.any { ri ->
+                        val lbl = ri.loadLabel(context.packageManager).toString().lowercase()
+                        lbl.contains("translat") || lbl.contains("terjemah")
+                    }
 
-                    val s = if (currentItem.isVideo) 1f else photoScaleState.floatValue
-                    val ty = if (currentItem.isVideo) 0f else photoOffsetYState.floatValue
-                    val firstWord = ocrWords[selMin]
-                    val baseTopY = originY + firstWord.normTop * drawH
-                    val screenTopY = ch * 0.5f + (baseTopY - ch * 0.5f) * s + ty
+                    val copyId = android.R.id.copy
+                    val selectAllId = android.R.id.selectAll
+                    val shareId = 9001
+                    val fallbackTranslateId = 9002
+                    val processBaseId = 9100
 
-                    val densityLocal = LocalDensity.current
-                    val minTopPx = with(densityLocal) { 104.dp.toPx() }
-                    val maxTopPx = (ch - with(densityLocal) { 156.dp.toPx() }).coerceAtLeast(minTopPx)
-                    val pillOffsetY = (screenTopY - with(densityLocal) { 64.dp.toPx() }).coerceIn(minTopPx, maxTopPx)
+                    val callback = object : ActionMode.Callback2() {
+                        override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
+                            menu.add(Menu.NONE, copyId, 0, if (isIdLang) "Salin" else "Copy")
+                                .setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+                            if (selMin > 0 || selMax < ocrBlocks.lastIndex) {
+                                menu.add(Menu.NONE, selectAllId, 1, if (isIdLang) "Pilih Semua" else "Select All")
+                                    .setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+                            }
+                            if (!hasSystemTranslate) {
+                                menu.add(Menu.NONE, fallbackTranslateId, 2, if (isIdLang) "Terjemahkan" else "Translate")
+                                    .setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
+                            }
+                            processActivities.take(4).forEachIndexed { idx, ri ->
+                                val label = ri.loadLabel(context.packageManager)
+                                menu.add(Menu.NONE, processBaseId + idx, 3 + idx, label)
+                                    .setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
+                            }
+                            menu.add(Menu.NONE, shareId, 10, if (isIdLang) "Bagikan" else "Share")
+                                .setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
+                            return true
+                        }
 
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .offset { IntOffset(0, pillOffsetY.toInt()) }
-                            .shadow(18.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.55f))
-                            .clip(CircleShape)
-                            .background(Color(0xFF1F2125).copy(alpha = 0.95f))
-                            .border(0.6.dp, Color.White.copy(alpha = 0.18f), CircleShape)
-                            .padding(horizontal = 6.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Text(
-                            text = if (isIdLang) "Salin" else "Copy",
-                            color = Color.White,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .clickable {
+                        override fun onPrepareActionMode(mode: ActionMode, menu: Menu): Boolean = false
+
+                        override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean {
+                            return when (item.itemId) {
+                                copyId -> {
                                     clipboardManager.setText(AnnotatedString(selectedText))
                                     Toast.makeText(context, strings.copiedTextToast, Toast.LENGTH_SHORT).show()
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     ocrSelStart = -1
                                     ocrSelEnd = -1
+                                    mode.finish()
+                                    true
                                 }
-                                .padding(horizontal = 14.dp, vertical = 9.dp)
-                        )
-                        Box(
-                            modifier = Modifier
-                                .width(0.8.dp)
-                                .height(18.dp)
-                                .background(Color.White.copy(alpha = 0.16f))
-                        )
-                        Text(
-                            text = if (isIdLang) "Terjemahkan" else "Translate",
-                            color = Color.White,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .clickable {
+                                selectAllId -> {
+                                    ocrSelStart = 0
+                                    ocrSelEnd = ocrBlocks.lastIndex
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    true
+                                }
+                                fallbackTranslateId -> {
                                     val encoded = Uri.encode(selectedText.take(600))
                                     val targetLang = if (isIdLang) "id" else "en"
                                     val url = "https://translate.google.com/?sl=auto&tl=$targetLang&text=$encoded&op=translate"
                                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                                    mode.finish()
+                                    true
                                 }
-                                .padding(horizontal = 14.dp, vertical = 9.dp)
-                        )
-                        if (selMin > 0 || selMax < ocrWords.lastIndex) {
-                            Box(
-                                modifier = Modifier
-                                    .width(0.8.dp)
-                                    .height(18.dp)
-                                    .background(Color.White.copy(alpha = 0.16f))
-                            )
-                            Text(
-                                text = if (isIdLang) "Pilih Semua" else "Select All",
-                                color = Color(0xFF8AB4F8),
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .clickable {
-                                        ocrSelStart = 0
-                                        ocrSelEnd = ocrWords.lastIndex
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                shareId -> {
+                                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_TEXT, selectedText)
                                     }
-                                    .padding(horizontal = 14.dp, vertical = 9.dp)
-                            )
+                                    runCatching { context.startActivity(Intent.createChooser(sendIntent, null)) }
+                                    mode.finish()
+                                    true
+                                }
+                                in processBaseId until (processBaseId + processActivities.size) -> {
+                                    val ri = processActivities[item.itemId - processBaseId]
+                                    val launch = Intent(Intent.ACTION_PROCESS_TEXT).apply {
+                                        type = "text/plain"
+                                        setClassName(ri.activityInfo.packageName, ri.activityInfo.name)
+                                        putExtra(Intent.EXTRA_PROCESS_TEXT, selectedText)
+                                        putExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, true)
+                                    }
+                                    runCatching { context.startActivity(launch) }
+                                    mode.finish()
+                                    true
+                                }
+                                else -> false
+                            }
+                        }
+
+                        override fun onDestroyActionMode(mode: ActionMode) {
+                            modeRef = null
+                        }
+
+                        override fun onGetContentRect(mode: ActionMode, view: android.view.View, outRect: AndroidRect) {
+                            val vw = view.width.toFloat().coerceAtLeast(1f)
+                            val vh = view.height.toFloat().coerceAtLeast(1f)
+                            val imgRect = computeImageDrawRect(vw, vh, resolvedOcrW, resolvedOcrH)
+                            val ox = imgRect[0]; val oy = imgRect[1]; val dw = imgRect[2]; val dh = imgRect[3]
+                            val s = if (currentItem.isVideo) 1f else photoScaleState.floatValue
+                            val tx = if (currentItem.isVideo) 0f else photoOffsetXState.floatValue
+                            val ty = if (currentItem.isVideo) 0f else photoOffsetYState.floatValue
+                            val firstBlock = ocrBlocks[selMin]
+                            val lastBlock = ocrBlocks[selMax]
+                            val sl = (vw * 0.5f + (ox + firstBlock.normLeft * dw - vw * 0.5f) * s + tx).toInt().coerceIn(0, view.width)
+                            val st = (vh * 0.5f + (oy + firstBlock.normTop * dh - vh * 0.5f) * s + ty).toInt().coerceIn(0, view.height)
+                            val sr = (vw * 0.5f + (ox + lastBlock.normRight * dw - vw * 0.5f) * s + tx).toInt().coerceIn(sl, view.width)
+                            val sb = (vh * 0.5f + (oy + lastBlock.normBottom * dh - vh * 0.5f) * s + ty).toInt().coerceIn(st, view.height)
+                            outRect.set(sl, st, sr, sb)
                         }
                     }
+                    modeRef = runCatching { hostView.startActionMode(callback, ActionMode.TYPE_FLOATING) }.getOrNull()
+                }
+                onDispose {
+                    runCatching { modeRef?.finish() }
+                    modeRef = null
                 }
             }
 
-            // Bottom Quick-Action OCR Menu (Salin Semua, Salin No. Telp, Kunjungi Situs, Kirim Email, Terjemahkan)
-            var showOcrMenu by remember(currentItem.uri, liveTextActive) { mutableStateOf(false) }
-            LaunchedEffect(menuDismissNonce) {
-                if (menuDismissNonce > 0) showOcrMenu = false
-            }
-            val ocrChevronRot by animateFloatAsState(
-                targetValue = if (showOcrMenu) 180f else 0f,
-                animationSpec = spring(dampingRatio = 0.56f, stiffness = 360f),
-                label = "ocrMenuChevron"
-            )
-
-            LiquidMetaballUpwardMenu(
-                expanded = showOcrMenu,
-                hazeState = hazeState,
-                liquidGlassEnabled = liquidGlassEnabled,
-                reduceDynamicBlur = reduceDynamicBlur,
-                menuWidth = 236.dp,
-                pillHeight = 46.dp,
-                darkOverride = true,
+            // Simple, Flat Bottom OCR Bar (NO glass effects — clean one-tap Copy All / detected quick actions)
+            Row(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 28.dp),
-                menuContent = {
-                    GlassMenuRow(
-                        icon = Icons.Rounded.ContentCopy,
-                        label = strings.copyAll,
-                        tint = Color(0xFF64D2FF)
-                    ) {
-                        showOcrMenu = false
-                        clipboardManager.setText(AnnotatedString(activeOcr.fullText))
-                        Toast.makeText(context, strings.copiedTextToast, Toast.LENGTH_SHORT).show()
-                        liveTextActive = false
-                        ocrSelStart = -1
-                        ocrSelEnd = -1
-                    }
-                    activeOcr.phones.firstOrNull()?.let { phone ->
-                        GlassMenuRow(
-                            icon = Icons.Rounded.Phone,
-                            label = if (isIdLang) "Salin No. Telp" else "Copy Phone"
-                        ) {
-                            showOcrMenu = false
-                            clipboardManager.setText(AnnotatedString(phone))
-                            Toast.makeText(
-                                context,
-                                if (isIdLang) "No. telp disalin: $phone" else "Copied phone: $phone",
-                                Toast.LENGTH_SHORT
-                            ).show()
+                    .padding(horizontal = 16.dp, vertical = 28.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xEB1C1C1E))
+                    .border(0.6.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable {
+                            clipboardManager.setText(AnnotatedString(activeOcr.fullText))
+                            Toast.makeText(context, strings.copiedTextToast, Toast.LENGTH_SHORT).show()
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            ocrSelStart = -1
+                            ocrSelEnd = -1
                         }
-                    }
-                    activeOcr.urls.firstOrNull()?.let { url ->
-                        GlassMenuRow(
-                            icon = Icons.Rounded.OpenInBrowser,
-                            label = if (isIdLang) "Kunjungi Situs" else "Visit Site"
-                        ) {
-                            showOcrMenu = false
-                            val fixed = if (url.startsWith("http")) url else "https://$url"
-                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(fixed))) }
-                        }
-                    }
-                    activeOcr.emails.firstOrNull()?.let { mail ->
-                        GlassMenuRow(
-                            icon = Icons.Rounded.Email,
-                            label = strings.sendEmail
-                        ) {
-                            showOcrMenu = false
-                            runCatching { context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$mail"))) }
-                        }
-                    }
-                    HorizontalDivider(
-                        color = Color.White.copy(alpha = 0.12f),
-                        thickness = 0.5.dp,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ContentCopy,
+                        contentDescription = null,
+                        tint = Color(0xFF64D2FF),
+                        modifier = Modifier.size(16.dp)
                     )
-                    GlassMenuRow(
-                        icon = Icons.Rounded.Translate,
-                        label = strings.translate
-                    ) {
-                        showOcrMenu = false
-                        val txtToTranslate = if (selectedText.isNotBlank()) selectedText else activeOcr.fullText
-                        val encoded = Uri.encode(txtToTranslate.take(600))
-                        val targetLang = if (isIdLang) "id" else "en"
-                        val url = "https://translate.google.com/?sl=auto&tl=$targetLang&text=$encoded&op=translate"
-                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-                    }
-                },
-                triggerPill = {
+                    Text(
+                        text = strings.copyAll,
+                        color = Color.White,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                }
+
+                activeOcr.urls.firstOrNull()?.let { url ->
+                    Box(
+                        modifier = Modifier
+                            .width(0.8.dp)
+                            .height(18.dp)
+                            .background(Color.White.copy(alpha = 0.16f))
+                    )
                     Row(
                         modifier = Modifier
-                            .height(46.dp)
-                            .liquidElasticInteractive(maxDragDp = 8.dp) {
-                                showOcrMenu = !showOcrMenu
+                            .clip(CircleShape)
+                            .clickable {
+                                val fixed = if (url.startsWith("http")) url else "https://$url"
+                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(fixed))) }
                             }
-                            .shadow(14.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.45f))
-                            .liquidGlass(
-                                hazeState = hazeState,
-                                liquidGlassEnabled = liquidGlassEnabled,
-                                reduceDynamicBlur = reduceDynamicBlur,
-                                shape = CircleShape,
-                                darkOverride = true
-                            )
-                            .padding(horizontal = 16.dp),
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Icon(
-                            imageVector = IosIcons.LiveText,
+                            imageVector = Icons.Rounded.OpenInBrowser,
                             contentDescription = null,
-                            tint = Color(0xFF64D2FF),
-                            modifier = Modifier.size(18.dp)
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = if (isIdLang) "Aksi Cepat" else "Quick Actions",
+                            text = if (isIdLang) "Buka" else "Open",
                             color = Color.White,
                             fontSize = 13.5.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Medium,
                             maxLines = 1
-                        )
-                        Icon(
-                            imageVector = Icons.Rounded.KeyboardArrowUp,
-                            contentDescription = null,
-                            tint = Color.White.copy(alpha = 0.82f),
-                            modifier = Modifier
-                                .size(18.dp)
-                                .graphicsLayer { rotationZ = ocrChevronRot }
                         )
                     }
                 }
-            )
+
+                activeOcr.phones.firstOrNull()?.let { phone ->
+                    Box(
+                        modifier = Modifier
+                            .width(0.8.dp)
+                            .height(18.dp)
+                            .background(Color.White.copy(alpha = 0.16f))
+                    )
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable {
+                                clipboardManager.setText(AnnotatedString(phone))
+                                Toast.makeText(
+                                    context,
+                                    if (isIdLang) "No. telp disalin: $phone" else "Copied phone: $phone",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Phone,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = if (isIdLang) "Telp" else "Phone",
+                            color = Color.White,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
         }
 
         // Floating iOS Live Text Liquid Glass orb — stays visible cleanly at bottom-right in OCR Focus Mode!
@@ -1793,7 +1798,7 @@ fun ViewerScreen(
 private fun ZoomablePhotoPage(
     item: MediaItem,
     liveTextActive: Boolean = false,
-    ocrWords: List<OcrWord> = emptyList(),
+    ocrBlocks: List<OcrTextBlock> = emptyList(),
     ocrImageWidth: Int = 0,
     ocrImageHeight: Int = 0,
     ocrSelStart: Int = -1,
@@ -1812,7 +1817,7 @@ private fun ZoomablePhotoPage(
     var isZoomed by remember(item.uri) { mutableStateOf(false) }
 
     val latestLiveText by rememberUpdatedState(liveTextActive)
-    val latestWords by rememberUpdatedState(ocrWords)
+    val latestBlocks by rememberUpdatedState(ocrBlocks)
     val latestOcrW by rememberUpdatedState(if (ocrImageWidth > 0) ocrImageWidth else item.width)
     val latestOcrH by rememberUpdatedState(if (ocrImageHeight > 0) ocrImageHeight else item.height)
     val latestSelStart by rememberUpdatedState(ocrSelStart)
@@ -1834,8 +1839,8 @@ private fun ZoomablePhotoPage(
             .pointerInput(item.uri) {
                 detectTapGestures(
                     onTap = { tapOffset ->
-                        if (latestLiveText && latestWords.isNotEmpty()) {
-                            val hit = hitTestOcrWord(
+                        if (latestLiveText && latestBlocks.isNotEmpty()) {
+                            val hit = hitTestOcrBlock(
                                 screenX = tapOffset.x,
                                 screenY = tapOffset.y,
                                 cw = size.width.toFloat(),
@@ -1845,11 +1850,15 @@ private fun ZoomablePhotoPage(
                                 scale = scaleAnim.value,
                                 offsetX = offsetXAnim.value,
                                 offsetY = offsetYAnim.value,
-                                words = latestWords,
+                                blocks = latestBlocks,
                                 maxSnapDistPx = 18.dp.toPx()
                             )
                             if (hit >= 0) {
-                                latestOnOcrSel(hit, hit)
+                                if (latestSelStart == hit && latestSelEnd == hit) {
+                                    latestOnOcrSel(-1, -1)
+                                } else {
+                                    latestOnOcrSel(hit, hit)
+                                }
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             } else if (latestSelStart >= 0) {
                                 latestOnOcrSel(-1, -1)
@@ -1885,53 +1894,21 @@ private fun ZoomablePhotoPage(
                 )
             }
             .pointerInput(item.uri) {
-                val handleHitRadiusPx = 36.dp.toPx()
                 val touchSlopPx = viewConfiguration.touchSlop
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val downTimeMs = System.currentTimeMillis()
                     val downPos = down.position
 
-                    var dragMode = 0 // 0=none, 1=startHandle, 2=endHandle, 3=longPressSelect, 4=zoomPan
+                    var dragMode = 0 // 0=none, 3=longPressSelectRange, 4=zoomPan
                     var anchorIdx = -1
-                    var curStart = latestSelStart
-                    var curEnd = latestSelEnd
                     var lastHapticIdx = -1
-
-                    // Check if user grabbed one of the two Google Lens blue teardrop handles
-                    if (latestLiveText && latestWords.isNotEmpty() && curStart >= 0 && curEnd >= 0) {
-                        val sMin = minOf(curStart, curEnd).coerceIn(0, latestWords.lastIndex)
-                        val sMax = maxOf(curStart, curEnd).coerceIn(0, latestWords.lastIndex)
-                        val (shx, shy) = ocrHandleScreenPos(
-                            word = latestWords[sMin], isStart = true,
-                            cw = size.width.toFloat(), ch = size.height.toFloat(),
-                            itemW = latestOcrW, itemH = latestOcrH,
-                            scale = scaleAnim.value, offsetX = offsetXAnim.value, offsetY = offsetYAnim.value,
-                            handleDropPx = 12.dp.toPx()
-                        )
-                        val (ehx, ehy) = ocrHandleScreenPos(
-                            word = latestWords[sMax], isStart = false,
-                            cw = size.width.toFloat(), ch = size.height.toFloat(),
-                            itemW = latestOcrW, itemH = latestOcrH,
-                            scale = scaleAnim.value, offsetX = offsetXAnim.value, offsetY = offsetYAnim.value,
-                            handleDropPx = 12.dp.toPx()
-                        )
-                        val dStart = kotlin.math.hypot(downPos.x - shx, downPos.y - shy)
-                        val dEnd = kotlin.math.hypot(downPos.x - ehx, downPos.y - ehy)
-                        if (dStart <= handleHitRadiusPx || dEnd <= handleHitRadiusPx) {
-                            curStart = sMin
-                            curEnd = sMax
-                            dragMode = if (dStart <= dEnd) 1 else 2
-                            down.consume()
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        }
-                    }
 
                     var stillPressing = true
                     var hasMovedBeyondSlop = false
                     do {
                         val elapsedBefore = System.currentTimeMillis() - downTimeMs
-                        val waitLongPress = dragMode == 0 && !hasMovedBeyondSlop && latestLiveText && latestWords.isNotEmpty() && elapsedBefore < 220L
+                        val waitLongPress = dragMode == 0 && !hasMovedBeyondSlop && latestLiveText && latestBlocks.isNotEmpty() && elapsedBefore < 220L
                         val event = if (waitLongPress) {
                             withTimeoutOrNull((220L - elapsedBefore).coerceAtLeast(16L)) {
                                 awaitPointerEvent()
@@ -1940,14 +1917,13 @@ private fun ZoomablePhotoPage(
                             awaitPointerEvent()
                         }
                         if (event == null) {
-                            // Finger held completely still for 220ms -> trigger Google Lens word selection immediately!
-                            val hit = hitTestOcrWord(
+                            val hit = hitTestOcrBlock(
                                 screenX = downPos.x, screenY = downPos.y,
                                 cw = size.width.toFloat(), ch = size.height.toFloat(),
                                 itemW = latestOcrW, itemH = latestOcrH,
                                 scale = scaleAnim.value, offsetX = offsetXAnim.value, offsetY = offsetYAnim.value,
-                                words = latestWords,
-                                maxSnapDistPx = 42.dp.toPx()
+                                blocks = latestBlocks,
+                                maxSnapDistPx = 36.dp.toPx()
                             )
                             if (hit >= 0) {
                                 dragMode = 3
@@ -1964,41 +1940,20 @@ private fun ZoomablePhotoPage(
                         val pressedCount = pressed.size
                         stillPressing = pressedCount > 0
 
-                        // 2+ fingers ALWAYS switch cleanly to 1:1 pinch-to-zoom & pan!
                         if (pressedCount >= 2) {
                             dragMode = 4
                         }
 
                         when (dragMode) {
-                            1, 2 -> {
-                                val pos = pressed.firstOrNull()?.position ?: continue
-                                val hit = hitTestOcrWord(
-                                    screenX = pos.x, screenY = pos.y,
-                                    cw = size.width.toFloat(), ch = size.height.toFloat(),
-                                    itemW = latestOcrW, itemH = latestOcrH,
-                                    scale = scaleAnim.value, offsetX = offsetXAnim.value, offsetY = offsetYAnim.value,
-                                    words = latestWords,
-                                    maxSnapDistPx = 120.dp.toPx()
-                                )
-                                if (hit >= 0) {
-                                    if (dragMode == 1) curStart = hit else curEnd = hit
-                                    if (hit != lastHapticIdx) {
-                                        lastHapticIdx = hit
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    }
-                                    latestOnOcrSel(minOf(curStart, curEnd), maxOf(curStart, curEnd))
-                                }
-                                event.changes.forEach { it.consume() }
-                            }
                             3 -> {
                                 val pos = pressed.firstOrNull()?.position ?: continue
-                                val hit = hitTestOcrWord(
+                                val hit = hitTestOcrBlock(
                                     screenX = pos.x, screenY = pos.y,
                                     cw = size.width.toFloat(), ch = size.height.toFloat(),
                                     itemW = latestOcrW, itemH = latestOcrH,
                                     scale = scaleAnim.value, offsetX = offsetXAnim.value, offsetY = offsetYAnim.value,
-                                    words = latestWords,
-                                    maxSnapDistPx = 120.dp.toPx()
+                                    blocks = latestBlocks,
+                                    maxSnapDistPx = 100.dp.toPx()
                                 )
                                 if (hit >= 0 && anchorIdx >= 0) {
                                     if (hit != lastHapticIdx) {
@@ -2011,30 +1966,8 @@ private fun ZoomablePhotoPage(
                             }
                             else -> {
                                 val firstPos = pressed.firstOrNull()?.position
-                                val elapsed = System.currentTimeMillis() - downTimeMs
                                 val moved = if (firstPos != null) kotlin.math.hypot(firstPos.x - downPos.x, firstPos.y - downPos.y) else 0f
                                 if (moved > touchSlopPx * 2.5f) hasMovedBeyondSlop = true
-
-                                // Google Lens Long-Press & Drag across words!
-                                if (dragMode == 0 && pressedCount == 1 && latestLiveText && latestWords.isNotEmpty() && elapsed >= 220L && moved < touchSlopPx * 2.5f && firstPos != null) {
-                                    val hit = hitTestOcrWord(
-                                        screenX = firstPos.x, screenY = firstPos.y,
-                                        cw = size.width.toFloat(), ch = size.height.toFloat(),
-                                        itemW = latestOcrW, itemH = latestOcrH,
-                                        scale = scaleAnim.value, offsetX = offsetXAnim.value, offsetY = offsetYAnim.value,
-                                        words = latestWords,
-                                        maxSnapDistPx = 42.dp.toPx()
-                                    )
-                                    if (hit >= 0) {
-                                        dragMode = 3
-                                        anchorIdx = hit
-                                        lastHapticIdx = hit
-                                        latestOnOcrSel(hit, hit)
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        event.changes.forEach { it.consume() }
-                                        continue
-                                    }
-                                }
 
                                 val curScale = scaleAnim.value
                                 if (pressedCount >= 2 || (curScale > 1.02f && moved > touchSlopPx)) {
@@ -2079,12 +2012,12 @@ private fun ZoomablePhotoPage(
                 }
         )
 
-        // 1:1 Zoom & Pan-Synced Google Lens Word Highlights + Two Blue Teardrop Handles!
-        if (liveTextActive && ocrWords.isNotEmpty()) {
-            GoogleLensOcrWordCanvas(
+        // 1:1 Zoom & Pan-Synced Simple Flat Paragraph OCR Highlights (no word fragmentation, no glass!)
+        if (liveTextActive && ocrBlocks.isNotEmpty()) {
+            OcrParagraphCanvas(
                 itemWidth = latestOcrW,
                 itemHeight = latestOcrH,
-                words = ocrWords,
+                blocks = ocrBlocks,
                 selStart = ocrSelStart,
                 selEnd = ocrSelEnd,
                 scale = scaleAnim.value,
@@ -2116,28 +2049,7 @@ private fun computeImageDrawRect(cw: Float, ch: Float, itemW: Int, itemH: Int): 
     return floatArrayOf(originX, originY, drawW, drawH)
 }
 
-private fun ocrHandleScreenPos(
-    word: OcrWord,
-    isStart: Boolean,
-    cw: Float,
-    ch: Float,
-    itemW: Int,
-    itemH: Int,
-    scale: Float,
-    offsetX: Float,
-    offsetY: Float,
-    handleDropPx: Float
-): Pair<Float, Float> {
-    val rect = computeImageDrawRect(cw, ch, itemW, itemH)
-    val ox = rect[0]; val oy = rect[1]; val dw = rect[2]; val dh = rect[3]
-    val bx = ox + (if (isStart) word.normLeft else word.normRight) * dw
-    val by = oy + word.normBottom * dh
-    val sx = cw * 0.5f + (bx - cw * 0.5f) * scale + offsetX
-    val sy = ch * 0.5f + (by - ch * 0.5f) * scale + offsetY + handleDropPx
-    return sx to sy
-}
-
-private fun hitTestOcrWord(
+private fun hitTestOcrBlock(
     screenX: Float,
     screenY: Float,
     cw: Float,
@@ -2147,10 +2059,10 @@ private fun hitTestOcrWord(
     scale: Float,
     offsetX: Float,
     offsetY: Float,
-    words: List<OcrWord>,
+    blocks: List<OcrTextBlock>,
     maxSnapDistPx: Float
 ): Int {
-    if (words.isEmpty()) return -1
+    if (blocks.isEmpty()) return -1
     val safeScale = scale.coerceAtLeast(0.01f)
     val baseX = cw * 0.5f + (screenX - offsetX - cw * 0.5f) / safeScale
     val baseY = ch * 0.5f + (screenY - offsetY - ch * 0.5f) / safeScale
@@ -2160,12 +2072,12 @@ private fun hitTestOcrWord(
 
     var bestIdx = -1
     var bestDist = Float.MAX_VALUE
-    for (i in words.indices) {
-        val w = words[i]
-        val l = ox + w.normLeft * dw
-        val t = oy + w.normTop * dh
-        val r = ox + w.normRight * dw
-        val b = oy + w.normBottom * dh
+    for (i in blocks.indices) {
+        val b = blocks[i]
+        val l = ox + b.normLeft * dw
+        val t = oy + b.normTop * dh
+        val r = ox + b.normRight * dw
+        val bt = oy + b.normBottom * dh
         val dx = when {
             baseX < l -> l - baseX
             baseX > r -> baseX - r
@@ -2173,7 +2085,7 @@ private fun hitTestOcrWord(
         }
         val dy = when {
             baseY < t -> t - baseY
-            baseY > b -> baseY - b
+            baseY > bt -> baseY - bt
             else -> 0f
         }
         val dist = kotlin.math.hypot(dx, dy)
@@ -2186,10 +2098,10 @@ private fun hitTestOcrWord(
 }
 
 @Composable
-private fun GoogleLensOcrWordCanvas(
+private fun OcrParagraphCanvas(
     itemWidth: Int,
     itemHeight: Int,
-    words: List<OcrWord>,
+    blocks: List<OcrTextBlock>,
     selStart: Int,
     selEnd: Int,
     scale: Float,
@@ -2199,19 +2111,23 @@ private fun GoogleLensOcrWordCanvas(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
-    val latestWords by rememberUpdatedState(words)
+    val latestBlocks by rememberUpdatedState(blocks)
     val latestSelStart by rememberUpdatedState(selStart)
     val latestSelEnd by rememberUpdatedState(selEnd)
 
     val gestureMod = if (onSelectionChange != null) {
-        Modifier.pointerInput(words) {
+        Modifier.pointerInput(blocks) {
             detectTapGestures { pos ->
-                val hit = hitTestOcrWord(
+                val hit = hitTestOcrBlock(
                     pos.x, pos.y, size.width.toFloat(), size.height.toFloat(),
-                    itemWidth, itemHeight, 1f, 0f, 0f, latestWords, 20.dp.toPx()
+                    itemWidth, itemHeight, 1f, 0f, 0f, latestBlocks, 20.dp.toPx()
                 )
                 if (hit >= 0) {
-                    onSelectionChange(hit, hit)
+                    if (latestSelStart == hit && latestSelEnd == hit) {
+                        onSelectionChange(-1, -1)
+                    } else {
+                        onSelectionChange(hit, hit)
+                    }
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 } else if (latestSelStart >= 0) {
                     onSelectionChange(-1, -1)
@@ -2225,86 +2141,45 @@ private fun GoogleLensOcrWordCanvas(
         val ch = size.height
         if (cw <= 1f || ch <= 1f) return@Canvas
 
-        // Subtle dark focus scrim so white/blue text highlights pop like Google Lens
-        drawRect(color = Color.Black.copy(alpha = 0.16f))
+        // Clean flat subtle scrim so paragraph blocks stand out without heavy glass effects
+        drawRect(color = Color.Black.copy(alpha = 0.14f))
 
         val rect = computeImageDrawRect(cw, ch, itemWidth, itemHeight)
         val ox = rect[0]; val oy = rect[1]; val dw = rect[2]; val dh = rect[3]
-        val hasSel = selStart >= 0 && selEnd >= 0 && words.isNotEmpty()
-        val sMin = if (hasSel) minOf(selStart, selEnd).coerceIn(0, words.lastIndex) else -1
-        val sMax = if (hasSel) maxOf(selStart, selEnd).coerceIn(0, words.lastIndex) else -1
-        val padPx = 2.dp.toPx()
-        val cornerPx = 4.dp.toPx()
+        val hasSel = selStart >= 0 && selEnd >= 0 && blocks.isNotEmpty()
+        val sMin = if (hasSel) minOf(selStart, selEnd).coerceIn(0, blocks.lastIndex) else -1
+        val sMax = if (hasSel) maxOf(selStart, selEnd).coerceIn(0, blocks.lastIndex) else -1
+        val padPx = 5.dp.toPx()
+        val cornerPx = 8.dp.toPx()
 
-        for (i in words.indices) {
-            val w = words[i]
-            val bl = ox + w.normLeft * dw
-            val bt = oy + w.normTop * dh
-            val br = ox + w.normRight * dw
-            val bb = oy + w.normBottom * dh
+        for (i in blocks.indices) {
+            val b = blocks[i]
+            val bl = ox + b.normLeft * dw
+            val bt = oy + b.normTop * dh
+            val br = ox + b.normRight * dw
+            val bb = oy + b.normBottom * dh
 
             val sl = cw * 0.5f + (bl - cw * 0.5f) * scale + offsetX - padPx
             val st = ch * 0.5f + (bt - ch * 0.5f) * scale + offsetY - padPx
             val sr = cw * 0.5f + (br - cw * 0.5f) * scale + offsetX + padPx
             val sb = ch * 0.5f + (bb - ch * 0.5f) * scale + offsetY + padPx
-            val boxW = (sr - sl).coerceAtLeast(6f)
-            val boxH = (sb - st).coerceAtLeast(6f)
+            val boxW = (sr - sl).coerceAtLeast(12f)
+            val boxH = (sb - st).coerceAtLeast(12f)
 
             val isSelected = hasSel && i in sMin..sMax
             drawRoundRect(
-                color = if (isSelected) Color(0xFF4285F4).copy(alpha = 0.44f) else Color.White.copy(alpha = 0.24f),
+                color = if (isSelected) Color(0xFF0A84FF).copy(alpha = 0.34f) else Color.White.copy(alpha = 0.16f),
                 topLeft = Offset(sl, st),
                 size = androidx.compose.ui.geometry.Size(boxW, boxH),
                 cornerRadius = CornerRadius(cornerPx, cornerPx)
             )
-            if (isSelected) {
-                drawRoundRect(
-                    color = Color(0xFF8AB4F8).copy(alpha = 0.82f),
-                    topLeft = Offset(sl, st),
-                    size = androidx.compose.ui.geometry.Size(boxW, boxH),
-                    cornerRadius = CornerRadius(cornerPx, cornerPx),
-                    style = Stroke(width = 1.dp.toPx())
-                )
-            }
-        }
-
-        // Draw two Google Lens-style Blue Teardrop Selection Handles (constant ergonomic size regardless of zoom!)
-        if (hasSel) {
-            val r = 11.dp.toPx()
-            val startW = words[sMin]
-            val endW = words[sMax]
-            val sTipX = cw * 0.5f + ((ox + startW.normLeft * dw) - cw * 0.5f) * scale + offsetX
-            val sTipY = ch * 0.5f + ((oy + startW.normBottom * dh) - ch * 0.5f) * scale + offsetY + 2.dp.toPx()
-            val eTipX = cw * 0.5f + ((ox + endW.normRight * dw) - cw * 0.5f) * scale + offsetX
-            val eTipY = ch * 0.5f + ((oy + endW.normBottom * dh) - ch * 0.5f) * scale + offsetY + 2.dp.toPx()
-
-            // Start handle (teardrop pointing up-right toward start word edge)
-            val sCx = sTipX - r * 0.72f
-            val sCy = sTipY + r * 0.92f
-            drawCircle(color = Color.Black.copy(alpha = 0.30f), radius = r + 1.5.dp.toPx(), center = Offset(sCx, sCy + 2.dp.toPx()))
-            val sDrop = Path().apply {
-                moveTo(sTipX, sTipY)
-                lineTo(sCx + r * 0.92f, sCy - r * 0.15f)
-                lineTo(sCx - r * 0.15f, sCy - r * 0.92f)
-                close()
-            }
-            drawPath(sDrop, color = Color(0xFF4285F4))
-            drawCircle(color = Color(0xFF4285F4), radius = r, center = Offset(sCx, sCy))
-            drawCircle(color = Color.White.copy(alpha = 0.35f), radius = r, center = Offset(sCx, sCy), style = Stroke(width = 1.dp.toPx()))
-
-            // End handle (teardrop pointing up-left toward end word edge)
-            val eCx = eTipX + r * 0.72f
-            val eCy = eTipY + r * 0.92f
-            drawCircle(color = Color.Black.copy(alpha = 0.30f), radius = r + 1.5.dp.toPx(), center = Offset(eCx, eCy + 2.dp.toPx()))
-            val eDrop = Path().apply {
-                moveTo(eTipX, eTipY)
-                lineTo(eCx + r * 0.15f, eCy - r * 0.92f)
-                lineTo(eCx - r * 0.92f, eCy - r * 0.15f)
-                close()
-            }
-            drawPath(eDrop, color = Color(0xFF4285F4))
-            drawCircle(color = Color(0xFF4285F4), radius = r, center = Offset(eCx, eCy))
-            drawCircle(color = Color.White.copy(alpha = 0.35f), radius = r, center = Offset(eCx, eCy), style = Stroke(width = 1.dp.toPx()))
+            drawRoundRect(
+                color = if (isSelected) Color(0xFF64B5F6).copy(alpha = 0.90f) else Color.White.copy(alpha = 0.32f),
+                topLeft = Offset(sl, st),
+                size = androidx.compose.ui.geometry.Size(boxW, boxH),
+                cornerRadius = CornerRadius(cornerPx, cornerPx),
+                style = Stroke(width = if (isSelected) 1.5.dp.toPx() else 0.85.dp.toPx())
+            )
         }
     }
 }
@@ -2344,7 +2219,9 @@ private fun CustomGlassVideoPlayer(
     var durationMs by remember(item.uri) { mutableLongStateOf(item.durationMs.coerceAtLeast(1L)) }
     var isScrubbing by remember(item.uri) { mutableStateOf(false) }
     var scrubMs by remember(item.uri) { mutableLongStateOf(0L) }
-    var seekFeedbackLabel by remember(item.uri) { mutableStateOf<String?>(null) }
+    var seekStreakDir by remember(item.uri) { mutableIntStateOf(0) } // -1 rewind, +1 forward, 0 idle
+    var seekStreakTotalSec by remember(item.uri) { mutableIntStateOf(0) }
+    var seekStreakNonce by remember(item.uri) { mutableIntStateOf(0) }
     var firstFrameRendered by remember(item.uri) { mutableStateOf(false) }
     var playerViewRef by remember(item.uri) { mutableStateOf<PlayerView?>(null) }
 
@@ -2390,10 +2267,11 @@ private fun CustomGlassVideoPlayer(
         player?.volume = if (isMuted) 0f else 1f
     }
 
-    LaunchedEffect(seekFeedbackLabel) {
-        if (seekFeedbackLabel != null) {
-            delay(650L)
-            seekFeedbackLabel = null
+    LaunchedEffect(seekStreakNonce) {
+        if (seekStreakNonce > 0 && seekStreakDir != 0) {
+            delay(780L)
+            seekStreakDir = 0
+            seekStreakTotalSec = 0
         }
     }
 
@@ -2507,20 +2385,43 @@ private fun CustomGlassVideoPlayer(
             .pointerInput(item.uri, player, durationMs, videoSeekSeconds) {
                 val safeSeekSec = videoSeekSeconds.coerceIn(3, 30)
                 val seekDeltaMs = safeSeekSec * 1000L
+                fun applyStepSeek(forward: Boolean) {
+                    val p = player ?: return
+                    val dir = if (forward) 1 else -1
+                    val delta = if (forward) seekDeltaMs else -seekDeltaMs
+                    val target = (p.currentPosition + delta).coerceIn(0L, durationMs)
+                    p.seekTo(target)
+                    positionMs = target
+                    savedPositionMs = target
+                    if (seekStreakDir == dir) {
+                        seekStreakTotalSec += safeSeekSec
+                    } else {
+                        seekStreakDir = dir
+                        seekStreakTotalSec = safeSeekSec
+                    }
+                    seekStreakNonce++
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
                 detectTapGestures(
-                    onTap = { onToggleChrome() },
+                    onTap = { tapOffset ->
+                        // YouTube-style instant chain tap: while seek overlay is active, tapping the same side
+                        // immediately adds another +step (+10s -> +20s -> +30s) without needing another double-tap!
+                        val isLeft = tapOffset.x < size.width * 0.42f
+                        val isRight = tapOffset.x > size.width * 0.58f
+                        if (seekStreakDir < 0 && isLeft) {
+                            applyStepSeek(forward = false)
+                        } else if (seekStreakDir > 0 && isRight) {
+                            applyStepSeek(forward = true)
+                        } else {
+                            onToggleChrome()
+                        }
+                    },
                     onDoubleTap = { tapOffset ->
                         val p = player ?: return@detectTapGestures
                         val isLeft = tapOffset.x < size.width * 0.42f
                         val isRight = tapOffset.x > size.width * 0.58f
                         if (isLeft || isRight) {
-                            val delta = if (isLeft) -seekDeltaMs else seekDeltaMs
-                            val target = (p.currentPosition + delta).coerceIn(0L, durationMs)
-                            p.seekTo(target)
-                            positionMs = target
-                            savedPositionMs = target
-                            seekFeedbackLabel = if (isLeft) "−$safeSeekSec dtk" else "+$safeSeekSec dtk"
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            applyStepSeek(forward = isRight)
                         } else {
                             if (p.isPlaying) {
                                 p.pause()
@@ -2614,7 +2515,13 @@ private fun CustomGlassVideoPlayer(
                             p.seekTo(target)
                             positionMs = target
                             savedPositionMs = target
-                            seekFeedbackLabel = "−$safeSeekSec dtk"
+                            if (seekStreakDir == -1) {
+                                seekStreakTotalSec += safeSeekSec
+                            } else {
+                                seekStreakDir = -1
+                                seekStreakTotalSec = safeSeekSec
+                            }
+                            seekStreakNonce++
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         }
                     )
@@ -2660,40 +2567,147 @@ private fun CustomGlassVideoPlayer(
                             p.seekTo(target)
                             positionMs = target
                             savedPositionMs = target
-                            seekFeedbackLabel = "+$safeSeekSec dtk"
+                            if (seekStreakDir == 1) {
+                                seekStreakTotalSec += safeSeekSec
+                            } else {
+                                seekStreakDir = 1
+                                seekStreakTotalSec = safeSeekSec
+                            }
+                            seekStreakNonce++
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         }
                     )
                 }
             }
 
-            // Double-tap ±Ns seek feedback pill (Refractive Liquid Glass)
+            // YouTube x iOS Lightweight Cumulative Side-Arc Seek Overlay (120fps, zero heavy blur!)
             AnimatedVisibility(
-                visible = seekFeedbackLabel != null,
-                enter = fadeIn(tween(100)),
-                exit = fadeOut(tween(180)),
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(bottom = 108.dp)
+                visible = seekStreakDir != 0 && seekStreakTotalSec > 0,
+                enter = fadeIn(tween(110)),
+                exit = fadeOut(tween(220)),
+                modifier = Modifier.fillMaxSize()
             ) {
-                Box(
-                    modifier = Modifier
-                        .shadow(12.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.45f))
-                        .liquidGlass(
-                            hazeState = videoHazeState,
-                            liquidGlassEnabled = liquidGlassEnabled,
-                            reduceDynamicBlur = reduceDynamicBlur,
-                            shape = CircleShape,
-                            darkOverride = true
-                        )
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                ) {
-                    Text(
-                        text = seekFeedbackLabel ?: "",
-                        color = Color.White,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold
+                val isForward = seekStreakDir > 0
+                val isIdLang = LocalStrings.current.language == com.app.framr.data.AppLanguage.INDONESIAN
+                val pulseProgress = remember { Animatable(0f) }
+                LaunchedEffect(seekStreakNonce) {
+                    pulseProgress.snapTo(0f)
+                    pulseProgress.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing)
                     )
+                }
+                val t = pulseProgress.value
+                val arcShape = if (isForward) {
+                    RoundedCornerShape(topStart = 220.dp, bottomStart = 220.dp)
+                } else {
+                    RoundedCornerShape(topEnd = 220.dp, bottomEnd = 220.dp)
+                }
+
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier
+                            .align(if (isForward) Alignment.CenterEnd else Alignment.CenterStart)
+                            .fillMaxWidth(0.45f)
+                            .fillMaxHeight(0.72f)
+                            .clip(arcShape)
+                            .background(
+                                Brush.horizontalGradient(
+                                    colors = if (isForward) {
+                                        listOf(
+                                            Color.White.copy(alpha = 0.08f + 0.08f * (1f - t)),
+                                            Color.White.copy(alpha = 0.16f + 0.08f * (1f - t))
+                                        )
+                                    } else {
+                                        listOf(
+                                            Color.White.copy(alpha = 0.16f + 0.08f * (1f - t)),
+                                            Color.White.copy(alpha = 0.08f + 0.08f * (1f - t))
+                                        )
+                                    }
+                                )
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        // Soft expanding iOS ripple circle on every tap
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val cx = if (isForward) size.width * 0.56f else size.width * 0.44f
+                            val cy = size.height * 0.50f
+                            val maxR = size.minDimension * 0.85f
+                            val curR = maxR * (0.28f + 0.72f * t)
+                            drawCircle(
+                                color = Color.White.copy(alpha = (0.18f * (1f - t)).coerceAtLeast(0f)),
+                                radius = curR,
+                                center = Offset(cx, cy)
+                            )
+                        }
+
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.graphicsLayer {
+                                val pop = 1f + 0.08f * kotlin.math.sin(t * kotlin.math.PI.toFloat())
+                                scaleX = pop
+                                scaleY = pop
+                            }
+                        ) {
+                            // Animated 3-chevron cascade (YouTube-clear, iOS rounded stroke)
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                for (i in 0..2) {
+                                    val order = if (isForward) i else (2 - i)
+                                    val waveCenter = 0.18f + order * 0.24f
+                                    val dist = kotlin.math.abs(t - waveCenter)
+                                    val chevAlpha = (1f - (dist / 0.34f)).coerceIn(0.28f, 1f)
+                                    Canvas(modifier = Modifier.size(width = 12.dp, height = 18.dp)) {
+                                        val w = size.width
+                                        val h = size.height
+                                        val strokeW = 2.6.dp.toPx()
+                                        val path = androidx.compose.ui.graphics.Path().apply {
+                                            if (isForward) {
+                                                moveTo(w * 0.24f, h * 0.18f)
+                                                lineTo(w * 0.78f, h * 0.50f)
+                                                lineTo(w * 0.24f, h * 0.82f)
+                                            } else {
+                                                moveTo(w * 0.76f, h * 0.18f)
+                                                lineTo(w * 0.22f, h * 0.50f)
+                                                lineTo(w * 0.76f, h * 0.82f)
+                                            }
+                                        }
+                                        drawPath(
+                                            path = path,
+                                            color = Color.White.copy(alpha = chevAlpha),
+                                            style = androidx.compose.ui.graphics.drawscope.Stroke(
+                                                width = strokeW,
+                                                cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                                                join = androidx.compose.ui.graphics.StrokeJoin.Round
+                                            )
+                                        )
+                                    }
+                                }
+                            }
+
+                            // Crisp iOS pill counter (+10 detik -> +20 detik -> +30 detik)
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(Color.Black.copy(alpha = 0.38f))
+                                    .border(0.5.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                                    .padding(horizontal = 12.dp, vertical = 5.dp)
+                            ) {
+                                val unit = if (isIdLang) "detik" else "sec"
+                                val sign = if (isForward) "+" else "−"
+                                Text(
+                                    text = "$sign$seekStreakTotalSec $unit",
+                                    color = Color.White,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = (-0.2).sp
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
