@@ -821,7 +821,7 @@ fun PhotoEditorScreen(
                         }
 
                         // Subtle floating guide pill for Text tool (auto-hides smoothly)
-                        AnimatedVisibility(
+                        androidx.compose.animation.AnimatedVisibility(
                             visible = activeTab == PhotoEditorTab.MARKUP && activeMarkupTool == MarkupTool.TEXT && pendingTextPos == null,
                             enter = fadeIn(tween(180)) + slideInVertically(initialOffsetY = { -it / 3 }),
                             exit = fadeOut(tween(140)),
