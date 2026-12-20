@@ -2518,23 +2518,23 @@ half4 main(float2 fragCoord) {
 @Composable
 fun Modifier.liquidMenuTriggerFeedback(
     expanded: Boolean,
-    direction: Float = 1f // +1f morphing `...` orb (dissolves into menu), -1f upward OCR pill
+    direction: Float = 1f // +1f morphing `...` orb (dissolves into single-surface capsule), -1f upward OCR pill
 ): Modifier {
     val morph by animateFloatAsState(
         targetValue = if (expanded) 1f else 0f,
         animationSpec = if (expanded) {
-            spring(dampingRatio = 0.52f, stiffness = 128f)
+            spring(dampingRatio = 0.56f, stiffness = 170f)
         } else {
-            spring(dampingRatio = 0.82f, stiffness = 240f)
+            spring(dampingRatio = 0.84f, stiffness = 260f)
         },
         label = "liquidTriggerFeedback"
     )
     if (!expanded && morph <= 0.004f) return this
     if (direction > 0f) {
-        // Instant handoff on Frame 1-2: the real `...` orb hands off cleanly to the pinched liquid droplet
+        // Clean Frame-1 handoff: the `...` orb dissolves into the single-surface refractive liquid capsule
         val clamped = morph.coerceIn(0f, 1f)
-        val orbAlpha = (1f - clamped / 0.08f).coerceIn(0f, 1f)
-        val orbScale = 1f - 0.06f * clamped
+        val orbAlpha = (1f - clamped / 0.10f).coerceIn(0f, 1f)
+        val orbScale = 1f - 0.08f * clamped
         return this.graphicsLayer {
             alpha = orbAlpha
             scaleX = orbScale
@@ -2557,11 +2557,13 @@ fun Modifier.liquidMenuTriggerFeedback(
 }
 
 /**
- * 60/120fps Authentic iOS 26 GPU Liquid Droplet Morph Menu:
- * - Expands directly from the `...` orb origin (`top = 0.dp`, anchored at the orb center) like a single
- *   organic droplet of liquid glass — ZERO per-frame Layout resize and ZERO Modifier.blur() jank!
- * - Applies GPU AGSL curved-glass edge warp (`LIQUID_MENU_MORPH_WARP_AGSL`) during mid-morph
- *   so the expanding glass bends light realistically like iOS 26 Photos/Notes menus.
+ * 60/120fps Single-Surface Real-Bounds iOS 26 Liquid Capsule Morph Menu (1:1 to iOS F63 -> F86):
+ * - ONE single refractive glass surface (zero double-layer overlap, zero scaleX/scaleY border distortion!).
+ * - Starts at the exact `...` orb (`buttonSize x buttonSize`), pinches & pulls downward-left into an organic
+ *   tilted vertical capsule (F65-F75) with blurred menu rows already clipped inside, then expands cleanly into
+ *   the final `26.dp` rounded rectangle with elastic F81 overshoot and crisp uniform `1.0.dp` specular rim.
+ * - Uses snapshot-tracked `State` inside `drawBackdrop(shape = { RoundedCornerShape(cornerDpState.value) })`
+ *   so Kyant0's refractive lens & SDF update every single frame and settle to exact `26.dp` at rest.
  */
 @Composable
 fun MorphingLiquidGlassMenu(
@@ -2576,70 +2578,165 @@ fun MorphingLiquidGlassMenu(
     verticalPadding: Dp = 6.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    // True iOS 26 2-Stage Pinched Liquid Droplet -> Menu Bloom (1:1 to iOS F62 -> F68 -> F74 -> F81 -> F87):
-    // - Stage 1 (p = 0.00..0.54): A real CircleShape glass orb starting at the exact `...` button position gets
-    //   PINCHED & PULLED DOWNWARD into an imperfect tilted liquid oval (F68), then swells into a big frosted
-    //   liquid bubble in the center of the menu zone (F74) — ZERO rectangular menu visible yet!
-    // - Stage 2 (p = 0.38..1.00+overshoot): Constant RoundedCornerShape(26.dp) menu blooms out of the bubble
-    //   with ~14% elastic overshoot & -2.2deg pendulum rebound (F81), sharpening via GPU RenderEffect blur -> 0dp (F87).
-    // - Both layers use CONSTANT shapes (CircleShape & RoundedCornerShape(26.dp)) so Kyant0 drawBackdrop NEVER
-    //   caches a distorted corner radius!
     val morph by animateFloatAsState(
         targetValue = if (expanded) 1f else 0f,
         animationSpec = if (expanded) {
-            spring(dampingRatio = 0.52f, stiffness = 128f)
+            spring(dampingRatio = 0.56f, stiffness = 170f)
         } else {
-            spring(dampingRatio = 0.82f, stiffness = 240f)
+            spring(dampingRatio = 0.84f, stiffness = 260f)
         },
-        label = "ios26PinchedDropletMenuMorph"
+        label = "ios26SingleSurfaceLiquidCapsule"
     )
     if (!expanded && morph <= 0.004f) return
 
     val p = morph.coerceIn(0f, 1f)
-    val overshoot = (morph - 1f).coerceIn(-0.08f, 0.26f)
-    val isDark = darkOverride ?: (MaterialTheme.colorScheme.background.luminance() < 0.5f)
+    val overshoot = (morph - 1f).coerceIn(-0.06f, 0.16f)
+    val bgColor = MaterialTheme.colorScheme.background
+    val isDark = darkOverride ?: (bgColor.luminance() < 0.5f)
+    val useRealBlur = liquidGlassEnabled && !reduceDynamicBlur
+    val sharedBackdrop = LocalLiquidBackdrop.current
     val density = LocalDensity.current
-    val btnPx = with(density) { buttonSize.toPx() }.coerceAtLeast(1f)
-    val fallbackW = with(density) { menuWidth.toPx() }.coerceAtLeast(btnPx)
-    val fallbackH = with(density) { 260.dp.toPx() }
 
-    var measuredSize by remember { mutableStateOf(IntSize.Zero) }
-    val wPx = if (measuredSize.width > 0) measuredSize.width.toFloat() else fallbackW
-    val hPx = if (measuredSize.height > 0) measuredSize.height.toFloat() else fallbackH
+    val btnDp = buttonSize.value
+    val targetWDp = menuWidth.value.coerceAtLeast(btnDp)
+    var measuredHeightDp by remember { mutableFloatStateOf(260f) }
+    val targetHDp = measuredHeightDp.coerceAtLeast(btnDp)
 
-    // Stage 1: Pinched & Pulled Imperfect Liquid Droplet (CircleShape stretched via GPU graphicsLayer)
-    val dropT = (p / 0.56f).coerceIn(0f, 1f)
-    val dropArc = sin(dropT * kotlin.math.PI.toFloat())
-    val targetCenterX = -(wPx * 0.5f - btnPx * 0.5f).coerceAtLeast(0f)
-    val targetCenterY = (hPx * 0.5f - btnPx * 0.5f).coerceAtLeast(0f)
-    val dropTx = targetCenterX * dropT.toDouble().pow(1.25).toFloat()
-    val dropTy = targetCenterY * dropT.toDouble().pow(0.72).toFloat() + with(density) { 10.dp.toPx() * dropArc }
-    // Pinches slightly narrower first (F68), then swells wide into the F74 frosted liquid bubble
-    val dropMaxSx = (wPx / btnPx) * 0.72f
-    val dropMaxSy = (hPx / btnPx) * 0.80f
-    val dropSx = (1f - 0.16f * dropArc + (dropMaxSx - 1f) * dropT.toDouble().pow(2.15).toFloat()).coerceAtLeast(0.75f)
-    val dropSy = (1f + (dropMaxSy - 1f) * dropT.toDouble().pow(1.20).toFloat()).coerceAtLeast(1f)
-    val dropRot = 18f * dropArc * (1f - 0.35f * dropT)
-    val dropAlpha = if (p <= 0.42f) {
-        1f
+    // F65-F67 pinch & vertical-first expansion -> F73-F75 straight-sided capsule -> F81 elastic overshoot -> F86 settle
+    val pinchArc = sin(p * kotlin.math.PI.toFloat())
+    val wProgress = p.toDouble().pow(1.48).toFloat()
+    val hProgress = p.toDouble().pow(0.80).toFloat()
+    val pinchNarrow = (1f - 0.16f * sin((p / 0.34f).coerceIn(0f, 1f) * kotlin.math.PI.toFloat()))
+    val rawWDp = (btnDp * pinchNarrow) + (targetWDp - btnDp * pinchNarrow) * wProgress
+    val rawHDp = btnDp + (targetHDp - btnDp) * hProgress
+
+    val curWDp = (rawWDp * (1f + overshoot * 0.42f)).coerceAtLeast(btnDp * 0.78f)
+    val curHDp = (rawHDp * (1f + overshoot * 0.58f)).coerceAtLeast(btnDp)
+
+    // True capsule corners during F63-F75 (semicircular caps), smoothly tightening to exact 26.dp at F81-F86
+    val maxPillCornerDp = (minOf(curWDp, curHDp) * 0.5f).coerceAtLeast(26f)
+    val cornerT = ((p - 0.36f) / 0.54f).coerceIn(0f, 1f)
+    val easedCornerT = cornerT * cornerT * (3f - 2f * cornerT)
+    val curCornerVal = (maxPillCornerDp * (1f - easedCornerT) + 26f * easedCornerT)
+        .coerceIn(26f, maxPillCornerDp)
+    val curCornerDp = curCornerVal.dp
+    val liveShape = RoundedCornerShape(curCornerDp)
+
+    // Down-left "cubit ke bawah" pull + subtle organic droplet tilt -> crisp 0deg settle
+    val txPx = with(density) { (-16f * pinchArc - 4f * overshoot).dp.toPx() }
+    val tyPx = with(density) { (20f * pinchArc + 6f * overshoot).dp.toPx() }
+    val rotDeg = (10.5f * pinchArc * (1f - 0.55f * p)) - (overshoot * 8f)
+
+    // Live snapshot-tracked states read inside Kyant0 drawBackdrop lambdas (guarantees per-frame update & exact 26.dp settle!)
+    val cornerDpState = remember { mutableStateOf(curCornerDp) }
+    val glassBlurDpState = remember { mutableStateOf(10.dp) }
+    val glassLensDpState = remember { mutableStateOf(22.dp) }
+    val tintAlphaState = remember { mutableFloatStateOf(if (isDark) 0.24f else 0.36f) }
+
+    cornerDpState.value = curCornerDp
+    glassBlurDpState.value = (10f + 10f * p).dp
+    glassLensDpState.value = (22f - 4f * p).dp
+    tintAlphaState.value = if (isDark) {
+        0.24f + 0.22f * p // Crystal-clear refractive liquid during droplet -> legible 0.46f popover at rest
     } else {
-        (1f - (p - 0.42f) / 0.18f).coerceIn(0f, 1f)
+        0.36f + 0.38f * p
     }
 
-    // Stage 2: Constant 26.dp iOS 26 Menu Card emerging from the F74 liquid bubble -> F81 overshoot -> F87 crisp settle
-    val menuShape = RoundedCornerShape(26.dp)
-    val menuT = ((p - 0.36f) / 0.64f).coerceIn(0f, 1f)
-    val menuAlpha = ((p - 0.38f) / 0.16f).coerceIn(0f, 1f)
-    val menuSx = (0.58f + 0.42f * menuT.toDouble().pow(1.15).toFloat()) * (1f + overshoot * 0.85f)
-    val menuSy = (0.68f + 0.32f * menuT.toDouble().pow(0.85).toFloat()) * (1f + overshoot * 0.96f)
-    val menuTx = (wPx * 0.14f) * (1f - menuT) - with(density) { 8.dp.toPx() * overshoot }
-    val menuTy = -(hPx * 0.08f) * (1f - menuT) + with(density) { 9.dp.toPx() * overshoot }
-    val menuRot = (6.5f * (1f - menuT)) - (overshoot * 14f)
+    val adaptiveDarkTint = if (darkOverride == true) {
+        Color(0xFF1A1A20)
+    } else {
+        Color(
+            red = (bgColor.red * 0.72f + 0.14f).coerceIn(0f, 1f),
+            green = (bgColor.green * 0.72f + 0.14f).coerceIn(0f, 1f),
+            blue = (bgColor.blue * 0.72f + 0.16f).coerceIn(0f, 1f),
+            alpha = 1f
+        )
+    }
+    val baseTint = if (isDark) adaptiveDarkTint else Color(0xFFFFFFFF)
+    val topSheenAlpha = if (isDark) (0.11f - 0.04f * p) else 0.15f
 
-    // Inner menu text/icons sharpen smoothly via GPU RenderEffect blur from frosted F74 -> crisp F87
-    val contentAlpha = ((p - 0.44f) / 0.30f).coerceIn(0f, 1f)
+    val rimBrush = if (isDark) {
+        Brush.linearGradient(
+            0.0f to Color.White.copy(alpha = 0.62f),
+            0.22f to Color.White.copy(alpha = 0.20f),
+            0.50f to Color.White.copy(alpha = 0.07f),
+            0.78f to Color.White.copy(alpha = 0.22f),
+            1.0f to Color.White.copy(alpha = 0.42f),
+            start = Offset(0f, 0f),
+            end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+        )
+    } else {
+        Brush.linearGradient(
+            0.0f to Color.White.copy(alpha = 0.98f),
+            0.28f to Color.White.copy(alpha = 0.58f),
+            0.65f to Color.Black.copy(alpha = 0.07f),
+            1.0f to Color.White.copy(alpha = 0.88f),
+            start = Offset(0f, 0f),
+            end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+        )
+    }
+
+    val glassSurfaceMod = if (useRealBlur && sharedBackdrop != null) {
+        Modifier
+            .clip(liveShape)
+            .drawBackdrop(
+                backdrop = sharedBackdrop,
+                shape = { RoundedCornerShape(cornerDpState.value) },
+                effects = {
+                    vibrancy()
+                    blur(glassBlurDpState.value.toPx())
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        lens(
+                            refractionHeight = glassLensDpState.value.toPx(),
+                            refractionAmount = glassLensDpState.value.toPx(),
+                            depthEffect = true,
+                            chromaticAberration = true
+                        )
+                    }
+                },
+                onDrawSurface = {
+                    drawRect(color = baseTint.copy(alpha = tintAlphaState.value), size = size)
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            0.0f to Color.White.copy(alpha = topSheenAlpha),
+                            0.38f to Color.Transparent
+                        ),
+                        size = size
+                    )
+                }
+            )
+            .then(
+                if (isDark) {
+                    Modifier.border(width = 1.0.dp, brush = rimBrush, shape = liveShape)
+                } else {
+                    Modifier.border(width = 0.85.dp, color = Color.Black.copy(alpha = 0.08f), shape = liveShape)
+                }
+            )
+    } else if (useRealBlur && hazeState != null) {
+        Modifier
+            .clip(liveShape)
+            .hazeEffect(
+                state = hazeState,
+                style = HazeStyle(
+                    backgroundColor = baseTint,
+                    tint = HazeTint(baseTint.copy(alpha = if (isDark) (0.50f + 0.24f * p) else (0.64f + 0.22f * p))),
+                    blurRadius = (14f + 14f * p).dp,
+                    noiseFactor = 0f
+                )
+            )
+            .border(width = 0.9.dp, brush = rimBrush, shape = liveShape)
+    } else {
+        Modifier
+            .clip(liveShape)
+            .background(baseTint.copy(alpha = if (isDark) 0.88f else 0.94f))
+            .border(width = 0.9.dp, brush = rimBrush, shape = liveShape)
+    }
+
+    // Blurred menu rows already emerge inside the growing translucent capsule from F71 -> F79 -> crisp F83-F86
+    val contentAlpha = ((p - 0.14f) / 0.34f).coerceIn(0f, 1f)
+    val contentScale = (0.80f + 0.20f * p.toDouble().pow(0.85).toFloat()).coerceIn(0.80f, 1.0f)
     val contentBlurPx = with(density) {
-        val b = ((1f - ((p - 0.42f) / 0.46f).coerceIn(0f, 1f)) * 16f).coerceAtLeast(0f)
+        val b = ((1f - ((p - 0.24f) / 0.62f).coerceIn(0f, 1f)) * 16f).coerceAtLeast(0f)
         b.dp.toPx()
     }
 
@@ -2647,78 +2744,43 @@ fun MorphingLiquidGlassMenu(
         modifier = modifier,
         contentAlignment = Alignment.TopEnd
     ) {
-        // Stage 1 Layer: Pinched Liquid Circle Orb -> Tilted Imperfect Droplet (F68) -> Swelling Bubble (F74)
-        if (dropAlpha > 0.005f) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .size(buttonSize)
-                    .graphicsLayer {
-                        alpha = dropAlpha
-                        scaleX = dropSx
-                        scaleY = dropSy
-                        rotationZ = dropRot
-                        translationX = dropTx
-                        translationY = dropTy
-                        transformOrigin = TransformOrigin.Center
-                    }
-                    .shadow(
-                        elevation = (10f + 12f * dropT).dp,
-                        shape = CircleShape,
-                        ambientColor = Color.Black.copy(alpha = if (isDark) 0.48f else 0.18f),
-                        spotColor = Color.Black.copy(alpha = if (isDark) 0.48f else 0.18f)
-                    )
-                    .liquidGlass(
-                        hazeState = hazeState,
-                        liquidGlassEnabled = liquidGlassEnabled,
-                        reduceDynamicBlur = reduceDynamicBlur,
-                        shape = CircleShape,
-                        darkOverride = darkOverride,
-                        elevatedPopover = true
-                    )
-            )
-        }
-
-        // Stage 2 Layer: Constant 26.dp Menu Card (stays measured in tree, blooms seamlessly out of F74 -> F81 -> F87)
-        Column(
+        Box(
             modifier = Modifier
-                .width(menuWidth)
-                .onSizeChanged { measuredSize = it }
                 .graphicsLayer {
-                    alpha = menuAlpha
-                    scaleX = menuSx
-                    scaleY = menuSy
-                    rotationZ = menuRot
-                    translationX = menuTx
-                    translationY = menuTy
+                    translationX = txPx
+                    translationY = tyPx
+                    rotationZ = rotDeg
                     transformOrigin = TransformOrigin.Center
                 }
+                .size(width = curWDp.dp, height = curHDp.dp)
                 .shadow(
-                    elevation = (12f + 12f * menuT).dp,
-                    shape = menuShape,
-                    ambientColor = Color.Black.copy(alpha = if (isDark) 0.52f else 0.22f),
-                    spotColor = Color.Black.copy(alpha = if (isDark) 0.52f else 0.22f)
+                    elevation = (10f + 14f * p).dp,
+                    shape = liveShape,
+                    ambientColor = Color.Black.copy(alpha = if (isDark) 0.48f else 0.18f),
+                    spotColor = Color.Black.copy(alpha = if (isDark) 0.48f else 0.18f)
                 )
-                .liquidGlass(
-                    hazeState = hazeState,
-                    liquidGlassEnabled = liquidGlassEnabled,
-                    reduceDynamicBlur = reduceDynamicBlur,
-                    shape = menuShape,
-                    darkOverride = darkOverride,
-                    elevatedPopover = true
-                )
+                .then(glassSurfaceMod)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClick = {}
-                )
-                .padding(vertical = verticalPadding)
+                ),
+            contentAlignment = Alignment.Center
         ) {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .wrapContentSize(align = Alignment.Center, unbounded = true)
+                    .requiredWidth(menuWidth)
+                    .onSizeChanged { sz ->
+                        if (sz.height > 0) {
+                            measuredHeightDp = with(density) { sz.height.toDp().value }
+                        }
+                    }
+                    .padding(vertical = verticalPadding)
                     .graphicsLayer {
                         alpha = contentAlpha
+                        scaleX = contentScale
+                        scaleY = contentScale
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && contentBlurPx > 0.6f) {
                             renderEffect = RenderEffect
                                 .createBlurEffect(contentBlurPx, contentBlurPx, android.graphics.Shader.TileMode.CLAMP)

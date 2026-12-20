@@ -6,11 +6,13 @@ import ai.onnxruntime.OrtSession
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.os.Process
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -43,7 +45,7 @@ enum class AiSrModel(
         sizeLabel = "5 MB",
         sha256 = "1940a93ee08283a0a7286183186357b1688fe9fa8ede74604b424586aaddf112",
         nativeScale = 4,
-        tileSize = 320,
+        tileSize = 352,
         maxNeuralInEdge = 1024
     )
 }
@@ -185,7 +187,7 @@ object RealEsrganEngine {
             setExecutionMode(OrtSession.SessionOptions.ExecutionMode.SEQUENTIAL)
             setIntraOpNumThreads(threads)
             try {
-                addConfigEntry("session.intra_op.allow_spinning", "1")
+                addConfigEntry("session.intra_op.allow_spinning", "0")
             } catch (_: Throwable) {
             }
             try {
@@ -229,7 +231,9 @@ object RealEsrganEngine {
         onTileProgress: (done: Int, total: Int, percent: Int) -> Unit
     ): Bitmap = withContext(Dispatchers.Default) {
         // Keep neural input optimally bounded per model so mobile inference finishes fast with crisp output
-        val maxNeuralInEdge = model.maxNeuralInEdge
+        val targetLongest = max(targetWidth, targetHeight).coerceAtLeast(1)
+        val neededInEdge = ceil(targetLongest.toDouble() / model.nativeScale.toDouble()).toInt().coerceAtLeast(512)
+        val maxNeuralInEdge = min(model.maxNeuralInEdge, neededInEdge)
         val longestIn = max(inputBitmap.width, inputBitmap.height)
         val workInput = if (longestIn > maxNeuralInEdge) {
             val r = maxNeuralInEdge.toFloat() / longestIn.toFloat()
@@ -254,7 +258,7 @@ object RealEsrganEngine {
 
         val outBitmap = Bitmap.createBitmap(rawOutW, rawOutH, Bitmap.Config.ARGB_8888)
         val tileSize = model.tileSize
-        val tilePad = 8
+        val tilePad = 6
         val tilesX = ceil(inW.toDouble() / tileSize).toInt()
         val tilesY = ceil(inH.toDouble() / tileSize).toInt()
         val totalTiles = tilesX * tilesY
@@ -262,6 +266,8 @@ object RealEsrganEngine {
         var reusablePixels = IntArray(0)
         var reusableFloats = FloatArray(0)
 
+        val prevPrio = runCatching { Process.getThreadPriority(Process.myTid()) }.getOrNull()
+        runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND) }
         try {
             for (ty in 0 until tilesY) {
                 for (tx in 0 until tilesX) {
@@ -359,9 +365,11 @@ object RealEsrganEngine {
 
                     val pct = ((currentTile * 100f) / totalTiles.coerceAtLeast(1)).roundToInt().coerceIn(0, 100)
                     onTileProgress(currentTile, totalTiles, pct)
+                    yield()
                 }
             }
         } finally {
+            if (prevPrio != null) runCatching { Process.setThreadPriority(prevPrio) }
             if (workInput !== inputBitmap) workInput.recycle()
         }
 

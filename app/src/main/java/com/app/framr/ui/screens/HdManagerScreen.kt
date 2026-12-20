@@ -14,6 +14,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -57,7 +59,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
@@ -264,24 +268,77 @@ fun HdManagerScreen(
                 }
             }
 
-            // Active / Pending Background HD Task Card (only when running or completed unsaved)
+            // Active / Pending Background HD Task Card (with real photo preview!)
             if (hdTask.status == HdTaskStatus.RUNNING || (hdTask.status == HdTaskStatus.COMPLETED && !hdTask.isSaved)) {
                 item(key = "active_hd_task") {
                     val isRunning = hdTask.status == HdTaskStatus.RUNNING
                     val accent = if (isRunning) iosBlue else Color(0xFF30D158)
+                    val completedRes = hdTask.result
+                    val completedBmp = remember(completedRes) {
+                        completedRes?.enhancedPreview?.takeIf { !it.isRecycled }?.asImageBitmap()
+                    }
+                    val sourceThumbReq = remember(hdTask.itemUri) {
+                        if (hdTask.itemUri.isNotBlank()) {
+                            ImageRequest.Builder(context)
+                                .data(Uri.parse(hdTask.itemUri))
+                                .size(240)
+                                .allowRgb565(true)
+                                .crossfade(false)
+                                .build()
+                        } else null
+                    }
+
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(20.dp))
+                            .clip(RoundedCornerShape(22.dp))
                             .background(cardBg)
                             .border(
                                 1.dp,
-                                accent.copy(alpha = if (isDark) 0.35f else 0.25f),
-                                RoundedCornerShape(20.dp)
+                                accent.copy(alpha = if (isDark) 0.38f else 0.28f),
+                                RoundedCornerShape(22.dp)
                             )
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        // Large visual preview of the completed HD result photo so user knows immediately which photo it is!
+                        if (!isRunning && completedBmp != null) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(210.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(Color.Black.copy(alpha = 0.85f))
+                            ) {
+                                Image(
+                                    bitmap = completedBmp,
+                                    contentDescription = hdTask.itemName,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomStart)
+                                        .padding(10.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.Black.copy(alpha = 0.68f))
+                                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    val sizeMb = if (hdTask.outputBytes >= 1_048_576L) {
+                                        String.format(Locale.US, "%.2f MB", hdTask.outputBytes / 1_048_576.0)
+                                    } else {
+                                        "${(hdTask.outputBytes / 1024L).coerceAtLeast(1L)} KB"
+                                    }
+                                    Text(
+                                        text = "${hdTask.scaleLabel.ifBlank { "HD" }} · ${hdTask.outputWidth}×${hdTask.outputHeight} · $sizeMb",
+                                        color = Color.White,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        }
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -292,17 +349,29 @@ fun HdManagerScreen(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = accent,
-                                    modifier = Modifier.size(22.dp)
-                                )
+                                if (isRunning && sourceThumbReq != null) {
+                                    AsyncImage(
+                                        model = sourceThumbReq,
+                                        contentDescription = hdTask.itemName,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(if (isDark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA))
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Outlined.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = accent,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
                                 Column {
                                     Text(
                                         text = hdTask.itemName.ifBlank { if (isId) "Memproses Foto HD" else "Processing HD Photo" },
                                         color = onBg,
-                                        fontSize = 15.sp,
+                                        fontSize = 14.5.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -365,7 +434,7 @@ fun HdManagerScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(38.dp)
+                                    .height(40.dp)
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(iosBlue)
                                     .bouncyClickable(pressedScale = 0.96f) {
@@ -460,9 +529,9 @@ fun HdManagerScreen(
                         )
                         Text(
                             text = if (isId) {
-                                "Foto yang sudah kamu tingkatkan kualitasnya dengan AI HD akan muncul berbaris di sini."
+                                "Foto yang sudah kamu simpan dari AI HD akan tampil sebagai galeri di sini."
                             } else {
-                                "Photos you enhance with AI HD will appear here so you can review or clean them up."
+                                "Photos you save from AI HD will appear in a visual gallery here."
                             },
                             color = muted,
                             fontSize = 13.sp,
@@ -472,96 +541,121 @@ fun HdManagerScreen(
                     }
                 }
             } else {
+                // Visual 2-column HD Photo Gallery Grid (easy to scan even with dozens of HD photos!)
+                val rows = historyItems.chunked(2)
                 items(
-                    items = historyItems,
-                    key = { it.path }
-                ) { hdItem ->
-                    val isSelected = hdItem.path in selectedPaths
-                    val sizeText = if (hdItem.sizeBytes >= 1_048_576L) {
-                        String.format(Locale.US, "%.2f MB", hdItem.sizeBytes / 1_048_576.0)
-                    } else {
-                        "${(hdItem.sizeBytes / 1024L).coerceAtLeast(1L)} KB"
-                    }
-                    val dateText = remember(hdItem.lastModifiedMs) {
-                        dateFormatter.format(Date(hdItem.lastModifiedMs))
-                    }
-                    val req = remember(hdItem.path) {
-                        ImageRequest.Builder(context)
-                            .data(hdItem.file)
-                            .size(160)
-                            .allowRgb565(true)
-                            .crossfade(false)
-                            .build()
-                    }
-
+                    items = rows,
+                    key = { row -> row.joinToString("|") { it.path } }
+                ) { rowItems ->
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(
-                                if (isSelected) iosBlue.copy(alpha = if (isDark) 0.18f else 0.10f) else cardBg
-                            )
-                            .border(
-                                width = if (isSelected) 1.2.dp else 0.5.dp,
-                                color = if (isSelected) iosBlue.copy(alpha = 0.65f) else onBg.copy(alpha = if (isDark) 0.08f else 0.06f),
-                                shape = RoundedCornerShape(18.dp)
-                            )
-                            .combinedClickable(
-                                onClick = {
-                                    if (isSelectionMode) {
-                                        selectedPaths = if (isSelected) selectedPaths - hdItem.path else selectedPaths + hdItem.path
-                                    } else {
-                                        onOpenItem(hdItem.toMediaItem())
-                                    }
-                                },
-                                onLongClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    isSelectionMode = true
-                                    selectedPaths = selectedPaths + hdItem.path
-                                }
-                            )
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        AnimatedVisibility(visible = isSelectionMode) {
-                            Icon(
-                                imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                                contentDescription = null,
-                                tint = if (isSelected) iosBlue else muted.copy(alpha = 0.65f),
-                                modifier = Modifier.size(24.dp)
-                            )
+                        for (hdItem in rowItems) {
+                            val isSelected = hdItem.path in selectedPaths
+                            val sizeText = if (hdItem.sizeBytes >= 1_048_576L) {
+                                String.format(Locale.US, "%.2f MB", hdItem.sizeBytes / 1_048_576.0)
+                            } else {
+                                "${(hdItem.sizeBytes / 1024L).coerceAtLeast(1L)} KB"
+                            }
+                            val dateText = remember(hdItem.lastModifiedMs) {
+                                dateFormatter.format(Date(hdItem.lastModifiedMs))
+                            }
+                            val req = remember(hdItem.path) {
+                                ImageRequest.Builder(context)
+                                    .data(hdItem.file)
+                                    .size(420)
+                                    .allowRgb565(true)
+                                    .crossfade(false)
+                                    .build()
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .aspectRatio(0.88f)
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .background(if (isDark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA))
+                                    .border(
+                                        width = if (isSelected) 2.2.dp else 0.5.dp,
+                                        color = if (isSelected) iosBlue else onBg.copy(alpha = if (isDark) 0.12f else 0.08f),
+                                        shape = RoundedCornerShape(18.dp)
+                                    )
+                                    .combinedClickable(
+                                        onClick = {
+                                            if (isSelectionMode) {
+                                                selectedPaths = if (isSelected) selectedPaths - hdItem.path else selectedPaths + hdItem.path
+                                            } else {
+                                                onOpenItem(hdItem.toMediaItem())
+                                            }
+                                        },
+                                        onLongClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            isSelectionMode = true
+                                            selectedPaths = selectedPaths + hdItem.path
+                                        }
+                                    )
+                            ) {
+                                AsyncImage(
+                                    model = req,
+                                    contentDescription = hdItem.name,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+
+                                // Soft bottom scrim with crisp size + date overlay
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .fillMaxWidth()
+                                        .background(
+                                            Brush.verticalGradient(
+                                                0.0f to Color.Transparent,
+                                                1.0f to Color.Black.copy(alpha = 0.72f)
+                                            )
+                                        )
+                                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                                ) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                        Text(
+                                            text = sizeText,
+                                            color = Color.White,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1
+                                        )
+                                        Text(
+                                            text = dateText,
+                                            color = Color.White.copy(alpha = 0.80f),
+                                            fontSize = 10.5.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+
+                                if (isSelectionMode) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(8.dp)
+                                            .size(26.dp)
+                                            .clip(CircleShape)
+                                            .background(if (isSelected) Color.White else Color.Black.copy(alpha = 0.42f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                                            contentDescription = null,
+                                            tint = if (isSelected) iosBlue else Color.White,
+                                            modifier = Modifier.size(24.dp)
+                                        )
+                                    }
+                                }
+                            }
                         }
-
-                        AsyncImage(
-                            model = req,
-                            contentDescription = hdItem.name,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(56.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (isDark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA))
-                        )
-
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Text(
-                                text = hdItem.name,
-                                color = onBg,
-                                fontSize = 14.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "$sizeText · $dateText",
-                                color = muted,
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                        if (rowItems.size == 1) {
+                            Spacer(modifier = Modifier.weight(1f))
                         }
                     }
                 }
