@@ -508,11 +508,12 @@ fun Modifier.liquidGlass(
         val surfaceTintColor = if (elevatedPopover) {
             if (isDark) baseTint.copy(alpha = 0.46f) else Color.White.copy(alpha = 0.74f)
         } else {
-            if (isDark) baseTint.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.26f)
+            if (isDark) baseTint.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.14f)
         }
-        val blurDp = if (elevatedPopover) 20.dp else 8.dp
-        val lensDp = if (elevatedPopover) 18.dp else 22.dp
-        val topSheenAlpha = if (isDark) (if (elevatedPopover) 0.07f else 0.05f) else 0.14f
+        val blurDp = if (elevatedPopover) 20.dp else 3.5.dp
+        val lensHeightDp = if (elevatedPopover) 18.dp else 18.dp
+        val lensAmountDp = if (elevatedPopover) 18.dp else 32.dp
+        val topSheenAlpha = if (isDark) (if (elevatedPopover) 0.08f else 0.12f) else 0.24f
         val baseMod = this
             .clip(shape)
             .drawBackdrop(
@@ -523,8 +524,8 @@ fun Modifier.liquidGlass(
                     blur(blurDp.toPx())
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         lens(
-                            refractionHeight = lensDp.toPx(),
-                            refractionAmount = lensDp.toPx(),
+                            refractionHeight = lensHeightDp.toPx(),
+                            refractionAmount = lensAmountDp.toPx(),
                             depthEffect = true,
                             chromaticAberration = true
                         )
@@ -1430,9 +1431,9 @@ private fun Modifier.bitChordDockHighlight(isDark: Boolean): Modifier =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         drawWithCache {
             val shader = RuntimeShader(BITCHORD_HIGHLIGHT_AGSL)
-            val strokePx = 0.5.dp.toPx()
+            val strokePx = 0.9.dp.toPx()
             val radiusPx = size.minDimension / 2f
-            val baseColor = Color.White.copy(alpha = if (isDark) 0.50f else 0.72f)
+            val baseColor = Color.White.copy(alpha = if (isDark) 0.68f else 0.92f)
             shader.setFloatUniform("size", size.width, size.height)
             shader.setFloatUniform("radius", radiusPx)
             shader.setColorUniform("color", android.graphics.Color.argb(
@@ -1490,8 +1491,10 @@ fun FloatingGlassDock(
     val pillShape = remember { RoundedCornerShape(percent = 50) }
     val iosBlue = if (isDark) Color(0xFF0A84FF) else Color(0xFF007AFF)
     val glassContentColor = if (isDark) Color.White else Color.Black
-    val indicatorColor = if (isDark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.50f)
-    val surfaceTintColor = (if (isDark) Color(0xFF121212) else Color(0xFFFAFAFA)).copy(alpha = 0.40f)
+    val indicatorColor = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
+    val surfaceTintColor = if (isDark) Color(0xFF101014).copy(alpha = 0.18f) else Color.White.copy(alpha = 0.14f)
+    val dockTopSheenAlpha = if (isDark) 0.14f else 0.28f
+    val dockEdgeOutline = if (isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.08f)
 
     val useRealGlass = liquidGlassEnabled && !reduceDynamicBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     val pill = remember { GlassPillMotion(scope, selectedIndex) }
@@ -1598,11 +1601,11 @@ fun FloatingGlassDock(
                             shape = { pillShape },
                             effects = {
                                 vibrancy()
-                                blur(8.dp.toPx())
+                                blur(3.5.dp.toPx())
                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                     lens(
-                                        refractionHeight = 24.dp.toPx(),
-                                        refractionAmount = 24.dp.toPx(),
+                                        refractionHeight = 20.dp.toPx(),
+                                        refractionAmount = 36.dp.toPx(),
                                         depthEffect = true,
                                         chromaticAberration = true
                                     )
@@ -1610,8 +1613,16 @@ fun FloatingGlassDock(
                             },
                             onDrawSurface = {
                                 drawRect(color = surfaceTintColor, size = size)
+                                drawRect(
+                                    brush = Brush.verticalGradient(
+                                        0.0f to Color.White.copy(alpha = dockTopSheenAlpha),
+                                        0.38f to Color.Transparent
+                                    ),
+                                    size = size
+                                )
                             }
                         )
+                        .border(width = 0.55.dp, color = dockEdgeOutline, shape = pillShape)
                         .bitChordDockHighlight(isDark = isDark)
                 } else {
                     Modifier
@@ -1859,11 +1870,11 @@ fun FloatingGlassDock(
                             shape = { CircleShape },
                             effects = {
                                 vibrancy()
-                                blur(8.dp.toPx())
+                                blur(3.5.dp.toPx())
                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                     lens(
-                                        refractionHeight = 24.dp.toPx(),
-                                        refractionAmount = 24.dp.toPx(),
+                                        refractionHeight = 20.dp.toPx(),
+                                        refractionAmount = 36.dp.toPx(),
                                         depthEffect = true,
                                         chromaticAberration = true
                                     )
@@ -1871,8 +1882,16 @@ fun FloatingGlassDock(
                             },
                             onDrawSurface = {
                                 drawRect(color = surfaceTintColor, size = size)
+                                drawRect(
+                                    brush = Brush.verticalGradient(
+                                        0.0f to Color.White.copy(alpha = dockTopSheenAlpha),
+                                        0.40f to Color.Transparent
+                                    ),
+                                    size = size
+                                )
                             }
                         )
+                        .border(width = 0.55.dp, color = dockEdgeOutline, shape = CircleShape)
                         .bitChordDockHighlight(isDark = isDark)
                 } else {
                     outerBounceMod.liquidGlass(
