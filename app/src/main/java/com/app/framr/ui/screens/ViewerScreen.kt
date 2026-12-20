@@ -584,7 +584,7 @@ fun ViewerScreen(
                         .padding(horizontal = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    AnimatedVisibility(
+                    androidx.compose.animation.AnimatedVisibility(
                         visible = !liveTextActive,
                         enter = fadeIn(tween(180)),
                         exit = fadeOut(tween(140))

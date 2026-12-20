@@ -568,7 +568,7 @@ fun HdManagerScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             GlassCircleButton(
-                icon = IosIcons.Back,
+                icon = IosIcons.ChevronLeft,
                 contentDescription = strings.back,
                 hazeState = pageHazeState,
                 liquidGlassEnabled = liquidGlassEnabled,
