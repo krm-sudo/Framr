@@ -43,6 +43,7 @@ data class FramrStrings(
     val emptyMedia: String,
     // Smart Categories
     val catScreenshots: String,
+    val catPhotos: String,
     val catVideos: String,
     val catMovies: String,
     val catSelfies: String,
@@ -209,6 +210,7 @@ val IndonesianStrings = FramrStrings(
     photosAndVideosCount = { n -> "$n foto & video" },
     emptyMedia = "Belum ada foto atau video ditemukan.",
     catScreenshots = "Tangkapan Layar",
+    catPhotos = "Foto",
     catVideos = "Video",
     catMovies = "Film",
     catSelfies = "Swafoto",
@@ -325,6 +327,7 @@ val EnglishStrings = FramrStrings(
     photosAndVideosCount = { n -> "$n photos & videos" },
     emptyMedia = "No photos or videos found.",
     catScreenshots = "Screenshots",
+    catPhotos = "Photos",
     catVideos = "Videos",
     catMovies = "Movies",
     catSelfies = "Selfies",

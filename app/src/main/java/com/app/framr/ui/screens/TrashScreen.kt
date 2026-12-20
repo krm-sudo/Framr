@@ -121,6 +121,12 @@ fun TrashScreen(
     var showEmptyConfirm by remember { mutableStateOf(false) }
     var pendingPermanentDelete by remember { mutableStateOf<List<TrashedItem>?>(null) }
 
+    LaunchedEffect(items) {
+        val valid = items.map { it.trashPath }.toSet()
+        selectedPaths = selectedPaths.intersect(valid)
+        if (items.isEmpty()) selectionMode = false
+    }
+
     val selectedItems = remember(items, selectedPaths) {
         items.filter { it.trashPath in selectedPaths }
     }
@@ -494,7 +500,11 @@ fun TrashScreen(
             liquidGlassEnabled = liquidGlassEnabled,
             reduceDynamicBlur = reduceDynamicBlur,
             onDismiss = { showEmptyConfirm = false },
-            onConfirm = onEmptyAll
+            onConfirm = {
+                selectionMode = false
+                selectedPaths = emptySet()
+                onEmptyAll()
+            }
         )
 
         // Liquid Glass Permanent Delete confirmation modal

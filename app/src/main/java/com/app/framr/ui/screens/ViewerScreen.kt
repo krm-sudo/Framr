@@ -243,11 +243,13 @@ fun ViewerScreen(
     onMoveToFolder: (MediaItem, File) -> Unit,
     onMoveToTrash: (MediaItem) -> Unit,
     onHideToVault: (MediaItem) -> Unit,
+    isVaultMode: Boolean = false,
+    onUnhideFromVault: (MediaItem) -> Unit = {},
     onEditItem: (MediaItem) -> Unit = {},
     onMediaCreated: () -> Unit = {}
 ) {
     if (items.isEmpty()) {
-        onClose()
+        LaunchedEffect(Unit) { onClose() }
         return
     }
 
@@ -323,6 +325,8 @@ fun ViewerScreen(
             }
             showInfo -> showInfo = false
             showHdUpscale -> showHdUpscale = false
+            showTrashConfirm -> showTrashConfirm = false
+            showWordSelectSheet -> showWordSelectSheet = false
             showWallpaperDialog -> showWallpaperDialog = false
             showMoveDialog -> showMoveDialog = false
             showMoreMenu -> {
@@ -888,14 +892,26 @@ fun ViewerScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            ViewerDockIcon(
-                                icon = if (isFavorite) IosIcons.HeartFilled else IosIcons.Heart,
-                                contentDescription = strings.favorite,
-                                tint = if (isFavorite) Color(0xFFFF375F) else chromeFg,
-                                slotSize = slotWidth,
-                                iconSize = slotIconSize
-                            ) {
-                                onToggleFavorite(currentItem)
+                            if (isVaultMode) {
+                                ViewerDockIcon(
+                                    icon = IosIcons.LockOpen,
+                                    contentDescription = strings.unhideItems,
+                                    tint = chromeFg,
+                                    slotSize = slotWidth,
+                                    iconSize = slotIconSize
+                                ) {
+                                    onUnhideFromVault(currentItem)
+                                }
+                            } else {
+                                ViewerDockIcon(
+                                    icon = if (isFavorite) IosIcons.HeartFilled else IosIcons.Heart,
+                                    contentDescription = strings.favorite,
+                                    tint = if (isFavorite) Color(0xFFFF375F) else chromeFg,
+                                    slotSize = slotWidth,
+                                    iconSize = slotIconSize
+                                ) {
+                                    onToggleFavorite(currentItem)
+                                }
                             }
                             ViewerDockIcon(
                                 icon = IosIcons.InfoCircle,
@@ -1079,38 +1095,54 @@ fun ViewerScreen(
                                 showHdUpscale = true
                             }
                         )
+                        if (!isVaultMode) {
+                            GlassMenuDivider(isDarkTheme)
+                            GlassMenuRow(
+                                icon = Icons.Rounded.Wallpaper,
+                                label = strings.setAsWallpaper,
+                                tint = chromeFg,
+                                onClick = {
+                                    showMoreMenu = false
+                                    showWallpaperDialog = true
+                                }
+                            )
+                        }
+                    }
+
+                    if (!isVaultMode) {
                         GlassMenuDivider(isDarkTheme)
                         GlassMenuRow(
-                            icon = Icons.Rounded.Wallpaper,
-                            label = strings.setAsWallpaper,
+                            icon = IosIcons.FolderMove,
+                            label = strings.moveToFolder,
                             tint = chromeFg,
                             onClick = {
                                 showMoreMenu = false
-                                showWallpaperDialog = true
+                                showMoveDialog = true
                             }
                         )
                     }
-
                     GlassMenuDivider(isDarkTheme)
-                    GlassMenuRow(
-                        icon = IosIcons.FolderMove,
-                        label = strings.moveToFolder,
-                        tint = chromeFg,
-                        onClick = {
-                            showMoreMenu = false
-                            showMoveDialog = true
-                        }
-                    )
-                    GlassMenuDivider(isDarkTheme)
-                    GlassMenuRow(
-                        icon = IosIcons.Lock,
-                        label = strings.hideToVault,
-                        tint = chromeFg,
-                        onClick = {
-                            showMoreMenu = false
-                            onHideToVault(currentItem)
-                        }
-                    )
+                    if (isVaultMode) {
+                        GlassMenuRow(
+                            icon = IosIcons.LockOpen,
+                            label = strings.unhideItems,
+                            tint = chromeFg,
+                            onClick = {
+                                showMoreMenu = false
+                                onUnhideFromVault(currentItem)
+                            }
+                        )
+                    } else {
+                        GlassMenuRow(
+                            icon = IosIcons.Lock,
+                            label = strings.hideToVault,
+                            tint = chromeFg,
+                            onClick = {
+                                showMoreMenu = false
+                                onHideToVault(currentItem)
+                            }
+                        )
+                    }
                     GlassMenuDivider(isDarkTheme)
                     GlassMenuRow(
                         icon = IosIcons.Share,
@@ -1139,7 +1171,7 @@ fun ViewerScreen(
                     GlassMenuDivider(isDarkTheme)
                     GlassMenuRow(
                         icon = IosIcons.Trash,
-                        label = strings.moveToTrash,
+                        label = if (isVaultMode) "Hapus Permanen" else strings.moveToTrash,
                         tint = Color(0xFFFF453A),
                         onClick = {
                             showMoreMenu = false
@@ -1181,8 +1213,10 @@ fun ViewerScreen(
             )
             Spacer(Modifier.height(14.dp))
             GlassInfoRow("Folder", currentItem.bucketName)
-            GlassMenuDivider()
-            GlassInfoRow("Resolusi", "${currentItem.width} × ${currentItem.height}")
+            if (currentItem.width > 0 && currentItem.height > 0) {
+                GlassMenuDivider()
+                GlassInfoRow("Resolusi", "${currentItem.width} × ${currentItem.height}")
+            }
             GlassMenuDivider()
             GlassInfoRow("Ukuran", sizeMb)
             GlassMenuDivider()
@@ -1223,12 +1257,16 @@ fun ViewerScreen(
             onSelectFolder = { dir -> onMoveToFolder(currentItem, dir) }
         )
 
-        // Liquid Glass Confirm Trash Modal
+        // Liquid Glass Confirm Trash / Vault Permanent Delete Modal
         LiquidGlassConfirmOverlay(
             visible = showTrashConfirm,
-            title = "Pindahkan ke Trash?",
-            message = "Item ini akan disembunyikan dari semua galeri dan dihapus permanen otomatis setelah 15 hari.",
-            confirmLabel = strings.moveToTrash,
+            title = if (isVaultMode) "Hapus Permanen dari Brankas?" else "Pindahkan ke Trash?",
+            message = if (isVaultMode) {
+                "File ini akan dihapus permanen dari Brankas Privat dan tidak bisa dikembalikan."
+            } else {
+                "Item ini akan disembunyikan dari semua galeri dan dihapus permanen otomatis setelah 15 hari."
+            },
+            confirmLabel = if (isVaultMode) "Hapus Permanen" else strings.moveToTrash,
             cancelLabel = strings.cancel,
             isDestructive = true,
             hazeState = hazeState,
@@ -1270,9 +1308,41 @@ fun ViewerScreen(
                             scope.launch {
                                 val ok = withContext(Dispatchers.IO) {
                                     runCatching {
-                                        val bmp = BitmapFactory.decodeFile(currentItem.path) ?: return@runCatching false
-                                        WallpaperManager.getInstance(context).setBitmap(bmp, null, true, flag)
-                                        true
+                                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                                        BitmapFactory.decodeFile(currentItem.path, bounds)
+                                        var sample = 1
+                                        while (bounds.outWidth / sample > 2560 || bounds.outHeight / sample > 2560) {
+                                            sample *= 2
+                                        }
+                                        val decoded = BitmapFactory.decodeFile(
+                                            currentItem.path,
+                                            BitmapFactory.Options().apply { inSampleSize = sample }
+                                        ) ?: return@runCatching false
+                                        val exif = runCatching {
+                                            android.media.ExifInterface(currentItem.path)
+                                                .getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, android.media.ExifInterface.ORIENTATION_NORMAL)
+                                        }.getOrDefault(android.media.ExifInterface.ORIENTATION_NORMAL)
+                                        val m = android.graphics.Matrix()
+                                        when (exif) {
+                                            android.media.ExifInterface.ORIENTATION_ROTATE_90 -> m.postRotate(90f)
+                                            android.media.ExifInterface.ORIENTATION_ROTATE_180 -> m.postRotate(180f)
+                                            android.media.ExifInterface.ORIENTATION_ROTATE_270 -> m.postRotate(270f)
+                                            android.media.ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> m.postScale(-1f, 1f)
+                                            android.media.ExifInterface.ORIENTATION_FLIP_VERTICAL -> m.postScale(1f, -1f)
+                                            android.media.ExifInterface.ORIENTATION_TRANSPOSE -> { m.postRotate(90f); m.postScale(-1f, 1f) }
+                                            android.media.ExifInterface.ORIENTATION_TRANSVERSE -> { m.postRotate(270f); m.postScale(-1f, 1f) }
+                                        }
+                                        val bmp = if (m.isIdentity) decoded else {
+                                            val r = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, m, true)
+                                            if (r != decoded) decoded.recycle()
+                                            r
+                                        }
+                                        try {
+                                            WallpaperManager.getInstance(context).setBitmap(bmp, null, true, flag)
+                                            true
+                                        } finally {
+                                            bmp.recycle()
+                                        }
                                     }.getOrDefault(false)
                                 }
                                 Toast.makeText(
@@ -3031,48 +3101,61 @@ private suspend fun captureVideoFrameToGallery(
 
         val width = bitmap.width
         val height = bitmap.height
-        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
         val fileName = "Framr_Frame_$stamp.jpg"
 
-        val saved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val values = ContentValues().apply {
-                put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
-                put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-                put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Framr")
-                put(MediaStore.Images.Media.IS_PENDING, 1)
-            }
-            val resolver = context.contentResolver
-            val insertedUri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-            if (insertedUri != null) {
-                resolver.openOutputStream(insertedUri)?.use { out ->
+        val saved = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Framr")
+                    put(MediaStore.Images.Media.IS_PENDING, 1)
+                }
+                val resolver = context.contentResolver
+                val insertedUri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                if (insertedUri != null) {
+                    val compressed = resolver.openOutputStream(insertedUri)?.use { out ->
+                        bitmap.compress(Bitmap.CompressFormat.JPEG, 98, out)
+                    } ?: false
+                    if (compressed) {
+                        values.clear()
+                        values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                        resolver.update(insertedUri, values, null, null)
+                        true
+                    } else {
+                        resolver.delete(insertedUri, null, null)
+                        false
+                    }
+                } else {
+                    false
+                }
+            } else {
+                val picturesDir = File(
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
+                    "Framr"
+                )
+                if (!picturesDir.exists()) picturesDir.mkdirs()
+                val outFile = File(picturesDir, fileName)
+                val compressed = FileOutputStream(outFile).use { out ->
                     bitmap.compress(Bitmap.CompressFormat.JPEG, 98, out)
                 }
-                values.clear()
-                values.put(MediaStore.Images.Media.IS_PENDING, 0)
-                resolver.update(insertedUri, values, null, null)
-                true
-            } else {
-                false
+                if (compressed) {
+                    MediaScannerConnection.scanFile(
+                        context,
+                        arrayOf(outFile.absolutePath),
+                        arrayOf("image/jpeg"),
+                        null
+                    )
+                    true
+                } else {
+                    outFile.delete()
+                    false
+                }
             }
-        } else {
-            val picturesDir = File(
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
-                "Framr"
-            )
-            if (!picturesDir.exists()) picturesDir.mkdirs()
-            val outFile = File(picturesDir, fileName)
-            FileOutputStream(outFile).use { out ->
-                bitmap.compress(Bitmap.CompressFormat.JPEG, 98, out)
-            }
-            MediaScannerConnection.scanFile(
-                context,
-                arrayOf(outFile.absolutePath),
-                arrayOf("image/jpeg"),
-                null
-            )
-            true
+        } finally {
+            bitmap.recycle()
         }
-        bitmap.recycle()
         if (saved) width to height else null
     } catch (_: Throwable) {
         null

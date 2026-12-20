@@ -519,6 +519,7 @@ object MediaRepository {
     fun buildSmartCategories(items: List<MediaItem>, favorites: Set<String>): List<SmartCategory> {
         if (items.isEmpty()) return emptyList()
         val favList = ArrayList<MediaItem>()
+        val photos = ArrayList<MediaItem>()
         val screenshots = ArrayList<MediaItem>()
         val videos = ArrayList<MediaItem>()
         val movies = ArrayList<MediaItem>()
@@ -544,6 +545,7 @@ object MediaRepository {
                     movies.add(m)
                 }
             } else {
+                photos.add(m)
                 val isSelfie = nameLow.contains("selfie") ||
                     nameLow.contains("front") ||
                     nameLow.contains("portrait") ||
@@ -563,8 +565,9 @@ object MediaRepository {
 
         return buildList {
             if (favList.isNotEmpty()) add(SmartCategory("favorites", "Favorit", favList))
-            if (screenshots.isNotEmpty()) add(SmartCategory("screenshots", "Screenshots", screenshots))
+            if (photos.isNotEmpty()) add(SmartCategory("photos", "Foto", photos))
             if (videos.isNotEmpty()) add(SmartCategory("videos", "Video", videos))
+            if (screenshots.isNotEmpty()) add(SmartCategory("screenshots", "Screenshots", screenshots))
             if (movies.isNotEmpty()) add(SmartCategory("movies", "Movies", movies))
             if (selfies.isNotEmpty()) add(SmartCategory("selfies", "Selfie", selfies))
             if (camera.isNotEmpty()) add(SmartCategory("camera", "Kamera", camera))

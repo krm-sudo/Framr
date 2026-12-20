@@ -301,6 +301,7 @@ private fun FramrRoot(
     var viewerItems by remember { mutableStateOf<List<MediaItem>?>(null) }
     var editingItem by remember { mutableStateOf<MediaItem?>(null) }
     var viewerInitialIndex by remember { mutableIntStateOf(0) }
+    var viewerIsVault by remember { mutableStateOf(false) }
     var selectedPaths by remember { mutableStateOf<Set<String>>(emptySet()) }
     var forceSelectionMode by remember { mutableStateOf(false) }
     var showBatchMoveDialog by remember { mutableStateOf(false) }
@@ -449,6 +450,7 @@ private fun FramrRoot(
     val smartCategories = remember(mediaItems, settings.favorites, settings.language) {
         MediaRepository.buildSmartCategories(mediaItems, settings.favorites).map { cat ->
             val localizedName = when (cat.id) {
+                "photos" -> strings.catPhotos
                 "screenshots" -> strings.catScreenshots
                 "videos" -> strings.catVideos
                 "movies" -> strings.catMovies
@@ -511,17 +513,14 @@ private fun FramrRoot(
     }
 
     fun shareMultiple(list: List<MediaItem>) {
-        val uris = ArrayList<Uri>()
-        for (m in list) {
-            val f = File(m.path)
-            if (f.exists()) {
-                uris.add(FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", f))
-            }
-        }
-        if (uris.isEmpty()) return
+        val existing = list.filter { File(it.path).exists() }
+        if (existing.isEmpty()) return
+        val uris = ArrayList<Uri>(
+            existing.map { FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", File(it.path)) }
+        )
         val intent = if (uris.size == 1) {
             Intent(Intent.ACTION_SEND).apply {
-                type = list.first().mimeType
+                type = existing.first().mimeType
                 putExtra(Intent.EXTRA_STREAM, uris.first())
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
@@ -683,6 +682,7 @@ private fun FramrRoot(
                             smartCategories = smartCategories,
                             onSmartCategoryClick = { cat ->
                                 selectedPaths = emptySet()
+                                forceSelectionMode = false
                                 activeSmartCategoryId = cat.id
                             },
                             selectedPaths = selectedPaths,
@@ -694,6 +694,7 @@ private fun FramrRoot(
                             pinnedAlbums = albums.filter { it.name in settings.pinnedAlbums },
                             onPinnedAlbumClick = { album ->
                                 selectedPaths = emptySet()
+                                forceSelectionMode = false
                                 activeAlbumName = album.name
                             },
                             onOpenFavorites = { selectedPaths = emptySet(); forceSelectionMode = false; activeSmartCategoryId = "favorites" },
@@ -725,7 +726,7 @@ private fun FramrRoot(
                                 selectedPaths = selectedPaths + item.path
                             },
                             onToggleSelectAll = {
-                                selectedPaths = if (selectedPaths.size >= mediaItems.size) {
+                                selectedPaths = if (mediaItems.isNotEmpty() && mediaItems.all { it.path in selectedPaths }) {
                                     emptySet()
                                 } else {
                                     mediaItems.map { it.path }.toSet()
@@ -765,10 +766,12 @@ private fun FramrRoot(
                             pinnedAlbums = settings.pinnedAlbums,
                             onAlbumClick = { album ->
                                 selectedPaths = emptySet()
+                                forceSelectionMode = false
                                 activeAlbumName = album.name
                             },
                             onSmartCategoryClick = { cat ->
                                 selectedPaths = emptySet()
+                                forceSelectionMode = false
                                 activeSmartCategoryId = cat.id
                             },
                             onTogglePinAlbum = { album ->
@@ -907,6 +910,13 @@ private fun FramrRoot(
                             liquidGlassEnabled = settings.liquidGlassEnabled,
                             reduceDynamicBlur = settings.reduceDynamicBlur,
                             onBack = { showVault = false },
+                            onOpenItem = { idx ->
+                                if (vaultItems.isNotEmpty()) {
+                                    viewerIsVault = true
+                                    viewerItems = vaultItems.map { VaultManager.toMediaItem(it) }
+                                    viewerInitialIndex = idx.coerceIn(0, vaultItems.lastIndex)
+                                }
+                            },
                             onUnhideSelected = { list ->
                                 scope.launch {
                                     list.forEach { VaultManager.unhideItem(activity, it) }
@@ -938,7 +948,7 @@ private fun FramrRoot(
                                 },
                                 onItemLongClick = { item -> selectedPaths = selectedPaths + item.path },
                                 onToggleSelectAll = {
-                                    selectedPaths = if (selectedPaths.size >= renderedSmart.items.size) emptySet() else renderedSmart.items.map { it.path }.toSet()
+                                    selectedPaths = if (renderedSmart.items.isNotEmpty() && renderedSmart.items.all { it.path in selectedPaths }) emptySet() else renderedSmart.items.map { it.path }.toSet()
                                 },
                                 onClearSelection = { selectedPaths = emptySet(); forceSelectionMode = false },
                                 onBatchShare = batchShareAction,
@@ -987,7 +997,7 @@ private fun FramrRoot(
                                     selectedPaths = selectedPaths + item.path
                                 },
                                 onToggleSelectAll = {
-                                    selectedPaths = if (selectedPaths.size >= renderedAlbum.items.size) {
+                                    selectedPaths = if (renderedAlbum.items.isNotEmpty() && renderedAlbum.items.all { it.path in selectedPaths }) {
                                         emptySet()
                                     } else {
                                         renderedAlbum.items.map { it.path }.toSet()
@@ -1228,6 +1238,7 @@ private fun FramrRoot(
                     var okCount = 0
                     batch.forEach { if (TrashManager.moveToTrash(activity, it)) okCount++ }
                     selectedPaths = emptySet()
+                    forceSelectionMode = false
                     Toast.makeText(activity, "$okCount item dipindah ke Trash (15 hari)", Toast.LENGTH_SHORT).show()
                     reloadAll()
                 }
@@ -1254,6 +1265,7 @@ private fun FramrRoot(
                     var okCount = 0
                     batch.forEach { if (MediaRepository.moveMediaToFolder(activity, it, targetDir)) okCount++ }
                     selectedPaths = emptySet()
+                    forceSelectionMode = false
                     Toast.makeText(activity, "$okCount item dipindah ke ${targetDir.name}", Toast.LENGTH_SHORT).show()
                     reloadAll()
                 }
@@ -1266,7 +1278,7 @@ private fun FramrRoot(
             hazeState = hazeState,
             liquidGlassEnabled = settings.liquidGlassEnabled,
             reduceDynamicBlur = settings.reduceDynamicBlur,
-            onDismiss = {}
+            onDismiss = { activity.finish() }
         ) {
             val isDarkModal = MaterialTheme.colorScheme.background.luminance() < 0.5f
             Column(
@@ -1368,6 +1380,7 @@ private fun FramrRoot(
                 albums = albums,
                 onClose = {
                     viewerItems = null
+                    viewerIsVault = false
                     if (launchedFromExternal) {
                         launchedFromExternal = false
                         activity.finish()
@@ -1390,15 +1403,31 @@ private fun FramrRoot(
                 },
                 onMoveToTrash = { item ->
                     scope.launch {
-                        val ok = TrashManager.moveToTrash(activity, item)
-                        Toast.makeText(
-                            activity,
-                            if (ok) "Dipindah ke Trash (15 hari)" else "Gagal memindah ke trash",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                        if (ok) {
-                            viewerItems = null
-                            reloadAll()
+                        if (viewerIsVault) {
+                            val vItem = vaultItems.find { it.vaultPath == item.path }
+                            val ok = if (vItem != null) VaultManager.deleteItem(activity, vItem) else false
+                            Toast.makeText(
+                                activity,
+                                if (ok) "Dihapus permanen dari Brankas" else "Gagal menghapus file",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                            if (ok) {
+                                viewerItems = null
+                                viewerIsVault = false
+                                reloadAll()
+                            }
+                        } else {
+                            val ok = TrashManager.moveToTrash(activity, item)
+                            Toast.makeText(
+                                activity,
+                                if (ok) "Dipindah ke Trash (15 hari)" else "Gagal memindah ke trash",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                            if (ok) {
+                                viewerItems = null
+                                viewerIsVault = false
+                                reloadAll()
+                            }
                         }
                     }
                 },
@@ -1412,6 +1441,24 @@ private fun FramrRoot(
                         ).show()
                         if (ok) {
                             viewerItems = null
+                            viewerIsVault = false
+                            reloadAll()
+                        }
+                    }
+                },
+                isVaultMode = viewerIsVault,
+                onUnhideFromVault = { item ->
+                    scope.launch {
+                        val vItem = vaultItems.find { it.vaultPath == item.path }
+                        val ok = if (vItem != null) VaultManager.unhideItem(activity, vItem) else false
+                        Toast.makeText(
+                            activity,
+                            if (ok) "Ditampilkan kembali ke galeri" else "Gagal mengeluarkan dari Brankas",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        if (ok) {
+                            viewerItems = null
+                            viewerIsVault = false
                             reloadAll()
                         }
                     }

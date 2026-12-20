@@ -1,6 +1,7 @@
 package com.app.framr.data
 
 import android.content.Context
+import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -95,5 +96,48 @@ object VaultManager {
         saveMeta(context, updated)
         MediaRepository.rescanPaths(context, arrayOf(dest.absolutePath))
         true
+    }
+
+    suspend fun deleteItem(context: Context, item: VaultItem): Boolean = withContext(Dispatchers.IO) {
+        val src = File(item.vaultPath)
+        val deleted = if (src.exists()) src.delete() else true
+        val updated = loadVaultItems(context).filterNot { it.vaultPath == item.vaultPath }
+        saveMeta(context, updated)
+        deleted
+    }
+
+    fun toMediaItem(item: VaultItem): MediaItem {
+        val file = File(item.vaultPath)
+        val ext = file.extension.lowercase()
+        val mime = if (item.isVideo) {
+            when (ext) {
+                "webm" -> "video/webm"
+                "mkv" -> "video/x-matroska"
+                "mov" -> "video/quicktime"
+                else -> "video/mp4"
+            }
+        } else {
+            when (ext) {
+                "png" -> "image/png"
+                "webp" -> "image/webp"
+                "gif" -> "image/gif"
+                "heic", "heif" -> "image/heic"
+                else -> "image/jpeg"
+            }
+        }
+        return MediaItem(
+            id = item.vaultPath.hashCode().toLong(),
+            uri = Uri.fromFile(file),
+            path = item.vaultPath,
+            displayName = item.displayName,
+            bucketName = "Brankas Privat",
+            mimeType = mime,
+            isVideo = item.isVideo,
+            durationMs = 0L,
+            sizeBytes = if (file.exists()) file.length() else 0L,
+            width = 0,
+            height = 0,
+            dateModifiedSec = (if (file.exists()) file.lastModified() else item.hiddenAtMillis) / 1000L
+        )
     }
 }

@@ -26,7 +26,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.ArrowBackIosNew
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -53,18 +54,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.request.CachePolicy
+import coil.request.ImageRequest
 import com.app.framr.data.VaultItem
 import androidx.compose.runtime.CompositionLocalProvider
 import com.app.framr.ui.components.GlassCircleButton
 import com.app.framr.ui.components.LocalLiquidBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
@@ -90,8 +93,10 @@ fun VaultScreen(
     liquidGlassEnabled: Boolean,
     reduceDynamicBlur: Boolean,
     onBack: () -> Unit,
+    onOpenItem: (Int) -> Unit,
     onUnhideSelected: (List<VaultItem>) -> Unit
 ) {
+    val context = LocalContext.current
     val hazeState = remember { HazeState() }
     val bgColor = MaterialTheme.colorScheme.background
     val screenBackdrop = rememberLayerBackdrop {
@@ -109,16 +114,24 @@ fun VaultScreen(
     }
     var selectedPaths by remember { mutableStateOf<Set<String>>(emptySet()) }
 
+    LaunchedEffect(items) {
+        val valid = items.map { it.vaultPath }.toSet()
+        selectedPaths = selectedPaths.intersect(valid)
+        if (items.isEmpty()) selectionMode = false
+    }
+
     val selectedItems = remember(items, selectedPaths) {
         items.filter { it.vaultPath in selectedPaths }
     }
 
     BackHandler {
-        if (selectionMode) {
-            selectionMode = false
-            selectedPaths = emptySet()
-        } else {
-            onBack()
+        when {
+            showMenu -> showMenu = false
+            selectionMode -> {
+                selectionMode = false
+                selectedPaths = emptySet()
+            }
+            else -> onBack()
         }
     }
 
@@ -149,7 +162,7 @@ fun VaultScreen(
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = "Tersembunyi dari galeri & aplikasi lain · dikunci biometrik HP",
+                        text = "Tersembunyi dari galeri & aplikasi lain · ketuk untuk lihat/putar",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -172,13 +185,22 @@ fun VaultScreen(
                     }
                 }
             } else {
-                items(items, key = { it.vaultPath }) { item ->
+                itemsIndexed(items, key = { _, it -> it.vaultPath }) { index, item ->
                     val isSelected = item.vaultPath in selectedPaths
                     val scale by animateFloatAsState(
                         targetValue = if (isSelected) 0.90f else 1f,
                         animationSpec = spring(dampingRatio = 0.6f, stiffness = 420f),
                         label = "vaultTileScale"
                     )
+                    val thumbReq = remember(item.vaultPath) {
+                        ImageRequest.Builder(context)
+                            .data(File(item.vaultPath))
+                            .size(360)
+                            .crossfade(140)
+                            .memoryCachePolicy(CachePolicy.ENABLED)
+                            .diskCachePolicy(CachePolicy.DISABLED)
+                            .build()
+                    }
                     Box(
                         modifier = Modifier
                             .aspectRatio(1f)
@@ -187,8 +209,8 @@ fun VaultScreen(
                             .combinedClickable(
                                 onClick = {
                                     if (!selectionMode) {
-                                        selectionMode = true
-                                        selectedPaths = setOf(item.vaultPath)
+                                        showMenu = false
+                                        onOpenItem(index)
                                     } else {
                                         val next = if (isSelected) selectedPaths - item.vaultPath else selectedPaths + item.vaultPath
                                         selectedPaths = next
@@ -197,13 +219,14 @@ fun VaultScreen(
                                 },
                                 onLongClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    showMenu = false
                                     selectionMode = true
                                     selectedPaths = selectedPaths + item.vaultPath
                                 }
                             )
                     ) {
                         AsyncImage(
-                            model = File(item.vaultPath),
+                            model = thumbReq,
                             contentDescription = item.displayName,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
@@ -214,6 +237,31 @@ fun VaultScreen(
                                 }
                                 .clip(RoundedCornerShape(if (isSelected) 10.dp else 0.dp))
                         )
+                        if (item.isVideo) {
+                            Row(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(5.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color.Black.copy(alpha = 0.62f))
+                                    .padding(horizontal = 5.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PlayArrow,
+                                    contentDescription = "Video",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Text(
+                                    text = "Video",
+                                    color = Color.White,
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
                         if (isSelected) {
                             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.25f)))
                         }
@@ -343,7 +391,7 @@ fun VaultScreen(
             val menuShape = RoundedCornerShape(22.dp)
             val menuFg = if (isDark) Color.White else Color(0xFF111113)
             val dividerColor = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
-            val allSelected = items.isNotEmpty() && selectedPaths.size >= items.size
+            val allSelected = items.isNotEmpty() && items.all { it.vaultPath in selectedPaths }
             Column(
                 modifier = Modifier
                     .width(222.dp)

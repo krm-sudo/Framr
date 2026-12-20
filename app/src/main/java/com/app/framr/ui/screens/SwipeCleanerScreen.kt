@@ -130,37 +130,46 @@ fun SwipeCleanerScreen(
 
     val offsetX = remember { Animatable(0f) }
     val offsetY = remember { Animatable(0f) }
+    var isAnimating by remember { mutableStateOf(false) }
 
     BackHandler(onBack = onClose)
 
     fun commitAction(item: MediaItem, action: SwipeAction) {
+        if (isAnimating) return
+        isAnimating = true
         scope.launch {
-            val targetX = when (action) {
-                SwipeAction.KEEP -> 1200f
-                SwipeAction.TRASH -> -1200f
-                SwipeAction.FAVORITE -> 0f
-            }
-            val targetY = if (action == SwipeAction.FAVORITE) -1400f else 0f
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            val j1 = launch { offsetX.animateTo(targetX, spring(dampingRatio = 0.85f, stiffness = 420f)) }
-            val j2 = launch { offsetY.animateTo(targetY, spring(dampingRatio = 0.85f, stiffness = 420f)) }
-            j1.join(); j2.join()
+            try {
+                val targetX = when (action) {
+                    SwipeAction.KEEP -> 1200f
+                    SwipeAction.TRASH -> -1200f
+                    SwipeAction.FAVORITE -> 0f
+                }
+                val targetY = if (action == SwipeAction.FAVORITE) -1400f else 0f
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                val j1 = launch { offsetX.animateTo(targetX, spring(dampingRatio = 0.85f, stiffness = 420f)) }
+                val j2 = launch { offsetY.animateTo(targetY, spring(dampingRatio = 0.85f, stiffness = 420f)) }
+                j1.join(); j2.join()
 
-            history.add(SwipeRecord(item, action))
-            when (action) {
-                SwipeAction.TRASH -> {
-                    trashedCount++
-                    onMoveToTrash(item)
+                history.add(SwipeRecord(item, action))
+                when (action) {
+                    SwipeAction.TRASH -> {
+                        trashedCount++
+                        onMoveToTrash(item)
+                    }
+                    SwipeAction.FAVORITE -> {
+                        favCount++
+                        onAddFavorite(item)
+                        currentIndex++
+                    }
+                    SwipeAction.KEEP -> {
+                        currentIndex++
+                    }
                 }
-                SwipeAction.FAVORITE -> {
-                    favCount++
-                    onAddFavorite(item)
-                }
-                SwipeAction.KEEP -> {}
+                offsetX.snapTo(0f)
+                offsetY.snapTo(0f)
+            } finally {
+                isAnimating = false
             }
-            currentIndex++
-            offsetX.snapTo(0f)
-            offsetY.snapTo(0f)
         }
     }
 

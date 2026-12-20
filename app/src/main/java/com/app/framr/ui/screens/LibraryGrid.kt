@@ -1270,7 +1270,7 @@ fun LibraryGrid(
         ) {
             val menuFg = if (isDark) Color.White else Color(0xFF111113)
             val dividerColor = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
-            val allSelected = items.isNotEmpty() && selectedPaths.size >= items.size
+            val allSelected = items.isNotEmpty() && items.all { it.path in selectedPaths }
             val hasSelected = selectedPaths.isNotEmpty()
             run {
                 IosMenuRow(
