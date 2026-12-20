@@ -1329,9 +1329,7 @@ fun ViewerScreen(
 
             val selectedText = remember(activeOcr, selMin, selMax) {
                 if (selMin < 0 || selMax < 0 || ocrBlocks.isEmpty()) ""
-                else (selMin..selMax).joinToString("
-
-") { idx -> ocrBlocks[idx].text.trim() }
+                else (selMin..selMax).joinToString("\n\n") { idx -> ocrBlocks[idx].text.trim() }
             }
 
             val resolvedOcrW = activeOcr.imageWidth.takeIf { it > 0 } ?: currentItem.width
