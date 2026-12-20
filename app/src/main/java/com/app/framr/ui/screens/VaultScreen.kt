@@ -57,6 +57,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -433,7 +434,7 @@ fun VaultScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Icon(Icons.Rounded.CheckCircle, null, tint = menuFg, modifier = Modifier.size(20.dp))
-                        Text(if (allSelected) strings.deselectAll else strings.selectAll, color = menuFg, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
+                        Text(if (allSelected) strings.deselectAll else strings.selectAll, color = menuFg, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     if (selectedItems.isNotEmpty()) {
                         HorizontalDivider(thickness = 0.6.dp, color = dividerColor, modifier = Modifier.padding(horizontal = 14.dp))
@@ -452,7 +453,7 @@ fun VaultScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Icon(IosIcons.LockOpen, null, tint = menuFg, modifier = Modifier.size(20.dp))
-                            Text(strings.unhideItems, color = menuFg, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
+                            Text(strings.unhideItems, color = menuFg, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }

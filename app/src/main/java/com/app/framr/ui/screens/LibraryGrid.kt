@@ -1712,7 +1712,8 @@ private fun SmartCategoryStrip(
                     fontSize = 10.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
-                    softWrap = false
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -1792,7 +1793,8 @@ private fun IosMenuRow(
             color = labelColor,
             fontSize = 15.sp,
             fontWeight = FontWeight.Medium,
-            maxLines = 1
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
