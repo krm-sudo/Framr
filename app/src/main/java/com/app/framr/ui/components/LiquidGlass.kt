@@ -525,9 +525,12 @@ fun Modifier.liquidGlass(
                     vibrancy()
                     blur(blurDp.toPx())
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        val minDim = size.minDimension.coerceAtLeast(1f)
+                        val safeLensH = lensHeightDp.toPx().coerceAtMost(minDim * 0.32f)
+                        val safeLensAmt = lensAmountDp.toPx().coerceAtMost(minDim * 0.44f)
                         lens(
-                            refractionHeight = lensHeightDp.toPx(),
-                            refractionAmount = lensAmountDp.toPx(),
+                            refractionHeight = safeLensH,
+                            refractionAmount = safeLensAmt,
                             depthEffect = true,
                             chromaticAberration = false
                         )
@@ -724,12 +727,12 @@ fun LiquidGlassModalOverlay(
         if (visible) {
             popAnim.animateTo(
                 targetValue = 1f,
-                animationSpec = spring(dampingRatio = 0.68f, stiffness = 300f)
+                animationSpec = spring(dampingRatio = 0.82f, stiffness = 340f)
             )
         } else {
             popAnim.animateTo(
                 targetValue = 0f,
-                animationSpec = spring(dampingRatio = 0.90f, stiffness = 390f)
+                animationSpec = spring(dampingRatio = 0.94f, stiffness = 460f)
             )
         }
     }
@@ -769,20 +772,13 @@ fun LiquidGlassModalOverlay(
                 .graphicsLayer {
                     val pop = popAnim.value
                     val p = pop.coerceIn(0f, 1f)
-                    val overshoot = (pop - 1f).coerceIn(-0.04f, 0.14f)
-                    val midArc = sin(p * kotlin.math.PI.toFloat())
-                    alpha = (p / 0.24f).coerceIn(0f, 1f)
-                    scaleX = (0.76f + 0.24f * p - 0.020f * midArc + overshoot * 0.34f).coerceIn(0.72f, 1.08f)
-                    scaleY = (0.72f + 0.28f * p + 0.032f * midArc + overshoot * 0.42f).coerceIn(0.68f, 1.09f)
-                    translationY = (28f * (1f - p) - 5f * overshoot).dp.toPx()
+                    val s = (0.88f + 0.12f * pop).coerceIn(0.86f, 1.03f)
+                    alpha = (p / 0.28f).coerceIn(0f, 1f)
+                    scaleX = s
+                    scaleY = s
+                    translationY = (16f * (1f - p)).dp.toPx()
                     transformOrigin = TransformOrigin.Center
                 }
-                .shadow(
-                    elevation = 24.dp,
-                    shape = modalShape,
-                    ambientColor = Color.Black.copy(alpha = 0.52f),
-                    spotColor = Color.Black.copy(alpha = 0.52f)
-                )
                 .liquidGlass(
                     hazeState = hazeState,
                     liquidGlassEnabled = liquidGlassEnabled,
@@ -2606,12 +2602,12 @@ fun MorphingLiquidGlassMenu(
         if (expanded) {
             morphAnim.animateTo(
                 targetValue = 1f,
-                animationSpec = spring(dampingRatio = 0.72f, stiffness = 310f)
+                animationSpec = spring(dampingRatio = 0.80f, stiffness = 340f)
             )
         } else {
             morphAnim.animateTo(
                 targetValue = 0f,
-                animationSpec = spring(dampingRatio = 0.90f, stiffness = 390f)
+                animationSpec = spring(dampingRatio = 0.94f, stiffness = 460f)
             )
         }
     }
@@ -2676,11 +2672,12 @@ fun MorphingLiquidGlassMenu(
                 highlight = { ios26GlassHighlight(isDark) },
                 effects = {
                     vibrancy()
-                    blur(16.dp.toPx())
+                    blur(10.dp.toPx())
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        val minDim = size.minDimension.coerceAtLeast(1f)
                         lens(
-                            refractionHeight = 18.dp.toPx(),
-                            refractionAmount = 22.dp.toPx(),
+                            refractionHeight = 14.dp.toPx().coerceAtMost(minDim * 0.30f),
+                            refractionAmount = 18.dp.toPx().coerceAtMost(minDim * 0.40f),
                             depthEffect = true,
                             chromaticAberration = false
                         )
@@ -2719,22 +2716,14 @@ fun MorphingLiquidGlassMenu(
                 .graphicsLayer {
                     val m = morphAnim.value
                     val p = m.coerceIn(0f, 1f)
-                    val overshoot = (m - 1f).coerceIn(-0.04f, 0.12f)
-                    val midArc = sin(p * kotlin.math.PI.toFloat())
-                    transformOrigin = TransformOrigin(0.92f, 0.05f)
-                    scaleX = (0.36f + 0.64f * p - 0.025f * midArc + overshoot * 0.30f).coerceIn(0.32f, 1.06f)
-                    scaleY = (0.30f + 0.70f * p + 0.038f * midArc + overshoot * 0.38f).coerceIn(0.26f, 1.08f)
-                    translationX = (-4f * (1f - p)).dp.toPx()
-                    translationY = (-8f * (1f - p)).dp.toPx()
-                    alpha = (p / 0.22f).coerceIn(0f, 1f)
+                    val s = (0.84f + 0.16f * m).coerceIn(0.82f, 1.03f)
+                    transformOrigin = TransformOrigin(0.92f, 0.04f)
+                    scaleX = s
+                    scaleY = s
+                    translationY = (-6f * (1f - p)).dp.toPx()
+                    alpha = (p / 0.25f).coerceIn(0f, 1f)
                 }
                 .width(menuWidth)
-                .shadow(
-                    elevation = 16.dp,
-                    shape = menuShape,
-                    ambientColor = Color.Black.copy(alpha = if (isDark) 0.46f else 0.18f),
-                    spotColor = Color.Black.copy(alpha = if (isDark) 0.46f else 0.18f)
-                )
                 .then(glassSurfaceMod)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },

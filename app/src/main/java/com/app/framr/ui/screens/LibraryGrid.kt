@@ -920,7 +920,6 @@ fun LibraryGrid(
                         Box(
                             modifier = Modifier
                                 .size(width = 34.dp, height = thumbHeightDp)
-                                .shadow(14.dp, handleShape, ambientColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.16f))
                                 .let { m ->
                                     if (true) {
                                         m.liquidGlass(

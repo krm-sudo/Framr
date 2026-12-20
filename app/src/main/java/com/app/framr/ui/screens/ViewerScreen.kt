@@ -1354,10 +1354,21 @@ fun ViewerScreen(
                 )
             }
 
+            // Debounced selection key so dragging across paragraphs never flickers/restarts native ActionMode
+            var settledSelKey by remember(currentItem.uri) { mutableStateOf("") }
+            LaunchedEffect(liveTextActive, selMin, selMax, currentItem.uri) {
+                if (!liveTextActive || !hasBlockSel || selectedText.isBlank()) {
+                    settledSelKey = ""
+                } else {
+                    delay(110L)
+                    settledSelKey = "$selMin:$selMax:${currentItem.uri}"
+                }
+            }
+
             // Native Phone Floating ActionMode (uses OS Salin, Pilih Semua, Bagikan & installed ACTION_PROCESS_TEXT / Terjemahkan!)
-            DisposableEffect(liveTextActive, selMin, selMax, currentItem.uri) {
+            DisposableEffect(settledSelKey) {
                 var modeRef: ActionMode? = null
-                if (hasBlockSel && selectedText.isNotBlank() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                if (settledSelKey.isNotEmpty() && hasBlockSel && selectedText.isNotBlank() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                     val processIntent = Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain")
                     val processActivities = runCatching {
                         context.packageManager.queryIntentActivities(processIntent, 0)
@@ -1459,12 +1470,18 @@ fun ViewerScreen(
                             val s = if (currentItem.isVideo) 1f else photoScaleState.floatValue
                             val tx = if (currentItem.isVideo) 0f else photoOffsetXState.floatValue
                             val ty = if (currentItem.isVideo) 0f else photoOffsetYState.floatValue
-                            val firstBlock = ocrBlocks[selMin]
-                            val lastBlock = ocrBlocks[selMax]
-                            val sl = (vw * 0.5f + (ox + firstBlock.normLeft * dw - vw * 0.5f) * s + tx).toInt().coerceIn(0, view.width)
-                            val st = (vh * 0.5f + (oy + firstBlock.normTop * dh - vh * 0.5f) * s + ty).toInt().coerceIn(0, view.height)
-                            val sr = (vw * 0.5f + (ox + lastBlock.normRight * dw - vw * 0.5f) * s + tx).toInt().coerceIn(sl, view.width)
-                            val sb = (vh * 0.5f + (oy + lastBlock.normBottom * dh - vh * 0.5f) * s + ty).toInt().coerceIn(st, view.height)
+                            var minNL = 1f; var minNT = 1f; var maxNR = 0f; var maxNB = 0f
+                            for (idx in selMin..selMax) {
+                                val b = ocrBlocks[idx]
+                                if (b.normLeft < minNL) minNL = b.normLeft
+                                if (b.normTop < minNT) minNT = b.normTop
+                                if (b.normRight > maxNR) maxNR = b.normRight
+                                if (b.normBottom > maxNB) maxNB = b.normBottom
+                            }
+                            val sl = (vw * 0.5f + (ox + minNL * dw - vw * 0.5f) * s + tx).toInt().coerceIn(0, view.width)
+                            val st = (vh * 0.5f + (oy + minNT * dh - vh * 0.5f) * s + ty).toInt().coerceIn(0, view.height)
+                            val sr = (vw * 0.5f + (ox + maxNR * dw - vw * 0.5f) * s + tx).toInt().coerceIn(sl, view.width)
+                            val sb = (vh * 0.5f + (oy + maxNB * dh - vh * 0.5f) * s + ty).toInt().coerceIn(st, view.height)
                             outRect.set(sl, st, sr, sb)
                         }
                     }
@@ -1944,6 +1961,7 @@ private fun ZoomablePhotoPage(
 
                         when (dragMode) {
                             3 -> {
+                                event.changes.forEach { it.consume() }
                                 val pos = pressed.firstOrNull()?.position ?: continue
                                 val hit = hitTestOcrBlock(
                                     screenX = pos.x, screenY = pos.y,
@@ -2139,16 +2157,13 @@ private fun OcrParagraphCanvas(
         val ch = size.height
         if (cw <= 1f || ch <= 1f) return@Canvas
 
-        // Clean flat subtle scrim so paragraph blocks stand out without heavy glass effects
-        drawRect(color = Color.Black.copy(alpha = 0.14f))
-
+        // Ultra-clean flat Google-Lens-style OCR highlight: sharp corners, zero border, zero glass effects
         val rect = computeImageDrawRect(cw, ch, itemWidth, itemHeight)
         val ox = rect[0]; val oy = rect[1]; val dw = rect[2]; val dh = rect[3]
         val hasSel = selStart >= 0 && selEnd >= 0 && blocks.isNotEmpty()
         val sMin = if (hasSel) minOf(selStart, selEnd).coerceIn(0, blocks.lastIndex) else -1
         val sMax = if (hasSel) maxOf(selStart, selEnd).coerceIn(0, blocks.lastIndex) else -1
-        val padPx = 5.dp.toPx()
-        val cornerPx = 8.dp.toPx()
+        val padPx = 1.dp.toPx()
 
         for (i in blocks.indices) {
             val b = blocks[i]
@@ -2161,22 +2176,14 @@ private fun OcrParagraphCanvas(
             val st = ch * 0.5f + (bt - ch * 0.5f) * scale + offsetY - padPx
             val sr = cw * 0.5f + (br - cw * 0.5f) * scale + offsetX + padPx
             val sb = ch * 0.5f + (bb - ch * 0.5f) * scale + offsetY + padPx
-            val boxW = (sr - sl).coerceAtLeast(12f)
-            val boxH = (sb - st).coerceAtLeast(12f)
+            val boxW = (sr - sl).coerceAtLeast(8f)
+            val boxH = (sb - st).coerceAtLeast(8f)
 
             val isSelected = hasSel && i in sMin..sMax
-            drawRoundRect(
-                color = if (isSelected) Color(0xFF0A84FF).copy(alpha = 0.34f) else Color.White.copy(alpha = 0.16f),
+            drawRect(
+                color = if (isSelected) Color(0xFF0A84FF).copy(alpha = 0.38f) else Color.White.copy(alpha = 0.22f),
                 topLeft = Offset(sl, st),
-                size = androidx.compose.ui.geometry.Size(boxW, boxH),
-                cornerRadius = CornerRadius(cornerPx, cornerPx)
-            )
-            drawRoundRect(
-                color = if (isSelected) Color(0xFF64B5F6).copy(alpha = 0.90f) else Color.White.copy(alpha = 0.32f),
-                topLeft = Offset(sl, st),
-                size = androidx.compose.ui.geometry.Size(boxW, boxH),
-                cornerRadius = CornerRadius(cornerPx, cornerPx),
-                style = Stroke(width = if (isSelected) 1.5.dp.toPx() else 0.85.dp.toPx())
+                size = androidx.compose.ui.geometry.Size(boxW, boxH)
             )
         }
     }
