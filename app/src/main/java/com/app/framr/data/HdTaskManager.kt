@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicLong
 
 enum class HdTaskStatus {
     IDLE,
@@ -54,6 +55,11 @@ object HdTaskManager {
 
     private val _state = MutableStateFlow(HdTaskState())
     val state: StateFlow<HdTaskState> = _state.asStateFlow()
+
+    private val runSeq = AtomicLong(0L)
+
+    @Volatile
+    private var activeRunId: Long = 0L
 
     @Volatile
     private var activeJob: Job? = null
@@ -140,7 +146,10 @@ object HdTaskManager {
         onFailed: (() -> Unit)? = null
     ) {
         val appCtx = context.applicationContext
-        activeJob?.cancel()
+        val previousJob = activeJob
+        val myRunId = runSeq.incrementAndGet()
+        activeRunId = myRunId
+        previousJob?.cancel()
         activeJob = null
 
         val engineLabel = if (isEnglish) engineMode.labelEn else engineMode.labelId
@@ -178,6 +187,13 @@ object HdTaskManager {
 
         activeJob = appScope.launch {
             try {
+                // Wait for any cancelled native ONNX tile from a previous run to exit cleanly
+                // so the shared OrtSession never contends and old cancellation never races this run.
+                if (previousJob != null) {
+                    runCatching { previousJob.join() }
+                }
+                if (activeRunId != myRunId) return@launch
+
                 val computed = HdUpscaler.process(
                     context = appCtx,
                     item = item,
@@ -186,6 +202,7 @@ object HdTaskManager {
                     format = format,
                     engineMode = engineMode,
                     onProgress = { pct, status ->
+                        if (activeRunId != myRunId) return@process
                         val cur = _state.value
                         if (cur.status == HdTaskStatus.RUNNING) {
                             val updated = cur.copy(
@@ -205,6 +222,7 @@ object HdTaskManager {
                         }
                     }
                 )
+                if (activeRunId != myRunId) return@launch
                 if (computed == null) {
                     throw IllegalStateException("HD upscale returned null")
                 }
@@ -230,35 +248,43 @@ object HdTaskManager {
                 )
                 onCompleted?.invoke(computed)
             } catch (c: CancellationException) {
-                HdNotificationHelper.cancelProgress(appCtx)
-                val cancelledState = _state.value.copy(
-                    status = HdTaskStatus.CANCELLED,
-                    statusText = if (isEnglish) "Cancelled by user" else "Dibatalkan oleh pengguna",
-                    updatedAtMs = System.currentTimeMillis(),
-                    result = null
-                )
-                _state.value = cancelledState
-                persist(appCtx, cancelledState)
+                // CRITICAL GUARD: Only update state/notification if THIS run is still the active run!
+                // Prevents a delayed cancelled native ONNX tile from killing a newly started HD job.
+                if (activeRunId == myRunId) {
+                    HdNotificationHelper.cancelProgress(appCtx)
+                    val cancelledState = _state.value.copy(
+                        status = HdTaskStatus.CANCELLED,
+                        statusText = if (isEnglish) "Cancelled by user" else "Dibatalkan oleh pengguna",
+                        updatedAtMs = System.currentTimeMillis(),
+                        result = null
+                    )
+                    _state.value = cancelledState
+                    persist(appCtx, cancelledState)
+                }
                 throw c
             } catch (_: Throwable) {
-                HdNotificationHelper.cancelProgress(appCtx)
-                val failedState = _state.value.copy(
-                    status = HdTaskStatus.FAILED,
-                    statusText = if (isEnglish) "Processing failed" else "Proses gagal",
-                    updatedAtMs = System.currentTimeMillis(),
-                    result = null
-                )
-                _state.value = failedState
-                persist(appCtx, failedState)
-                onFailed?.invoke()
+                if (activeRunId == myRunId) {
+                    HdNotificationHelper.cancelProgress(appCtx)
+                    val failedState = _state.value.copy(
+                        status = HdTaskStatus.FAILED,
+                        statusText = if (isEnglish) "Processing failed" else "Proses gagal",
+                        updatedAtMs = System.currentTimeMillis(),
+                        result = null
+                    )
+                    _state.value = failedState
+                    persist(appCtx, failedState)
+                    onFailed?.invoke()
+                }
             }
         }
     }
 
     fun cancelTask(context: Context, isEnglish: Boolean = false) {
         val appCtx = context.applicationContext
+        // Bump activeRunId first so the cancelling coroutine cannot emit stale progress/state
+        activeRunId = runSeq.incrementAndGet()
         activeJob?.cancel()
-        activeJob = null
+        // Keep activeJob referenced until next startTask() joins it cleanly so native ONNX tiles never overlap
         HdNotificationHelper.cancelProgress(appCtx)
         val cur = _state.value
         if (cur.status == HdTaskStatus.RUNNING) {

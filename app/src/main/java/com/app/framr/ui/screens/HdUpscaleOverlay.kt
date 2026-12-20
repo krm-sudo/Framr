@@ -61,6 +61,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -406,7 +407,9 @@ fun HdUpscaleOverlay(
                 .fillMaxSize()
                 .background(Color(0xFF07080A))
         ) {
-            // Layer 1: Preview Stage (Clear Original -> Gemini Liquid Mesh-to-Image -> Before/After Slider)
+            val latestCanCompare by rememberUpdatedState(!isProcessing && result != null)
+
+            // Layer 1: Preview Stage (Clear Original -> Before/After Slider with live state — never freezes!)
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
@@ -415,7 +418,7 @@ fun HdUpscaleOverlay(
                     .pointerInput(Unit) {
                         detectTapGestures(
                             onDoubleTap = {
-                                if (!isProcessing && result != null) {
+                                if (latestCanCompare) {
                                     isZoomedIn = !isZoomedIn
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 }
@@ -424,11 +427,11 @@ fun HdUpscaleOverlay(
                     }
                     .pointerInput(Unit) {
                         detectHorizontalDragGestures { change, dragAmount ->
-                            if (isProcessing || result == null) return@detectHorizontalDragGestures
+                            if (!latestCanCompare) return@detectHorizontalDragGestures
                             change.consume()
                             val widthPx = size.width.toFloat().coerceAtLeast(1f)
                             val prev = splitFraction
-                            val next = (prev + dragAmount / widthPx).coerceIn(0.05f, 0.95f)
+                            val next = (prev + dragAmount / widthPx).coerceIn(0.04f, 0.96f)
                             if ((prev < 0.5f && next >= 0.5f) || (prev > 0.5f && next <= 0.5f)) {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             }

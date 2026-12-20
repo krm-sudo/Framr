@@ -34,6 +34,8 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.slideInVertically
@@ -123,6 +125,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -184,6 +188,7 @@ import com.app.framr.data.AlbumFolder
 import com.app.framr.data.MediaItem
 import com.app.framr.data.OcrHelper
 import com.app.framr.data.OcrResult
+import com.app.framr.data.OcrWord
 import com.app.framr.ui.components.LocalLiquidBackdrop
 import com.app.framr.ui.i18n.LocalStrings
 import com.app.framr.data.PrivacyShareHelper
@@ -267,6 +272,20 @@ fun ViewerScreen(
     var playbackSpeed by remember { mutableFloatStateOf(1f) }
     var isCurrentZoomed by remember { mutableStateOf(false) }
     var isVideoScrubbing by remember { mutableStateOf(false) }
+    // Apple iOS 26 Filmstrip auto-hide & swipe-to-reveal with elastic liquid bounce (for BOTH photos & videos!)
+    var showFilmstrip by remember { mutableStateOf(true) }
+    var isDraggingFilmstrip by remember { mutableStateOf(false) }
+    var filmstripRevealNonce by remember { mutableIntStateOf(0) }
+    LaunchedEffect(pagerState.currentPage, pagerState.isScrollInProgress, isDraggingFilmstrip) {
+        showFilmstrip = true
+        filmstripRevealNonce++
+    }
+    LaunchedEffect(filmstripRevealNonce, pagerState.isScrollInProgress, isDraggingFilmstrip) {
+        if (!pagerState.isScrollInProgress && !isDraggingFilmstrip) {
+            kotlinx.coroutines.delay(2800L)
+            showFilmstrip = false
+        }
+    }
 
     // Reset speed when switching pages
     LaunchedEffect(pagerState.currentPage) {
@@ -277,9 +296,26 @@ fun ViewerScreen(
         isVideoScrubbing = false
     }
 
+    // Live Text OCR state (hoisted here so BackHandler & Clean Focus Mode share it seamlessly)
+    var ocrResult by remember(currentItem.uri) { mutableStateOf<OcrResult?>(null) }
+    var liveTextActive by remember(currentItem.uri) { mutableStateOf(false) }
+    var ocrSelStart by remember(currentItem.uri) { mutableIntStateOf(-1) }
+    var ocrSelEnd by remember(currentItem.uri) { mutableIntStateOf(-1) }
+    var showWordSelectSheet by remember(currentItem.uri) { mutableStateOf(false) }
+
+    // Shared 1:1 photo zoom/pan state (updated directly by ZoomablePhotoPage with zero drift)
+    val photoScaleState = remember(currentItem.uri) { mutableFloatStateOf(1f) }
+    val photoOffsetXState = remember(currentItem.uri) { mutableFloatStateOf(0f) }
+    val photoOffsetYState = remember(currentItem.uri) { mutableFloatStateOf(0f) }
+
     // Intercept system back button gracefully!
     BackHandler {
         when {
+            liveTextActive -> {
+                liveTextActive = false
+                ocrSelStart = -1
+                ocrSelEnd = -1
+            }
             showInfo -> showInfo = false
             showHdUpscale -> showHdUpscale = false
             showWallpaperDialog -> showWallpaperDialog = false
@@ -322,12 +358,7 @@ fun ViewerScreen(
     val viewerBackdrop = rememberLayerBackdrop()
     val showVideoScreenshotBtn = currentItem.isVideo && activeVideoHasPlayed && !activeVideoIsPlaying
 
-    // Live Text OCR state (runs offline in background on settled photo or paused video frame)
-    var ocrResult by remember(currentItem.uri) { mutableStateOf<OcrResult?>(null) }
-    var liveTextActive by remember(currentItem.uri) { mutableStateOf(false) }
-    var selectedOcrBlockIds by remember(currentItem.uri) { mutableStateOf<Set<Int>>(emptySet()) }
-    var showWordSelectSheet by remember(currentItem.uri) { mutableStateOf(false) }
-
+    // Background offline ML Kit OCR on settled photo or paused video frame
     LaunchedEffect(currentItem.uri, currentItem.isVideo, showVideoScreenshotBtn) {
         if (!currentItem.isVideo) {
             delay(260L)
@@ -337,34 +368,37 @@ fun ViewerScreen(
             ocrResult = OcrHelper.recognizeVideoFrame(context, currentItem.uri, activeVideoPositionMsRef[0])
         } else {
             liveTextActive = false
-            selectedOcrBlockIds = emptySet()
+            ocrSelStart = -1
+            ocrSelEnd = -1
             ocrResult = null
         }
     }
 
     val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val themeBgColor = MaterialTheme.colorScheme.background
+    // Clean OCR Focus Mode: hide solid frame bars & switch stage cleanly to pure black so photo + text shine!
+    val showNormalChrome = chromeVisible && !liveTextActive
     val viewerBgColor by animateColorAsState(
-        targetValue = if (chromeVisible) themeBgColor else Color.Black,
+        targetValue = if (showNormalChrome) themeBgColor else Color.Black,
         animationSpec = tween(220),
         label = "viewerBgFrame"
     )
     val chromeFg = if (isDarkTheme) Color.White else Color(0xFF111113)
     val chromeMuted = if (isDarkTheme) Color.White.copy(alpha = 0.80f) else Color(0xFF1C1C1E).copy(alpha = 0.88f)
     val frameBarAlpha by animateFloatAsState(
-        targetValue = if (chromeVisible) 1f else 0f,
+        targetValue = if (showNormalChrome) 1f else 0f,
         animationSpec = tween(200),
         label = "viewerFrameBarAlpha"
     )
 
     // Sync system status bar icon contrast with Light/Dark Viewer top frame
     val currentView = LocalView.current
-    DisposableEffect(isDarkTheme, chromeVisible, showHdUpscale) {
+    DisposableEffect(isDarkTheme, showNormalChrome, showHdUpscale) {
         val window = (context.findHostActivity())?.window
         if (window != null) {
             val controller = WindowCompat.getInsetsController(window, currentView)
-            controller.isAppearanceLightStatusBars = !isDarkTheme && chromeVisible && !showHdUpscale
-            controller.isAppearanceLightNavigationBars = !isDarkTheme && chromeVisible && !showHdUpscale
+            controller.isAppearanceLightStatusBars = !isDarkTheme && showNormalChrome && !showHdUpscale
+            controller.isAppearanceLightNavigationBars = !isDarkTheme && showNormalChrome && !showHdUpscale
         }
         onDispose {
             val w = (context.findHostActivity())?.window
@@ -428,7 +462,8 @@ fun ViewerScreen(
                     isActivePage = isActivePage && !isPausedByOverlay,
                     playbackSpeed = if (isActivePage) playbackSpeed else 1f,
                     videoSeekSeconds = videoSeekSeconds,
-                    chromeVisible = chromeVisible,
+                    chromeVisible = showNormalChrome,
+                    filmstripVisible = showFilmstrip && items.size > 1 && !liveTextActive,
                     hazeState = hazeState,
                     liquidGlassEnabled = liquidGlassEnabled,
                     reduceDynamicBlur = reduceDynamicBlur,
@@ -452,10 +487,29 @@ fun ViewerScreen(
             } else {
                 ZoomablePhotoPage(
                     item = media,
+                    liveTextActive = isActivePage && liveTextActive,
+                    ocrWords = if (isActivePage && liveTextActive) (ocrResult?.words ?: emptyList()) else emptyList(),
+                    ocrSelStart = if (isActivePage) ocrSelStart else -1,
+                    ocrSelEnd = if (isActivePage) ocrSelEnd else -1,
+                    onOcrSelectionChange = { st, en ->
+                        if (isActivePage) {
+                            ocrSelStart = st
+                            ocrSelEnd = en
+                        }
+                    },
+                    onTransformChange = { s, tx, ty ->
+                        if (isActivePage) {
+                            photoScaleState.floatValue = s
+                            photoOffsetXState.floatValue = tx
+                            photoOffsetYState.floatValue = ty
+                        }
+                    },
                     onZoomChange = { zoomed ->
                         if (isActivePage) isCurrentZoomed = zoomed
                     },
-                    onTap = { chromeVisible = !chromeVisible },
+                    onTap = {
+                        if (!liveTextActive) chromeVisible = !chromeVisible
+                    },
                     onSwipeDownDismiss = onClose
                 )
             }
@@ -481,16 +535,17 @@ fun ViewerScreen(
                     .graphicsLayer { alpha = frameBarAlpha }
                     .background(themeBgColor)
                     .navigationBarsPadding()
-                    .height(76.dp)
+                    .height(80.dp)
             )
         }
         } // End viewerBackdrop stage
 
-        // Top Liquid Glass Bar: < Back (left) and ... More Menu (right)
+        // Top Liquid Glass Bar: < Back (left), Date Pill (center), ... More Menu (right)
+        // In Clean OCR Focus Mode: hides Date Pill & More Menu, keeping ONLY clean < Back button!
         AnimatedVisibility(
-            visible = chromeVisible,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            visible = chromeVisible || liveTextActive,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(150)),
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
@@ -508,83 +563,103 @@ fun ViewerScreen(
                     hazeState = hazeState,
                     liquidGlassEnabled = liquidGlassEnabled,
                     reduceDynamicBlur = reduceDynamicBlur,
-                    darkOverride = isDarkTheme,
+                    darkOverride = if (liveTextActive) true else isDarkTheme,
                     size = 50.dp,
                     iconSize = 26.dp,
-                    onClick = onClose
+                    onClick = {
+                        if (liveTextActive) {
+                            liveTextActive = false
+                            ocrSelStart = -1
+                            ocrSelEnd = -1
+                        } else {
+                            onClose()
+                        }
+                    }
                 )
 
-                // iOS 26 Floating Liquid Glass Date & Time Capsule Pill
+                // iOS 26 Floating Liquid Glass Date & Time Capsule Pill (hidden in Clean OCR Focus Mode)
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .padding(horizontal = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    val (dateTitle, timeSub) = remember(currentItem.dateModifiedSec, strings.language) {
-                        strings.formatViewerDateHeader(currentItem.dateModifiedSec)
-                    }
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                        modifier = Modifier
-                            .height(50.dp)
-                            .shadow(
-                                elevation = if (isDarkTheme) 16.dp else 5.dp,
-                                shape = CircleShape,
-                                ambientColor = Color.Black.copy(alpha = if (isDarkTheme) 0.45f else 0.09f),
-                                spotColor = Color.Black.copy(alpha = if (isDarkTheme) 0.45f else 0.11f)
-                            )
-                            .liquidGlass(
-                                hazeState = hazeState,
-                                liquidGlassEnabled = liquidGlassEnabled,
-                                reduceDynamicBlur = reduceDynamicBlur,
-                                shape = CircleShape,
-                                darkOverride = isDarkTheme,
-                                elevatedPopover = !isDarkTheme
-                            )
-                            .padding(horizontal = 20.dp)
+                    AnimatedVisibility(
+                        visible = !liveTextActive,
+                        enter = fadeIn(tween(180)),
+                        exit = fadeOut(tween(140))
                     ) {
-                        Text(
-                            text = dateTitle,
-                            color = chromeFg,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            lineHeight = 18.sp,
-                            maxLines = 1
-                        )
-                        Text(
-                            text = timeSub,
-                            color = chromeMuted,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            lineHeight = 14.sp,
-                            maxLines = 1
-                        )
+                        val (dateTitle, timeSub) = remember(currentItem.dateModifiedSec, strings.language) {
+                            strings.formatViewerDateHeader(currentItem.dateModifiedSec)
+                        }
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                            modifier = Modifier
+                                .height(50.dp)
+                                .shadow(
+                                    elevation = if (isDarkTheme) 16.dp else 5.dp,
+                                    shape = CircleShape,
+                                    ambientColor = Color.Black.copy(alpha = if (isDarkTheme) 0.45f else 0.09f),
+                                    spotColor = Color.Black.copy(alpha = if (isDarkTheme) 0.45f else 0.11f)
+                                )
+                                .liquidGlass(
+                                    hazeState = hazeState,
+                                    liquidGlassEnabled = liquidGlassEnabled,
+                                    reduceDynamicBlur = reduceDynamicBlur,
+                                    shape = CircleShape,
+                                    darkOverride = isDarkTheme,
+                                    elevatedPopover = !isDarkTheme
+                                )
+                                .padding(horizontal = 20.dp)
+                        ) {
+                            Text(
+                                text = dateTitle,
+                                color = chromeFg,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                lineHeight = 18.sp,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = timeSub,
+                                color = chromeMuted,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                lineHeight = 14.sp,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
 
-                GlassCircleButton(
-                    icon = IosIcons.Ellipsis,
-                    contentDescription = strings.more,
-                    hazeState = hazeState,
-                    liquidGlassEnabled = liquidGlassEnabled,
-                    reduceDynamicBlur = reduceDynamicBlur,
-                    darkOverride = isDarkTheme,
-                    size = 50.dp,
-                    iconSize = 26.dp,
-                    modifier = Modifier.liquidMenuTriggerFeedback(expanded = showMoreMenu, direction = 1f),
-                    onClick = {
-                        showSpeedPicker = false
-                        showMoreMenu = !showMoreMenu
-                    }
-                )
+                AnimatedVisibility(
+                    visible = !liveTextActive,
+                    enter = fadeIn(tween(180)),
+                    exit = fadeOut(tween(140))
+                ) {
+                    GlassCircleButton(
+                        icon = IosIcons.Ellipsis,
+                        contentDescription = strings.more,
+                        hazeState = hazeState,
+                        liquidGlassEnabled = liquidGlassEnabled,
+                        reduceDynamicBlur = reduceDynamicBlur,
+                        darkOverride = isDarkTheme,
+                        size = 50.dp,
+                        iconSize = 26.dp,
+                        modifier = Modifier.liquidMenuTriggerFeedback(expanded = showMoreMenu, direction = 1f),
+                        onClick = {
+                            showSpeedPicker = false
+                            showMoreMenu = !showMoreMenu
+                        }
+                    )
+                }
             }
         }
 
-        // Bottom iOS 26 Filmstrip Scrubber + 3-Piece Liquid Glass Action Bar (Share · [Fav|Info|Folder] · Trash)
+        // Bottom iOS 26 Filmstrip Scrubber + 3-Piece Liquid Glass Action Bar (hidden in Clean OCR Focus Mode!)
         AnimatedVisibility(
-            visible = chromeVisible,
+            visible = showNormalChrome,
             enter = fadeIn(tween(180)),
             exit = fadeOut(tween(150)),
             modifier = Modifier
@@ -597,13 +672,32 @@ fun ViewerScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Horizontal photo filmstrip scrubber — fixed-slot layout + continuous 1:1 pager-offset sync
-                // (100% symmetrical butter-smooth glide when swiping BOTH left and right, zero reflow stutter!)
-                if (!currentItem.isVideo && items.size > 1) {
+                // Apple iOS 26 Filmstrip Scrubber for BOTH Photos & Videos:
+                // Appears on open & when swiping with elastic liquid bounce, auto-hides after 2.8s idle!
+                AnimatedVisibility(
+                    visible = showFilmstrip && items.size > 1,
+                    enter = fadeIn(tween(180)) + expandVertically(
+                        expandFrom = Alignment.Bottom,
+                        animationSpec = spring(dampingRatio = 0.58f, stiffness = 300f)
+                    ) + slideInVertically(
+                        initialOffsetY = { it / 2 },
+                        animationSpec = spring(dampingRatio = 0.58f, stiffness = 300f)
+                    ),
+                    exit = fadeOut(tween(200)) + shrinkVertically(
+                        shrinkTowards = Alignment.Bottom,
+                        animationSpec = spring(dampingRatio = 0.86f, stiffness = 340f)
+                    ) + slideOutVertically(
+                        targetOffsetY = { it / 2 },
+                        animationSpec = spring(dampingRatio = 0.86f, stiffness = 340f)
+                    )
+                ) {
                     val stripState = rememberLazyListState(
                         initialFirstVisibleItemIndex = initialIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0))
                     )
                     val isUserDraggingStrip by stripState.interactionSource.collectIsDraggedAsState()
+                    LaunchedEffect(isUserDraggingStrip) {
+                        isDraggingFilmstrip = isUserDraggingStrip
+                    }
                     var isProgrammaticStripScroll by remember { mutableStateOf(false) }
                     val slotWidthDp = 46.dp
                     val slotGapDp = 6.dp
@@ -732,8 +826,8 @@ fun ViewerScreen(
                         .padding(horizontal = 16.dp)
                 ) {
                     val isWideScreen = maxWidth >= 380.dp
-                    val orbSize = if (isWideScreen) 54.dp else 52.dp
-                    val orbIconSize = if (isWideScreen) 29.dp else 27.dp
+                    val orbSize = if (isWideScreen) 58.dp else 54.dp
+                    val orbIconSize = if (isWideScreen) 30.dp else 28.dp
                     val maxCenterWidth = (maxWidth - orbSize * 2 - 20.dp).coerceAtLeast(172.dp)
                     val pillHPad = 8.dp
                     val slotWidth = ((maxCenterWidth - pillHPad * 2) / 3.6f).coerceIn(44.dp, 54.dp)
@@ -1216,218 +1310,293 @@ fun ViewerScreen(
             )
         }
 
-        // Live Text OCR interactive text block highlights over the displayed photo/frame
+        // Google Lens-style Floating Selection Toolbar + Bottom Quick-Action OCR Menu
         val activeOcr = ocrResult
         if (liveTextActive && activeOcr != null && activeOcr.hasText) {
-            BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.18f))
-            ) {
-                val cw = constraints.maxWidth.toFloat().coerceAtLeast(1f)
-                val ch = constraints.maxHeight.toFloat().coerceAtLeast(1f)
-                val imgAspect = if (currentItem.width > 0 && currentItem.height > 0) {
-                    currentItem.width.toFloat() / currentItem.height.toFloat()
-                } else {
-                    cw / ch
-                }
-                val containerAspect = cw / ch
-                val drawW: Float
-                val drawH: Float
-                val originX: Float
-                val originY: Float
-                if (imgAspect > containerAspect) {
-                    drawW = cw
-                    drawH = cw / imgAspect
-                    originX = 0f
-                    originY = (ch - drawH) / 2f
-                } else {
-                    drawH = ch
-                    drawW = ch * imgAspect
-                    originX = (cw - drawW) / 2f
-                    originY = 0f
-                }
-                val densityLocal = LocalDensity.current
+            val isIdLang = strings.language == com.app.framr.data.AppLanguage.INDONESIAN
+            val ocrWords = activeOcr.words
+            val hasWordSel = ocrSelStart >= 0 && ocrSelEnd >= 0 && ocrWords.isNotEmpty()
+            val selMin = if (hasWordSel) minOf(ocrSelStart, ocrSelEnd).coerceIn(0, ocrWords.lastIndex) else -1
+            val selMax = if (hasWordSel) maxOf(ocrSelStart, ocrSelEnd).coerceIn(0, ocrWords.lastIndex) else -1
 
-                activeOcr.blocks.forEach { blk ->
-                    val isSel = blk.id in selectedOcrBlockIds
-                    val bx = originX + blk.normLeft * drawW
-                    val by = originY + blk.normTop * drawH
-                    val bw = ((blk.normRight - blk.normLeft) * drawW).coerceAtLeast(24f)
-                    val bh = ((blk.normBottom - blk.normTop) * drawH).coerceAtLeast(18f)
-                    Box(
-                        modifier = Modifier
-                            .offset { IntOffset(bx.toInt(), by.toInt()) }
-                            .size(
-                                width = with(densityLocal) { bw.toDp() },
-                                height = with(densityLocal) { bh.toDp() }
-                            )
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(
-                                if (isSel) Color(0xFF4285F4).copy(alpha = 0.42f)
-                                else Color.White.copy(alpha = 0.24f)
-                            )
-                            .border(
-                                width = if (isSel) 0.9.dp else 0.dp,
-                                color = if (isSel) Color(0xFF8AB4F8).copy(alpha = 0.80f) else Color.Transparent,
-                                shape = RoundedCornerShape(4.dp)
-                            )
-                            .clickable {
-                                selectedOcrBlockIds = if (isSel) {
-                                    selectedOcrBlockIds - blk.id
-                                } else {
-                                    selectedOcrBlockIds + blk.id
-                                }
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            }
-                    )
+            val selectedText = remember(activeOcr, selMin, selMax) {
+                if (selMin < 0 || selMax < 0 || ocrWords.isEmpty()) ""
+                else {
+                    val sb = StringBuilder()
+                    var prevLine = -1
+                    for (i in selMin..selMax) {
+                        val w = ocrWords[i]
+                        if (sb.isNotEmpty()) {
+                            sb.append(if (w.lineId != prevLine) "\n" else " ")
+                        }
+                        sb.append(w.text)
+                        prevLine = w.lineId
+                    }
+                    sb.toString()
                 }
+            }
 
-                // Live Text floating Liquid Glass action bar (Copy / Copy All / Select Words / Smart Actions)
-                val chosenText = remember(activeOcr, selectedOcrBlockIds) {
-                    if (selectedOcrBlockIds.isEmpty()) activeOcr.fullText
-                    else activeOcr.blocks.filter { it.id in selectedOcrBlockIds }.joinToString("\n") { it.text }
-                }
-                var showOcrMenu by remember(currentItem.uri, liveTextActive) { mutableStateOf(false) }
-                LaunchedEffect(menuDismissNonce) {
-                    if (menuDismissNonce > 0) showOcrMenu = false
-                }
-                val ocrChevronRot by animateFloatAsState(
-                    targetValue = if (showOcrMenu) 180f else 0f,
-                    animationSpec = spring(dampingRatio = 0.56f, stiffness = 360f),
-                    label = "ocrMenuChevron"
-                )
-
-                // Real GPU AGSL smin() Liquid Metaball Upward Separation OCR Menu!
-                LiquidMetaballUpwardMenu(
-                    expanded = showOcrMenu,
-                    hazeState = hazeState,
-                    liquidGlassEnabled = liquidGlassEnabled,
-                    reduceDynamicBlur = reduceDynamicBlur,
-                    menuWidth = 226.dp,
-                    pillHeight = 44.dp,
-                    darkOverride = true,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 148.dp),
-                    menuContent = {
-                            GlassMenuRow(
-                                icon = Icons.Rounded.ContentCopy,
-                                label = if (selectedOcrBlockIds.isNotEmpty()) strings.copy else strings.copyAll,
-                                tint = Color(0xFF64D2FF)
-                            ) {
-                                showOcrMenu = false
-                                clipboardManager.setText(AnnotatedString(chosenText))
-                                Toast.makeText(context, strings.copiedTextToast, Toast.LENGTH_SHORT).show()
-                                liveTextActive = false
-                                selectedOcrBlockIds = emptySet()
-                            }
-                            GlassMenuRow(
-                                icon = Icons.Rounded.TextFields,
-                                label = strings.selectWords
-                            ) {
-                                showOcrMenu = false
-                                showWordSelectSheet = true
-                            }
-                            GlassMenuRow(
-                                icon = Icons.Rounded.Translate,
-                                label = strings.translate
-                            ) {
-                                showOcrMenu = false
-                                val encoded = Uri.encode(chosenText.take(600))
-                                val targetLang = if (strings.language == com.app.framr.data.AppLanguage.INDONESIAN) "id" else "en"
-                                val url = "https://translate.google.com/?sl=auto&tl=$targetLang&text=$encoded&op=translate"
-                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-                            }
-                            activeOcr.urls.firstOrNull()?.let { url ->
-                                HorizontalDivider(
-                                    color = Color.White.copy(alpha = 0.12f),
-                                    thickness = 0.5.dp,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)
-                                )
-                                GlassMenuRow(
-                                    icon = Icons.Rounded.OpenInBrowser,
-                                    label = strings.openLink
-                                ) {
-                                    showOcrMenu = false
-                                    val fixed = if (url.startsWith("http")) url else "https://$url"
-                                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(fixed))) }
-                                }
-                            }
-                            activeOcr.phones.firstOrNull()?.let { phone ->
-                                GlassMenuRow(
-                                    icon = Icons.Rounded.Phone,
-                                    label = strings.callOrChat
-                                ) {
-                                    showOcrMenu = false
-                                    runCatching { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone"))) }
-                                }
-                            }
-                            activeOcr.emails.firstOrNull()?.let { mail ->
-                                GlassMenuRow(
-                                    icon = Icons.Rounded.Email,
-                                    label = strings.sendEmail
-                                ) {
-                                    showOcrMenu = false
-                                    runCatching { context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$mail"))) }
-                                }
-                            }
-
+            // Paused Video Frame OCR fallback (photos render 1:1 zoom-synced OCR directly inside ZoomablePhotoPage)
+            if (currentItem.isVideo && ocrWords.isNotEmpty()) {
+                GoogleLensOcrWordCanvas(
+                    itemWidth = currentItem.width,
+                    itemHeight = currentItem.height,
+                    words = ocrWords,
+                    selStart = selMin,
+                    selEnd = selMax,
+                    scale = 1f,
+                    offsetX = 0f,
+                    offsetY = 0f,
+                    onSelectionChange = { st, en ->
+                        ocrSelStart = st
+                        ocrSelEnd = en
                     },
-                    triggerPill = {
-                        Row(
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+
+            // Floating Google Lens Selection Action Bar (Salin · Terjemahkan · Pilih Semua)
+            if (hasWordSel && selectedText.isNotBlank()) {
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val cw = constraints.maxWidth.toFloat().coerceAtLeast(1f)
+                    val ch = constraints.maxHeight.toFloat().coerceAtLeast(1f)
+                    val imgAspect = if (currentItem.width > 0 && currentItem.height > 0) {
+                        currentItem.width.toFloat() / currentItem.height.toFloat()
+                    } else cw / ch
+                    val containerAspect = cw / ch
+                    val drawW = if (imgAspect > containerAspect) cw else ch * imgAspect
+                    val drawH = if (imgAspect > containerAspect) cw / imgAspect else ch
+                    val originY = (ch - drawH) * 0.5f
+
+                    val s = if (currentItem.isVideo) 1f else photoScaleState.floatValue
+                    val ty = if (currentItem.isVideo) 0f else photoOffsetYState.floatValue
+                    val firstWord = ocrWords[selMin]
+                    val baseTopY = originY + firstWord.normTop * drawH
+                    val screenTopY = ch * 0.5f + (baseTopY - ch * 0.5f) * s + ty
+
+                    val densityLocal = LocalDensity.current
+                    val minTopPx = with(densityLocal) { 104.dp.toPx() }
+                    val maxTopPx = (ch - with(densityLocal) { 156.dp.toPx() }).coerceAtLeast(minTopPx)
+                    val pillOffsetY = (screenTopY - with(densityLocal) { 64.dp.toPx() }).coerceIn(minTopPx, maxTopPx)
+
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .offset { IntOffset(0, pillOffsetY.toInt()) }
+                            .shadow(18.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.55f))
+                            .clip(CircleShape)
+                            .background(Color(0xFF1F2125).copy(alpha = 0.95f))
+                            .border(0.6.dp, Color.White.copy(alpha = 0.18f), CircleShape)
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = if (isIdLang) "Salin" else "Copy",
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
                             modifier = Modifier
-                                .height(44.dp)
-                                .liquidElasticInteractive(maxDragDp = 8.dp) {
-                                    showOcrMenu = !showOcrMenu
+                                .clip(CircleShape)
+                                .clickable {
+                                    clipboardManager.setText(AnnotatedString(selectedText))
+                                    Toast.makeText(context, strings.copiedTextToast, Toast.LENGTH_SHORT).show()
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    ocrSelStart = -1
+                                    ocrSelEnd = -1
                                 }
-                                .shadow(14.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.45f))
-                                .liquidGlass(
-                                    hazeState = hazeState,
-                                    liquidGlassEnabled = liquidGlassEnabled,
-                                    reduceDynamicBlur = reduceDynamicBlur,
-                                    shape = CircleShape,
-                                    darkOverride = true
-                                )
-                                .padding(horizontal = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = IosIcons.LiveText,
-                                contentDescription = null,
-                                tint = Color(0xFF64D2FF),
-                                modifier = Modifier.size(18.dp)
+                                .padding(horizontal = 14.dp, vertical = 9.dp)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .width(0.8.dp)
+                                .height(18.dp)
+                                .background(Color.White.copy(alpha = 0.16f))
+                        )
+                        Text(
+                            text = if (isIdLang) "Terjemahkan" else "Translate",
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable {
+                                    val encoded = Uri.encode(selectedText.take(600))
+                                    val targetLang = if (isIdLang) "id" else "en"
+                                    val url = "https://translate.google.com/?sl=auto&tl=$targetLang&text=$encoded&op=translate"
+                                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                                }
+                                .padding(horizontal = 14.dp, vertical = 9.dp)
+                        )
+                        if (selMin > 0 || selMax < ocrWords.lastIndex) {
+                            Box(
+                                modifier = Modifier
+                                    .width(0.8.dp)
+                                    .height(18.dp)
+                                    .background(Color.White.copy(alpha = 0.16f))
                             )
                             Text(
-                                text = if (selectedOcrBlockIds.isNotEmpty()) {
-                                    strings.liveTextSelectedCount(selectedOcrBlockIds.size)
-                                } else {
-                                    strings.liveText
-                                },
-                                color = Color.White,
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1
-                            )
-                            Icon(
-                                imageVector = Icons.Rounded.KeyboardArrowUp,
-                                contentDescription = null,
-                                tint = Color.White.copy(alpha = 0.82f),
+                                text = if (isIdLang) "Pilih Semua" else "Select All",
+                                color = Color(0xFF8AB4F8),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
                                 modifier = Modifier
-                                    .size(18.dp)
-                                    .graphicsLayer { rotationZ = ocrChevronRot }
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        ocrSelStart = 0
+                                        ocrSelEnd = ocrWords.lastIndex
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 9.dp)
                             )
                         }
                     }
-                )
+                }
             }
+
+            // Bottom Quick-Action OCR Menu (Salin Semua, Salin No. Telp, Kunjungi Situs, Kirim Email, Terjemahkan)
+            var showOcrMenu by remember(currentItem.uri, liveTextActive) { mutableStateOf(false) }
+            LaunchedEffect(menuDismissNonce) {
+                if (menuDismissNonce > 0) showOcrMenu = false
+            }
+            val ocrChevronRot by animateFloatAsState(
+                targetValue = if (showOcrMenu) 180f else 0f,
+                animationSpec = spring(dampingRatio = 0.56f, stiffness = 360f),
+                label = "ocrMenuChevron"
+            )
+
+            LiquidMetaballUpwardMenu(
+                expanded = showOcrMenu,
+                hazeState = hazeState,
+                liquidGlassEnabled = liquidGlassEnabled,
+                reduceDynamicBlur = reduceDynamicBlur,
+                menuWidth = 236.dp,
+                pillHeight = 46.dp,
+                darkOverride = true,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 28.dp),
+                menuContent = {
+                    GlassMenuRow(
+                        icon = Icons.Rounded.ContentCopy,
+                        label = strings.copyAll,
+                        tint = Color(0xFF64D2FF)
+                    ) {
+                        showOcrMenu = false
+                        clipboardManager.setText(AnnotatedString(activeOcr.fullText))
+                        Toast.makeText(context, strings.copiedTextToast, Toast.LENGTH_SHORT).show()
+                        liveTextActive = false
+                        ocrSelStart = -1
+                        ocrSelEnd = -1
+                    }
+                    activeOcr.phones.firstOrNull()?.let { phone ->
+                        GlassMenuRow(
+                            icon = Icons.Rounded.Phone,
+                            label = if (isIdLang) "Salin No. Telp" else "Copy Phone"
+                        ) {
+                            showOcrMenu = false
+                            clipboardManager.setText(AnnotatedString(phone))
+                            Toast.makeText(
+                                context,
+                                if (isIdLang) "No. telp disalin: $phone" else "Copied phone: $phone",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+                    activeOcr.urls.firstOrNull()?.let { url ->
+                        GlassMenuRow(
+                            icon = Icons.Rounded.OpenInBrowser,
+                            label = if (isIdLang) "Kunjungi Situs" else "Visit Site"
+                        ) {
+                            showOcrMenu = false
+                            val fixed = if (url.startsWith("http")) url else "https://$url"
+                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(fixed))) }
+                        }
+                    }
+                    activeOcr.emails.firstOrNull()?.let { mail ->
+                        GlassMenuRow(
+                            icon = Icons.Rounded.Email,
+                            label = strings.sendEmail
+                        ) {
+                            showOcrMenu = false
+                            runCatching { context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$mail"))) }
+                        }
+                    }
+                    HorizontalDivider(
+                        color = Color.White.copy(alpha = 0.12f),
+                        thickness = 0.5.dp,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)
+                    )
+                    GlassMenuRow(
+                        icon = Icons.Rounded.Translate,
+                        label = strings.translate
+                    ) {
+                        showOcrMenu = false
+                        val txtToTranslate = if (selectedText.isNotBlank()) selectedText else activeOcr.fullText
+                        val encoded = Uri.encode(txtToTranslate.take(600))
+                        val targetLang = if (isIdLang) "id" else "en"
+                        val url = "https://translate.google.com/?sl=auto&tl=$targetLang&text=$encoded&op=translate"
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                    }
+                },
+                triggerPill = {
+                    Row(
+                        modifier = Modifier
+                            .height(46.dp)
+                            .liquidElasticInteractive(maxDragDp = 8.dp) {
+                                showOcrMenu = !showOcrMenu
+                            }
+                            .shadow(14.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.45f))
+                            .liquidGlass(
+                                hazeState = hazeState,
+                                liquidGlassEnabled = liquidGlassEnabled,
+                                reduceDynamicBlur = reduceDynamicBlur,
+                                shape = CircleShape,
+                                darkOverride = true
+                            )
+                            .padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = IosIcons.LiveText,
+                            contentDescription = null,
+                            tint = Color(0xFF64D2FF),
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = if (isIdLang) "Aksi Cepat" else "Quick Actions",
+                            color = Color.White,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.KeyboardArrowUp,
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.82f),
+                            modifier = Modifier
+                                .size(18.dp)
+                                .graphicsLayer { rotationZ = ocrChevronRot }
+                        )
+                    }
+                }
+            )
         }
 
-        // Floating iOS Live Text Liquid Glass orb (bottom-right above filmstrip/video bar — ONLY appears when text is detected!)
+        // Floating iOS Live Text Liquid Glass orb — stays visible cleanly at bottom-right in OCR Focus Mode!
+        val ocrOrbBottomPad by animateDpAsState(
+            targetValue = when {
+                liveTextActive -> 28.dp
+                currentItem.isVideo -> 158.dp
+                else -> 152.dp
+            },
+            animationSpec = spring(dampingRatio = 0.68f, stiffness = 340f),
+            label = "ocrOrbBottomPad"
+        )
         AnimatedVisibility(
-            visible = chromeVisible && !showHdUpscale && ocrResult?.hasText == true,
+            visible = (chromeVisible || liveTextActive) && !showHdUpscale && ocrResult?.hasText == true,
             enter = fadeIn(tween(180)) + scaleIn(
                 initialScale = 0.78f,
                 animationSpec = spring(dampingRatio = 0.66f, stiffness = 420f)
@@ -1436,7 +1605,7 @@ fun ViewerScreen(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .navigationBarsPadding()
-                .padding(end = 18.dp, bottom = if (currentItem.isVideo) 158.dp else 152.dp)
+                .padding(end = 18.dp, bottom = ocrOrbBottomPad)
         ) {
             GlassCircleButton(
                 icon = IosIcons.LiveText,
@@ -1444,7 +1613,7 @@ fun ViewerScreen(
                 hazeState = hazeState,
                 liquidGlassEnabled = liquidGlassEnabled,
                 reduceDynamicBlur = reduceDynamicBlur,
-                darkOverride = isDarkTheme,
+                darkOverride = if (liveTextActive) true else isDarkTheme,
                 size = 54.dp,
                 iconSize = 26.dp,
                 iconTintOverride = if (liveTextActive) Color(0xFF0A84FF) else chromeFg,
@@ -1452,8 +1621,11 @@ fun ViewerScreen(
                     val nextActive = !liveTextActive
                     liveTextActive = nextActive
                     if (!nextActive) {
-                        selectedOcrBlockIds = emptySet()
+                        ocrSelStart = -1
+                        ocrSelEnd = -1
                     } else {
+                        showMoreMenu = false
+                        showSpeedPicker = false
                         scope.launch {
                             isAiScanning = true
                             try {
@@ -1521,7 +1693,7 @@ fun ViewerScreen(
                 .padding(
                     start = if (isViewerLandscape) 0.dp else 16.dp,
                     end = if (isViewerLandscape) (if (ocrResult?.hasText == true) 72.dp else 16.dp) else 0.dp,
-                    bottom = if (isViewerLandscape) 154.dp else 160.dp
+                    bottom = if (isViewerLandscape) 154.dp else (if (showFilmstrip && items.size > 1) 226.dp else 168.dp)
                 )
         ) {
             GlassCircleButton(
@@ -1616,18 +1788,36 @@ fun ViewerScreen(
 @Composable
 private fun ZoomablePhotoPage(
     item: MediaItem,
+    liveTextActive: Boolean = false,
+    ocrWords: List<OcrWord> = emptyList(),
+    ocrSelStart: Int = -1,
+    ocrSelEnd: Int = -1,
+    onOcrSelectionChange: (Int, Int) -> Unit = { _, _ -> },
+    onTransformChange: (Float, Float, Float) -> Unit = { _, _, _ -> },
     onZoomChange: (Boolean) -> Unit,
     onTap: () -> Unit,
     onSwipeDownDismiss: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
     val scaleAnim = remember(item.uri) { Animatable(1f) }
     val offsetXAnim = remember(item.uri) { Animatable(0f) }
     val offsetYAnim = remember(item.uri) { Animatable(0f) }
     var isZoomed by remember(item.uri) { mutableStateOf(false) }
 
+    val latestLiveText by rememberUpdatedState(liveTextActive)
+    val latestWords by rememberUpdatedState(ocrWords)
+    val latestSelStart by rememberUpdatedState(ocrSelStart)
+    val latestSelEnd by rememberUpdatedState(ocrSelEnd)
+    val latestOnOcrSel by rememberUpdatedState(onOcrSelectionChange)
+    val latestOnTransform by rememberUpdatedState(onTransformChange)
+
     LaunchedEffect(isZoomed) {
         onZoomChange(isZoomed)
+    }
+
+    LaunchedEffect(scaleAnim.value, offsetXAnim.value, offsetYAnim.value) {
+        latestOnTransform(scaleAnim.value, offsetXAnim.value, offsetYAnim.value)
     }
 
     Box(
@@ -1635,7 +1825,31 @@ private fun ZoomablePhotoPage(
             .fillMaxSize()
             .pointerInput(item.uri) {
                 detectTapGestures(
-                    onTap = { onTap() },
+                    onTap = { tapOffset ->
+                        if (latestLiveText && latestWords.isNotEmpty()) {
+                            val hit = hitTestOcrWord(
+                                screenX = tapOffset.x,
+                                screenY = tapOffset.y,
+                                cw = size.width.toFloat(),
+                                ch = size.height.toFloat(),
+                                itemW = item.width,
+                                itemH = item.height,
+                                scale = scaleAnim.value,
+                                offsetX = offsetXAnim.value,
+                                offsetY = offsetYAnim.value,
+                                words = latestWords,
+                                maxSnapDistPx = 18.dp.toPx()
+                            )
+                            if (hit >= 0) {
+                                latestOnOcrSel(hit, hit)
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            } else if (latestSelStart >= 0) {
+                                latestOnOcrSel(-1, -1)
+                            }
+                        } else {
+                            onTap()
+                        }
+                    },
                     onDoubleTap = { tapOffset ->
                         val curScale = scaleAnim.value
                         val zoomSpec = spring<Float>(dampingRatio = 0.86f, stiffness = 360f)
@@ -1663,29 +1877,145 @@ private fun ZoomablePhotoPage(
                 )
             }
             .pointerInput(item.uri) {
+                val handleHitRadiusPx = 36.dp.toPx()
+                val touchSlopPx = viewConfiguration.touchSlop
                 awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val downTimeMs = System.currentTimeMillis()
+                    val downPos = down.position
+
+                    var dragMode = 0 // 0=none, 1=startHandle, 2=endHandle, 3=longPressSelect, 4=zoomPan
+                    var anchorIdx = -1
+                    var curStart = latestSelStart
+                    var curEnd = latestSelEnd
+                    var lastHapticIdx = -1
+
+                    // Check if user grabbed one of the two Google Lens blue teardrop handles
+                    if (latestLiveText && latestWords.isNotEmpty() && curStart >= 0 && curEnd >= 0) {
+                        val sMin = minOf(curStart, curEnd).coerceIn(0, latestWords.lastIndex)
+                        val sMax = maxOf(curStart, curEnd).coerceIn(0, latestWords.lastIndex)
+                        val (shx, shy) = ocrHandleScreenPos(
+                            word = latestWords[sMin], isStart = true,
+                            cw = size.width.toFloat(), ch = size.height.toFloat(),
+                            itemW = item.width, itemH = item.height,
+                            scale = scaleAnim.value, offsetX = offsetXAnim.value, offsetY = offsetYAnim.value,
+                            handleDropPx = 12.dp.toPx()
+                        )
+                        val (ehx, ehy) = ocrHandleScreenPos(
+                            word = latestWords[sMax], isStart = false,
+                            cw = size.width.toFloat(), ch = size.height.toFloat(),
+                            itemW = item.width, itemH = item.height,
+                            scale = scaleAnim.value, offsetX = offsetXAnim.value, offsetY = offsetYAnim.value,
+                            handleDropPx = 12.dp.toPx()
+                        )
+                        val dStart = kotlin.math.hypot(downPos.x - shx, downPos.y - shy)
+                        val dEnd = kotlin.math.hypot(downPos.x - ehx, downPos.y - ehy)
+                        if (dStart <= handleHitRadiusPx || dEnd <= handleHitRadiusPx) {
+                            curStart = sMin
+                            curEnd = sMax
+                            dragMode = if (dStart <= dEnd) 1 else 2
+                            down.consume()
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                    }
+
                     do {
                         val event = awaitPointerEvent()
-                        val pressedCount = event.changes.count { it.pressed }
-                        val curScale = scaleAnim.value
-                        if (pressedCount >= 2 || curScale > 1.02f) {
-                            val zoom = event.calculateZoom()
-                            val pan = event.calculatePan()
-                            val newScale = (curScale * zoom).coerceIn(1f, 5f)
-                            val maxX = (size.width * (newScale - 1f)) / 2f
-                            val maxY = (size.height * (newScale - 1f)) / 2f
-                            val newX = if (newScale > 1.02f) (offsetXAnim.value + pan.x).coerceIn(-maxX, maxX) else 0f
-                            val newY = if (newScale > 1.02f) (offsetYAnim.value + pan.y).coerceIn(-maxY, maxY) else 0f
-                            val nowZoomed = newScale > 1.02f
-                            if (nowZoomed != isZoomed) isZoomed = nowZoomed
-                            scope.launch {
-                                scaleAnim.snapTo(newScale)
-                                offsetXAnim.snapTo(newX)
-                                offsetYAnim.snapTo(newY)
-                            }
-                            if (pressedCount >= 2 || (curScale > 1.02f && (pan.x != 0f || pan.y != 0f))) {
+                        val pressed = event.changes.filter { it.pressed }
+                        val pressedCount = pressed.size
+
+                        // 2+ fingers ALWAYS switch cleanly to 1:1 pinch-to-zoom & pan!
+                        if (pressedCount >= 2) {
+                            dragMode = 4
+                        }
+
+                        when (dragMode) {
+                            1, 2 -> {
+                                val pos = pressed.firstOrNull()?.position ?: continue
+                                val hit = hitTestOcrWord(
+                                    screenX = pos.x, screenY = pos.y,
+                                    cw = size.width.toFloat(), ch = size.height.toFloat(),
+                                    itemW = item.width, itemH = item.height,
+                                    scale = scaleAnim.value, offsetX = offsetXAnim.value, offsetY = offsetYAnim.value,
+                                    words = latestWords,
+                                    maxSnapDistPx = 120.dp.toPx()
+                                )
+                                if (hit >= 0) {
+                                    if (dragMode == 1) curStart = hit else curEnd = hit
+                                    if (hit != lastHapticIdx) {
+                                        lastHapticIdx = hit
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                    latestOnOcrSel(minOf(curStart, curEnd), maxOf(curStart, curEnd))
+                                }
                                 event.changes.forEach { it.consume() }
+                            }
+                            3 -> {
+                                val pos = pressed.firstOrNull()?.position ?: continue
+                                val hit = hitTestOcrWord(
+                                    screenX = pos.x, screenY = pos.y,
+                                    cw = size.width.toFloat(), ch = size.height.toFloat(),
+                                    itemW = item.width, itemH = item.height,
+                                    scale = scaleAnim.value, offsetX = offsetXAnim.value, offsetY = offsetYAnim.value,
+                                    words = latestWords,
+                                    maxSnapDistPx = 120.dp.toPx()
+                                )
+                                if (hit >= 0 && anchorIdx >= 0) {
+                                    if (hit != lastHapticIdx) {
+                                        lastHapticIdx = hit
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                    latestOnOcrSel(minOf(anchorIdx, hit), maxOf(anchorIdx, hit))
+                                }
+                                event.changes.forEach { it.consume() }
+                            }
+                            else -> {
+                                val firstPos = pressed.firstOrNull()?.position
+                                val elapsed = System.currentTimeMillis() - downTimeMs
+                                val moved = if (firstPos != null) kotlin.math.hypot(firstPos.x - downPos.x, firstPos.y - downPos.y) else 0f
+
+                                // Google Lens Long-Press & Drag across words!
+                                if (dragMode == 0 && pressedCount == 1 && latestLiveText && latestWords.isNotEmpty() && elapsed >= 220L && moved < touchSlopPx * 2.5f && firstPos != null) {
+                                    val hit = hitTestOcrWord(
+                                        screenX = firstPos.x, screenY = firstPos.y,
+                                        cw = size.width.toFloat(), ch = size.height.toFloat(),
+                                        itemW = item.width, itemH = item.height,
+                                        scale = scaleAnim.value, offsetX = offsetXAnim.value, offsetY = offsetYAnim.value,
+                                        words = latestWords,
+                                        maxSnapDistPx = 42.dp.toPx()
+                                    )
+                                    if (hit >= 0) {
+                                        dragMode = 3
+                                        anchorIdx = hit
+                                        lastHapticIdx = hit
+                                        latestOnOcrSel(hit, hit)
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        event.changes.forEach { it.consume() }
+                                        continue
+                                    }
+                                }
+
+                                val curScale = scaleAnim.value
+                                if (pressedCount >= 2 || (curScale > 1.02f && moved > touchSlopPx)) {
+                                    dragMode = 4
+                                    val zoom = event.calculateZoom()
+                                    val pan = event.calculatePan()
+                                    val newScale = (curScale * zoom).coerceIn(1f, 5f)
+                                    val maxX = (size.width * (newScale - 1f)) / 2f
+                                    val maxY = (size.height * (newScale - 1f)) / 2f
+                                    val newX = if (newScale > 1.02f) (offsetXAnim.value + pan.x).coerceIn(-maxX, maxX) else 0f
+                                    val newY = if (newScale > 1.02f) (offsetYAnim.value + pan.y).coerceIn(-maxY, maxY) else 0f
+                                    val nowZoomed = newScale > 1.02f
+                                    if (nowZoomed != isZoomed) isZoomed = nowZoomed
+                                    scope.launch {
+                                        scaleAnim.snapTo(newScale)
+                                        offsetXAnim.snapTo(newX)
+                                        offsetYAnim.snapTo(newY)
+                                    }
+                                    if (pressedCount >= 2 || (curScale > 1.02f && (pan.x != 0f || pan.y != 0f))) {
+                                        event.changes.forEach { it.consume() }
+                                    }
+                                }
                             }
                         }
                     } while (event.changes.any { it.pressed })
@@ -1707,6 +2037,234 @@ private fun ZoomablePhotoPage(
                     translationY = offsetYAnim.value
                 }
         )
+
+        // 1:1 Zoom & Pan-Synced Google Lens Word Highlights + Two Blue Teardrop Handles!
+        if (liveTextActive && ocrWords.isNotEmpty()) {
+            GoogleLensOcrWordCanvas(
+                itemWidth = item.width,
+                itemHeight = item.height,
+                words = ocrWords,
+                selStart = ocrSelStart,
+                selEnd = ocrSelEnd,
+                scale = scaleAnim.value,
+                offsetX = offsetXAnim.value,
+                offsetY = offsetYAnim.value,
+                onSelectionChange = null,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+    }
+}
+
+private fun computeImageDrawRect(cw: Float, ch: Float, itemW: Int, itemH: Int): FloatArray {
+    val safeCw = cw.coerceAtLeast(1f)
+    val safeCh = ch.coerceAtLeast(1f)
+    val imgAspect = if (itemW > 0 && itemH > 0) itemW.toFloat() / itemH.toFloat() else safeCw / safeCh
+    val containerAspect = safeCw / safeCh
+    val drawW: Float
+    val drawH: Float
+    if (imgAspect > containerAspect) {
+        drawW = safeCw
+        drawH = safeCw / imgAspect
+    } else {
+        drawH = safeCh
+        drawW = safeCh * imgAspect
+    }
+    val originX = (safeCw - drawW) * 0.5f
+    val originY = (safeCh - drawH) * 0.5f
+    return floatArrayOf(originX, originY, drawW, drawH)
+}
+
+private fun ocrHandleScreenPos(
+    word: OcrWord,
+    isStart: Boolean,
+    cw: Float,
+    ch: Float,
+    itemW: Int,
+    itemH: Int,
+    scale: Float,
+    offsetX: Float,
+    offsetY: Float,
+    handleDropPx: Float
+): Pair<Float, Float> {
+    val rect = computeImageDrawRect(cw, ch, itemW, itemH)
+    val ox = rect[0]; val oy = rect[1]; val dw = rect[2]; val dh = rect[3]
+    val bx = ox + (if (isStart) word.normLeft else word.normRight) * dw
+    val by = oy + word.normBottom * dh
+    val sx = cw * 0.5f + (bx - cw * 0.5f) * scale + offsetX
+    val sy = ch * 0.5f + (by - ch * 0.5f) * scale + offsetY + handleDropPx
+    return sx to sy
+}
+
+private fun hitTestOcrWord(
+    screenX: Float,
+    screenY: Float,
+    cw: Float,
+    ch: Float,
+    itemW: Int,
+    itemH: Int,
+    scale: Float,
+    offsetX: Float,
+    offsetY: Float,
+    words: List<OcrWord>,
+    maxSnapDistPx: Float
+): Int {
+    if (words.isEmpty()) return -1
+    val safeScale = scale.coerceAtLeast(0.01f)
+    val baseX = cw * 0.5f + (screenX - offsetX - cw * 0.5f) / safeScale
+    val baseY = ch * 0.5f + (screenY - offsetY - ch * 0.5f) / safeScale
+    val rect = computeImageDrawRect(cw, ch, itemW, itemH)
+    val ox = rect[0]; val oy = rect[1]; val dw = rect[2]; val dh = rect[3]
+    val maxDistBase = maxSnapDistPx / safeScale
+
+    var bestIdx = -1
+    var bestDist = Float.MAX_VALUE
+    for (i in words.indices) {
+        val w = words[i]
+        val l = ox + w.normLeft * dw
+        val t = oy + w.normTop * dh
+        val r = ox + w.normRight * dw
+        val b = oy + w.normBottom * dh
+        val dx = when {
+            baseX < l -> l - baseX
+            baseX > r -> baseX - r
+            else -> 0f
+        }
+        val dy = when {
+            baseY < t -> t - baseY
+            baseY > b -> baseY - b
+            else -> 0f
+        }
+        val dist = kotlin.math.hypot(dx, dy)
+        if (dist <= maxDistBase && dist < bestDist) {
+            bestDist = dist
+            bestIdx = i
+        }
+    }
+    return bestIdx
+}
+
+@Composable
+private fun GoogleLensOcrWordCanvas(
+    itemWidth: Int,
+    itemHeight: Int,
+    words: List<OcrWord>,
+    selStart: Int,
+    selEnd: Int,
+    scale: Float,
+    offsetX: Float,
+    offsetY: Float,
+    onSelectionChange: ((Int, Int) -> Unit)?,
+    modifier: Modifier = Modifier
+) {
+    val haptic = LocalHapticFeedback.current
+    val latestWords by rememberUpdatedState(words)
+    val latestSelStart by rememberUpdatedState(selStart)
+    val latestSelEnd by rememberUpdatedState(selEnd)
+
+    val gestureMod = if (onSelectionChange != null) {
+        Modifier.pointerInput(words) {
+            detectTapGestures { pos ->
+                val hit = hitTestOcrWord(
+                    pos.x, pos.y, size.width.toFloat(), size.height.toFloat(),
+                    itemWidth, itemHeight, 1f, 0f, 0f, latestWords, 20.dp.toPx()
+                )
+                if (hit >= 0) {
+                    onSelectionChange(hit, hit)
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                } else if (latestSelStart >= 0) {
+                    onSelectionChange(-1, -1)
+                }
+            }
+        }
+    } else Modifier
+
+    Canvas(modifier = modifier.then(gestureMod)) {
+        val cw = size.width
+        val ch = size.height
+        if (cw <= 1f || ch <= 1f) return@Canvas
+
+        // Subtle dark focus scrim so white/blue text highlights pop like Google Lens
+        drawRect(color = Color.Black.copy(alpha = 0.16f))
+
+        val rect = computeImageDrawRect(cw, ch, itemWidth, itemHeight)
+        val ox = rect[0]; val oy = rect[1]; val dw = rect[2]; val dh = rect[3]
+        val hasSel = selStart >= 0 && selEnd >= 0 && words.isNotEmpty()
+        val sMin = if (hasSel) minOf(selStart, selEnd).coerceIn(0, words.lastIndex) else -1
+        val sMax = if (hasSel) maxOf(selStart, selEnd).coerceIn(0, words.lastIndex) else -1
+        val padPx = 2.dp.toPx()
+        val cornerPx = 4.dp.toPx()
+
+        for (i in words.indices) {
+            val w = words[i]
+            val bl = ox + w.normLeft * dw
+            val bt = oy + w.normTop * dh
+            val br = ox + w.normRight * dw
+            val bb = oy + w.normBottom * dh
+
+            val sl = cw * 0.5f + (bl - cw * 0.5f) * scale + offsetX - padPx
+            val st = ch * 0.5f + (bt - ch * 0.5f) * scale + offsetY - padPx
+            val sr = cw * 0.5f + (br - cw * 0.5f) * scale + offsetX + padPx
+            val sb = ch * 0.5f + (bb - ch * 0.5f) * scale + offsetY + padPx
+            val boxW = (sr - sl).coerceAtLeast(6f)
+            val boxH = (sb - st).coerceAtLeast(6f)
+
+            val isSelected = hasSel && i in sMin..sMax
+            drawRoundRect(
+                color = if (isSelected) Color(0xFF4285F4).copy(alpha = 0.44f) else Color.White.copy(alpha = 0.24f),
+                topLeft = Offset(sl, st),
+                size = androidx.compose.ui.geometry.Size(boxW, boxH),
+                cornerRadius = CornerRadius(cornerPx, cornerPx)
+            )
+            if (isSelected) {
+                drawRoundRect(
+                    color = Color(0xFF8AB4F8).copy(alpha = 0.82f),
+                    topLeft = Offset(sl, st),
+                    size = androidx.compose.ui.geometry.Size(boxW, boxH),
+                    cornerRadius = CornerRadius(cornerPx, cornerPx),
+                    style = Stroke(width = 1.dp.toPx())
+                )
+            }
+        }
+
+        // Draw two Google Lens-style Blue Teardrop Selection Handles (constant ergonomic size regardless of zoom!)
+        if (hasSel) {
+            val r = 11.dp.toPx()
+            val startW = words[sMin]
+            val endW = words[sMax]
+            val sTipX = cw * 0.5f + ((ox + startW.normLeft * dw) - cw * 0.5f) * scale + offsetX
+            val sTipY = ch * 0.5f + ((oy + startW.normBottom * dh) - ch * 0.5f) * scale + offsetY + 2.dp.toPx()
+            val eTipX = cw * 0.5f + ((ox + endW.normRight * dw) - cw * 0.5f) * scale + offsetX
+            val eTipY = ch * 0.5f + ((oy + endW.normBottom * dh) - ch * 0.5f) * scale + offsetY + 2.dp.toPx()
+
+            // Start handle (teardrop pointing up-right toward start word edge)
+            val sCx = sTipX - r * 0.72f
+            val sCy = sTipY + r * 0.92f
+            drawCircle(color = Color.Black.copy(alpha = 0.30f), radius = r + 1.5.dp.toPx(), center = Offset(sCx, sCy + 2.dp.toPx()))
+            val sDrop = Path().apply {
+                moveTo(sTipX, sTipY)
+                lineTo(sCx + r * 0.92f, sCy - r * 0.15f)
+                lineTo(sCx - r * 0.15f, sCy - r * 0.92f)
+                close()
+            }
+            drawPath(sDrop, color = Color(0xFF4285F4))
+            drawCircle(color = Color(0xFF4285F4), radius = r, center = Offset(sCx, sCy))
+            drawCircle(color = Color.White.copy(alpha = 0.35f), radius = r, center = Offset(sCx, sCy), style = Stroke(width = 1.dp.toPx()))
+
+            // End handle (teardrop pointing up-left toward end word edge)
+            val eCx = eTipX + r * 0.72f
+            val eCy = eTipY + r * 0.92f
+            drawCircle(color = Color.Black.copy(alpha = 0.30f), radius = r + 1.5.dp.toPx(), center = Offset(eCx, eCy + 2.dp.toPx()))
+            val eDrop = Path().apply {
+                moveTo(eTipX, eTipY)
+                lineTo(eCx + r * 0.15f, eCy - r * 0.92f)
+                lineTo(eCx - r * 0.92f, eCy - r * 0.15f)
+                close()
+            }
+            drawPath(eDrop, color = Color(0xFF4285F4))
+            drawCircle(color = Color(0xFF4285F4), radius = r, center = Offset(eCx, eCy))
+            drawCircle(color = Color.White.copy(alpha = 0.35f), radius = r, center = Offset(eCx, eCy), style = Stroke(width = 1.dp.toPx()))
+        }
     }
 }
 
@@ -1725,6 +2283,7 @@ private fun CustomGlassVideoPlayer(
     playbackSpeed: Float,
     videoSeekSeconds: Int,
     chromeVisible: Boolean,
+    filmstripVisible: Boolean = false,
     hazeState: HazeState,
     liquidGlassEnabled: Boolean,
     reduceDynamicBlur: Boolean,
@@ -2097,7 +2656,13 @@ private fun CustomGlassVideoPlayer(
                 }
             }
 
-            // Sleek iOS 26/27 Floating Refractive Liquid Glass Video Control Bar (same glass as main dock!)
+            val scrubberBottomPad by animateDpAsState(
+                targetValue = if (filmstripVisible) 154.dp else 96.dp,
+                animationSpec = spring(dampingRatio = 0.62f, stiffness = 310f),
+                label = "videoScrubberBottomPad"
+            )
+
+            // Authentic Apple iOS 26 Floating Liquid Glass Video Control Bar (taller pill, no idle timestamps!)
             AnimatedVisibility(
                 visible = chromeVisible || isScrubbing,
                 enter = fadeIn(tween(150)),
@@ -2105,7 +2670,7 @@ private fun CustomGlassVideoPlayer(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
-                    .padding(start = 16.dp, end = 16.dp, bottom = 92.dp)
+                    .padding(start = 16.dp, end = 16.dp, bottom = scrubberBottomPad)
             ) {
                 val shownPos = if (isScrubbing) scrubMs else positionMs
                 val progress = (shownPos.toFloat() / durationMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
@@ -2145,7 +2710,7 @@ private fun CustomGlassVideoPlayer(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(58.dp)
+                            .height(62.dp)
                             .shadow(
                                 elevation = if (isDarkTheme) 18.dp else 6.dp,
                                 shape = CircleShape,
@@ -2160,14 +2725,14 @@ private fun CustomGlassVideoPlayer(
                                 darkOverride = isDarkTheme,
                                 elevatedPopover = !isDarkTheme
                             )
-                            .padding(horizontal = 14.dp),
+                            .padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        // Inline one-handed Play/Pause toggle
+                        // Apple iOS 26 chunky Play/Pause toggle
                         Box(
                             modifier = Modifier
-                                .size(38.dp)
+                                .size(40.dp)
                                 .clip(CircleShape)
                                 .bouncyClickable(pressedScale = 0.84f) {
                                     val p = player ?: return@bouncyClickable
@@ -2189,22 +2754,16 @@ private fun CustomGlassVideoPlayer(
                                 imageVector = if (isPlaying) IosIcons.PauseFill else IosIcons.PlayFill,
                                 contentDescription = if (isPlaying) "Jeda" else "Putar",
                                 tint = barFg,
-                                modifier = Modifier.size(22.dp)
+                                modifier = Modifier.size(24.dp)
                             )
                         }
 
-                        Text(
-                            text = formatTime(shownPos),
-                            color = barFg.copy(alpha = 0.94f),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
-                        )
-
+                        // Apple iOS 26 clean thick pill scrubber (no idle timestamps, no protruding circle knob!)
                         IosScrubberBar(
                             progress = progress,
                             isScrubbing = isScrubbing,
                             tintColor = barFg,
+                            isDarkTheme = isDarkTheme,
                             onScrub = { frac ->
                                 if (!isScrubbing) {
                                     isScrubbing = true
@@ -2222,17 +2781,10 @@ private fun CustomGlassVideoPlayer(
                             modifier = Modifier.weight(1f)
                         )
 
-                        Text(
-                            text = formatTime(durationMs),
-                            color = barMuted,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
-                        )
-
+                        // Apple iOS 26 bold solid speaker icon
                         Box(
                             modifier = Modifier
-                                .size(38.dp)
+                                .size(40.dp)
                                 .clip(CircleShape)
                                 .bouncyClickable(pressedScale = 0.84f) { isMuted = !isMuted },
                             contentAlignment = Alignment.Center
@@ -2241,7 +2793,7 @@ private fun CustomGlassVideoPlayer(
                                 imageVector = if (isMuted) IosIcons.VolumeOff else IosIcons.VolumeOn,
                                 contentDescription = "Suara",
                                 tint = barFg,
-                                modifier = Modifier.size(22.dp)
+                                modifier = Modifier.size(26.dp)
                             )
                         }
                     }
@@ -2337,24 +2889,27 @@ private fun IosScrubberBar(
     progress: Float,
     isScrubbing: Boolean,
     tintColor: Color = Color.White,
+    isDarkTheme: Boolean = true,
     onScrub: (Float) -> Unit,
     onScrubFinished: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // Authentic Apple iOS 26 thick pill scrubber: expands with elastic liquid bounce while dragging, zero protruding dot!
     val trackHeight by animateDpAsState(
-        targetValue = if (isScrubbing) 9.dp else 6.dp,
-        animationSpec = spring(dampingRatio = 0.62f, stiffness = 420f),
+        targetValue = if (isScrubbing) 13.dp else 8.dp,
+        animationSpec = spring(dampingRatio = 0.58f, stiffness = 360f),
         label = "scrubberHeight"
     )
-    val thumbSize by animateDpAsState(
-        targetValue = if (isScrubbing) 16.dp else 10.dp,
-        animationSpec = spring(dampingRatio = 0.60f, stiffness = 420f),
-        label = "scrubberThumb"
-    )
     val clamped = progress.coerceIn(0f, 1f)
+    val trackBg = if (isDarkTheme) tintColor.copy(alpha = 0.22f) else tintColor.copy(alpha = 0.14f)
+    val fillBg = if (isDarkTheme) {
+        tintColor.copy(alpha = if (isScrubbing) 0.96f else 0.78f)
+    } else {
+        tintColor.copy(alpha = if (isScrubbing) 0.72f else 0.48f)
+    }
     BoxWithConstraints(
         modifier = modifier
-            .height(34.dp)
+            .height(38.dp)
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -2381,25 +2936,16 @@ private fun IosScrubberBar(
                 .fillMaxWidth()
                 .height(trackHeight)
                 .clip(CircleShape)
-                .background(tintColor.copy(alpha = 0.24f))
+                .background(trackBg)
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(clamped)
+                    .fillMaxWidth(clamped.coerceAtLeast(if (clamped > 0f) 0.02f else 0f))
                     .fillMaxHeight()
                     .clip(CircleShape)
-                    .background(tintColor)
+                    .background(fillBg)
             )
         }
-        val thumbOffsetX = ((maxWidth - thumbSize) * clamped).coerceAtLeast(0.dp)
-        Box(
-            modifier = Modifier
-                .offset(x = thumbOffsetX)
-                .size(thumbSize)
-                .shadow(if (isScrubbing) 8.dp else 3.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.45f))
-                .clip(CircleShape)
-                .background(tintColor)
-        )
     }
 }
 

@@ -109,6 +109,7 @@ import com.app.framr.ui.components.bouncyClickable
 import com.app.framr.ui.components.MainTab
 import com.app.framr.ui.screens.AlbumsScreen
 import com.app.framr.ui.screens.AppearanceScreen
+import com.app.framr.ui.screens.HdManagerScreen
 import com.app.framr.ui.screens.LanguageScreen
 import com.app.framr.ui.screens.LibraryGrid
 import com.app.framr.ui.screens.SearchOverlay
@@ -312,6 +313,7 @@ private fun FramrRoot(
     var pendingPeekTrashItem by remember { mutableStateOf<MediaItem?>(null) }
 
     var showAppearance by remember { mutableStateOf(false) }
+    var showHdManager by remember { mutableStateOf(false) }
     var showLanguage by remember { mutableStateOf(false) }
     var showTrash by remember { mutableStateOf(false) }
     var showVault by remember { mutableStateOf(false) }
@@ -496,6 +498,7 @@ private fun FramrRoot(
             activeSmartCategory != null ||
             activeAlbum != null ||
             showAppearance ||
+            showHdManager ||
             showLanguage ||
             selectedTab != MainTab.LIBRARY
     ) {
@@ -511,6 +514,7 @@ private fun FramrRoot(
             activeAlbum != null -> activeAlbumName = null
             selectedTab != MainTab.LIBRARY -> {
                 showAppearance = false
+                showHdManager = false
                 showLanguage = false
                 selectedTab = MainTab.LIBRARY
             }
@@ -609,6 +613,7 @@ private fun FramrRoot(
                 activeSmartCategory != null -> "sub:smart:${activeSmartCategory.id}"
                 activeAlbum != null -> "sub:album:${activeAlbum.name}"
                 selectedTab == MainTab.SETTINGS && showAppearance -> "sub:appearance"
+                selectedTab == MainTab.SETTINGS && showHdManager -> "sub:hd_manager"
                 selectedTab == MainTab.SETTINGS && showLanguage -> "sub:language"
                 else -> null
             }
@@ -695,7 +700,7 @@ private fun FramrRoot(
                             favorites = settings.favorites,
                             forceSelectionMode = forceSelectionMode,
                             onStartSelectMode = { forceSelectionMode = true },
-                            onOpenSettings = { showAppearance = false; showLanguage = false; selectedTab = MainTab.SETTINGS },
+                            onOpenSettings = { showAppearance = false; showLanguage = false; showHdManager = false; selectedTab = MainTab.SETTINGS },
                             onOpenTrash = { showTrash = true },
                             pinnedAlbums = albums.filter { it.name in settings.pinnedAlbums },
                             onPinnedAlbumClick = { album ->
@@ -819,6 +824,7 @@ private fun FramrRoot(
                             },
                             onOpenAppearance = { showAppearance = true },
                             onOpenLanguage = { showLanguage = true },
+                            onOpenHdManager = { showHdManager = true },
                             onHighRefreshRateChange = { enabled -> scope.launch { prefs.setHighRefreshRate(enabled) } },
                             onOpenTrash = { showTrash = true },
                             onResetDefaults = { showResetSettingsConfirm = true }
@@ -1017,6 +1023,17 @@ private fun FramrRoot(
                             )
                         }
 
+                        route == "sub:hd_manager" -> HdManagerScreen(
+                            liquidGlassEnabled = settings.liquidGlassEnabled,
+                            reduceDynamicBlur = settings.reduceDynamicBlur,
+                            onOpenItem = { item ->
+                                viewerItems = listOf(item)
+                                viewerInitialIndex = 0
+                            },
+                            onMediaChanged = { scope.launch { reloadAll(includeDeepScan = false) } },
+                            onBack = { showHdManager = false }
+                        )
+
                         route == "sub:appearance" -> AppearanceScreen(
                             settings = settings,
                             hazeState = hazeState,
@@ -1096,6 +1113,7 @@ private fun FramrRoot(
                     activeSmartCategoryId = null
                     showAppearance = false
                     showLanguage = false
+                    showHdManager = false
                     selectedPaths = emptySet()
                     forceSelectionMode = false
                     selectedTab = tab

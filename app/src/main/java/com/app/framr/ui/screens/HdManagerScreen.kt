@@ -1,0 +1,685 @@
+package com.app.framr.ui.screens
+
+import android.content.Context
+import android.media.MediaScannerConnection
+import android.net.Uri
+import android.os.Environment
+import android.provider.MediaStore
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.app.framr.data.AppLanguage
+import com.app.framr.data.HdTaskManager
+import com.app.framr.data.HdTaskStatus
+import com.app.framr.data.MediaItem
+import com.app.framr.ui.components.GlassCircleButton
+import com.app.framr.ui.components.IosIcons
+import com.app.framr.ui.components.bouncyClickable
+import com.app.framr.ui.components.liquidGlass
+import com.app.framr.ui.i18n.LocalStrings
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+data class HdHistoryItem(
+    val file: File,
+    val path: String,
+    val name: String,
+    val sizeBytes: Long,
+    val lastModifiedMs: Long
+) {
+    fun toMediaItem(): MediaItem = MediaItem(
+        id = path.hashCode().toLong(),
+        uri = Uri.fromFile(file),
+        path = path,
+        displayName = name,
+        bucketName = "Framr HD",
+        mimeType = if (name.endsWith(".png", ignoreCase = true)) "image/png" else "image/jpeg",
+        isVideo = false,
+        durationMs = 0L,
+        sizeBytes = sizeBytes,
+        width = 0,
+        height = 0,
+        dateModifiedSec = lastModifiedMs / 1000L
+    )
+}
+
+object HdHistoryRepository {
+    private val IMAGE_EXTS = setOf("jpg", "jpeg", "png", "webp")
+
+    suspend fun loadSavedHdFiles(): List<HdHistoryItem> = withContext(Dispatchers.IO) {
+        val picDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
+        val hdDir = File(picDir, "Framr HD")
+        if (!hdDir.exists() || !hdDir.isDirectory) return@withContext emptyList()
+        val files = runCatching { hdDir.listFiles() }.getOrNull().orEmpty()
+        files.asSequence()
+            .filter { it.isFile && !it.name.startsWith(".") && it.extension.lowercase() in IMAGE_EXTS && it.length() > 0L }
+            .map { f ->
+                HdHistoryItem(
+                    file = f,
+                    path = f.absolutePath,
+                    name = f.name,
+                    sizeBytes = f.length(),
+                    lastModifiedMs = f.lastModified()
+                )
+            }
+            .sortedByDescending { it.lastModifiedMs }
+            .toList()
+    }
+
+    suspend fun deleteHdFiles(context: Context, paths: Collection<String>): Int = withContext(Dispatchers.IO) {
+        var deleted = 0
+        val deletedPaths = ArrayList<String>(paths.size)
+        for (p in paths) {
+            val f = File(p)
+            val ok = if (f.exists()) f.delete() else true
+            if (ok) {
+                deleted++
+                deletedPaths.add(p)
+                runCatching {
+                    context.contentResolver.delete(
+                        MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                        "${MediaStore.MediaColumns.DATA} = ?",
+                        arrayOf(p)
+                    )
+                }
+            }
+        }
+        if (deletedPaths.isNotEmpty()) {
+            runCatching {
+                MediaScannerConnection.scanFile(context, deletedPaths.toTypedArray(), null, null)
+            }
+        }
+        deleted
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun HdManagerScreen(
+    liquidGlassEnabled: Boolean,
+    reduceDynamicBlur: Boolean,
+    onOpenItem: (MediaItem) -> Unit,
+    onMediaChanged: () -> Unit,
+    onBack: () -> Unit
+) {
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val strings = LocalStrings.current
+    val isId = strings.language == AppLanguage.INDONESIAN
+
+    val bg = MaterialTheme.colorScheme.background
+    val isDark = bg.luminance() < 0.5f
+    val onBg = MaterialTheme.colorScheme.onBackground
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val cardBg = if (isDark) Color(0xFF1C1C1E) else Color.White
+    val iosBlue = if (isDark) Color(0xFF0A84FF) else Color(0xFF007AFF)
+    val iosRed = Color(0xFFFF453A)
+
+    val pageHazeState = remember { HazeState() }
+    val hdTask by HdTaskManager.state.collectAsState()
+    var historyItems by remember { mutableStateOf<List<HdHistoryItem>>(emptyList()) }
+    var isLoadingHistory by remember { mutableStateOf(true) }
+    var isSelectionMode by remember { mutableStateOf(false) }
+    var selectedPaths by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var isSavingPending by remember { mutableStateOf(false) }
+
+    val dateFormatter = remember { SimpleDateFormat("d MMM yyyy · HH:mm", Locale("id", "ID")) }
+
+    suspend fun refreshHistory() {
+        historyItems = HdHistoryRepository.loadSavedHdFiles()
+        isLoadingHistory = false
+        selectedPaths = selectedPaths.filter { p -> historyItems.any { it.path == p } }.toSet()
+        if (historyItems.isEmpty()) isSelectionMode = false
+    }
+
+    LaunchedEffect(hdTask.status, hdTask.isSaved) {
+        refreshHistory()
+    }
+
+    BackHandler(enabled = true) {
+        if (isSelectionMode) {
+            isSelectionMode = false
+            selectedPaths = emptySet()
+        } else {
+            onBack()
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(bg)
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .hazeSource(pageHazeState),
+            contentPadding = PaddingValues(
+                top = 104.dp,
+                bottom = if (isSelectionMode && selectedPaths.isNotEmpty()) 112.dp else 44.dp,
+                start = 16.dp,
+                end = 16.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            item(key = "header") {
+                Column(modifier = Modifier.padding(bottom = 4.dp)) {
+                    Text(
+                        text = if (isId) "Manajemen Proses HD" else "HD Process Manager",
+                        color = onBg,
+                        fontSize = 30.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.6).sp
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    val totalSizeMb = historyItems.sumOf { it.sizeBytes } / 1_048_576.0
+                    Text(
+                        text = if (isId) {
+                            "${historyItems.size} hasil foto HD · ${String.format(Locale.US, "%.1f", totalSizeMb)} MB di Pictures/Framr HD"
+                        } else {
+                            "${historyItems.size} HD results · ${String.format(Locale.US, "%.1f", totalSizeMb)} MB in Pictures/Framr HD"
+                        },
+                        color = muted,
+                        fontSize = 13.sp
+                    )
+                }
+            }
+
+            // Active / Pending Background HD Task Card (only when running or completed unsaved)
+            if (hdTask.status == HdTaskStatus.RUNNING || (hdTask.status == HdTaskStatus.COMPLETED && !hdTask.isSaved)) {
+                item(key = "active_hd_task") {
+                    val isRunning = hdTask.status == HdTaskStatus.RUNNING
+                    val accent = if (isRunning) iosBlue else Color(0xFF30D158)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(cardBg)
+                            .border(
+                                1.dp,
+                                accent.copy(alpha = if (isDark) 0.35f else 0.25f),
+                                RoundedCornerShape(20.dp)
+                            )
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = accent,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Column {
+                                    Text(
+                                        text = hdTask.itemName.ifBlank { if (isId) "Memproses Foto HD" else "Processing HD Photo" },
+                                        color = onBg,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = hdTask.statusText.ifBlank {
+                                            if (isRunning) "${hdTask.percent}%" else if (isId) "Selesai, siap disimpan" else "Ready to save"
+                                        },
+                                        color = muted,
+                                        fontSize = 12.5.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(accent.copy(alpha = 0.16f))
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = if (isRunning) "${hdTask.percent}%" else if (isId) "Selesai" else "Done",
+                                    color = accent,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                        if (isRunning) {
+                            LinearProgressIndicator(
+                                progress = { (hdTask.percent / 100f).coerceIn(0f, 1f) },
+                                color = iosBlue,
+                                trackColor = onBg.copy(alpha = 0.12f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(5.dp)
+                                    .clip(CircleShape)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(38.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(iosRed.copy(alpha = 0.16f))
+                                    .bouncyClickable(pressedScale = 0.96f) {
+                                        HdTaskManager.cancelTask(context, !isId)
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (isId) "Batalkan Proses HD" else "Cancel HD Process",
+                                    color = iosRed,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(38.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(iosBlue)
+                                    .bouncyClickable(pressedScale = 0.96f) {
+                                        if (isSavingPending) return@bouncyClickable
+                                        isSavingPending = true
+                                        scope.launch {
+                                            val ok = HdTaskManager.saveCompletedToGallery(context, !isId) != null
+                                            isSavingPending = false
+                                            if (ok) {
+                                                refreshHistory()
+                                                onMediaChanged()
+                                            }
+                                            Toast.makeText(
+                                                context,
+                                                if (ok) (if (isId) "Tersimpan ke Pictures/Framr HD" else "Saved to Pictures/Framr HD")
+                                                else (if (isId) "Gagal menyimpan hasil HD" else "Failed to save HD result"),
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (isSavingPending) {
+                                        if (isId) "Menyimpan..." else "Saving..."
+                                    } else {
+                                        if (isId) "Simpan Hasil HD ke Galeri" else "Save HD Result to Gallery"
+                                    },
+                                    color = Color.White,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (isSelectionMode && historyItems.isNotEmpty()) {
+                item(key = "select_all_row") {
+                    val allSelected = selectedPaths.size == historyItems.size
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (isId) "${selectedPaths.size} dipilih" else "${selectedPaths.size} selected",
+                            color = muted,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = if (allSelected) {
+                                if (isId) "Batal Pilih Semua" else "Deselect All"
+                            } else {
+                                if (isId) "Pilih Semua" else "Select All"
+                            },
+                            color = iosBlue,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.bouncyClickable(pressedScale = 0.94f) {
+                                selectedPaths = if (allSelected) emptySet() else historyItems.map { it.path }.toSet()
+                            }
+                        )
+                    }
+                }
+            }
+
+            if (!isLoadingHistory && historyItems.isEmpty()) {
+                item(key = "empty_hd_history") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 56.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.AutoAwesome,
+                            contentDescription = null,
+                            tint = muted.copy(alpha = 0.55f),
+                            modifier = Modifier.size(44.dp)
+                        )
+                        Text(
+                            text = if (isId) "Belum ada riwayat foto HD" else "No HD photos yet",
+                            color = onBg,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = if (isId) {
+                                "Foto yang sudah kamu tingkatkan kualitasnya dengan AI HD akan muncul berbaris di sini."
+                            } else {
+                                "Photos you enhance with AI HD will appear here so you can review or clean them up."
+                            },
+                            color = muted,
+                            fontSize = 13.sp,
+                            modifier = Modifier.padding(horizontal = 24.dp),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                    }
+                }
+            } else {
+                items(
+                    items = historyItems,
+                    key = { it.path }
+                ) { hdItem ->
+                    val isSelected = hdItem.path in selectedPaths
+                    val sizeText = if (hdItem.sizeBytes >= 1_048_576L) {
+                        String.format(Locale.US, "%.2f MB", hdItem.sizeBytes / 1_048_576.0)
+                    } else {
+                        "${(hdItem.sizeBytes / 1024L).coerceAtLeast(1L)} KB"
+                    }
+                    val dateText = remember(hdItem.lastModifiedMs) {
+                        dateFormatter.format(Date(hdItem.lastModifiedMs))
+                    }
+                    val req = remember(hdItem.path) {
+                        ImageRequest.Builder(context)
+                            .data(hdItem.file)
+                            .size(160)
+                            .allowRgb565(true)
+                            .crossfade(false)
+                            .build()
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(
+                                if (isSelected) iosBlue.copy(alpha = if (isDark) 0.18f else 0.10f) else cardBg
+                            )
+                            .border(
+                                width = if (isSelected) 1.2.dp else 0.5.dp,
+                                color = if (isSelected) iosBlue.copy(alpha = 0.65f) else onBg.copy(alpha = if (isDark) 0.08f else 0.06f),
+                                shape = RoundedCornerShape(18.dp)
+                            )
+                            .combinedClickable(
+                                onClick = {
+                                    if (isSelectionMode) {
+                                        selectedPaths = if (isSelected) selectedPaths - hdItem.path else selectedPaths + hdItem.path
+                                    } else {
+                                        onOpenItem(hdItem.toMediaItem())
+                                    }
+                                },
+                                onLongClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    isSelectionMode = true
+                                    selectedPaths = selectedPaths + hdItem.path
+                                }
+                            )
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        AnimatedVisibility(visible = isSelectionMode) {
+                            Icon(
+                                imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                                contentDescription = null,
+                                tint = if (isSelected) iosBlue else muted.copy(alpha = 0.65f),
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+
+                        AsyncImage(
+                            model = req,
+                            contentDescription = hdItem.name,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(56.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (isDark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA))
+                        )
+
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(
+                                text = hdItem.name,
+                                color = onBg,
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "$sizeText · $dateText",
+                                color = muted,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Floating iOS Liquid Glass Back Button + Select Pill
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            GlassCircleButton(
+                icon = IosIcons.Back,
+                contentDescription = strings.back,
+                hazeState = pageHazeState,
+                liquidGlassEnabled = liquidGlassEnabled,
+                reduceDynamicBlur = reduceDynamicBlur,
+                darkOverride = isDark,
+                size = 48.dp,
+                iconSize = 24.dp,
+                onClick = {
+                    if (isSelectionMode) {
+                        isSelectionMode = false
+                        selectedPaths = emptySet()
+                    } else {
+                        onBack()
+                    }
+                }
+            )
+
+            if (historyItems.isNotEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .height(42.dp)
+                        .shadow(
+                            elevation = if (isDark) 14.dp else 4.dp,
+                            shape = CircleShape,
+                            ambientColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.10f)
+                        )
+                        .liquidGlass(
+                            hazeState = pageHazeState,
+                            liquidGlassEnabled = liquidGlassEnabled,
+                            reduceDynamicBlur = reduceDynamicBlur,
+                            shape = CircleShape,
+                            darkOverride = isDark,
+                            elevatedPopover = !isDark
+                        )
+                        .bouncyClickable(pressedScale = 0.92f) {
+                            if (isSelectionMode) {
+                                isSelectionMode = false
+                                selectedPaths = emptySet()
+                            } else {
+                                isSelectionMode = true
+                            }
+                        }
+                        .padding(horizontal = 18.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (isSelectionMode) {
+                            if (isId) "Selesai" else "Done"
+                        } else {
+                            if (isId) "Pilih" else "Select"
+                        },
+                        color = onBg,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
+
+        // Bottom Liquid Glass Delete Action Pill when items are selected
+        AnimatedVisibility(
+            visible = isSelectionMode && selectedPaths.isNotEmpty(),
+            enter = fadeIn() + slideInVertically(
+                initialOffsetY = { it / 2 },
+                animationSpec = spring(dampingRatio = 0.64f, stiffness = 320f)
+            ),
+            exit = fadeOut() + slideOutVertically(targetOffsetY = { it / 2 }),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp, vertical = 20.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp)
+                    .shadow(16.dp, CircleShape, ambientColor = iosRed.copy(alpha = 0.35f))
+                    .clip(CircleShape)
+                    .background(iosRed)
+                    .bouncyClickable(pressedScale = 0.95f) {
+                        val toDelete = selectedPaths.toList()
+                        scope.launch {
+                            val deletedCount = HdHistoryRepository.deleteHdFiles(context, toDelete)
+                            isSelectionMode = false
+                            selectedPaths = emptySet()
+                            refreshHistory()
+                            onMediaChanged()
+                            Toast.makeText(
+                                context,
+                                if (isId) "$deletedCount foto HD dihapus" else "$deletedCount HD photos deleted",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    },
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.DeleteOutline,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = if (isId) "Hapus ${selectedPaths.size} Foto HD" else "Delete ${selectedPaths.size} HD Photos",
+                    color = Color.White,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}

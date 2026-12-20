@@ -2654,18 +2654,18 @@ fun MorphingLiquidGlassMenu(
     val morph by animateFloatAsState(
         targetValue = if (expanded) 1f else 0f,
         animationSpec = if (expanded) {
-            // Silky, relaxed iOS 26/27 liquid spring: graceful bloom with gentle cushion, zero choppy snap
-            spring(dampingRatio = 0.78f, stiffness = 175f)
+            // Authentic iOS 26 frame-by-frame elastic spring: blooms ~7-8% past resting size then cushions smoothly back!
+            spring(dampingRatio = 0.62f, stiffness = 265f)
         } else {
-            // Unhurried, smooth liquid glide back into the `...` orb
-            spring(dampingRatio = 0.90f, stiffness = 235f)
+            // Crisp liquid suction back into the `...` orb
+            spring(dampingRatio = 0.86f, stiffness = 310f)
         },
         label = "ios26GpuMetaballMenu"
     )
     if (!expanded && morph <= 0.005f) return
 
     val clampedP = morph.coerceIn(0f, 1f)
-    val overshoot = (morph - 1f).coerceIn(-0.08f, 0.12f)
+    val overshoot = (morph - 1f).coerceIn(-0.08f, 0.16f)
     val isDark = darkOverride ?: (MaterialTheme.colorScheme.background.luminance() < 0.5f)
     val shape = RoundedCornerShape(26.dp)
     val density = LocalDensity.current
@@ -2686,27 +2686,29 @@ fun MorphingLiquidGlassMenu(
     val wProg = clampedP.toDouble().pow(1.28).toFloat()
     val hProg = clampedP.toDouble().pow(0.72).toFloat()
 
-    val menuSx = (startScaleX + (1f - startScaleX) * wProg) * (1f + overshoot * 0.18f)
-    val menuSy = (startScaleY + (1f - startScaleY) * hProg) * (1f + overshoot * 0.24f)
+    // Expressive elastic bloom matching iOS F74 -> F81 (overshoot) -> F87 (settle)
+    val menuSx = (startScaleX + (1f - startScaleX) * wProg) * (1f + overshoot * 0.72f)
+    val menuSy = (startScaleY + (1f - startScaleY) * hProg) * (1f + overshoot * 0.96f)
     val dropArc = sin(clampedP * kotlin.math.PI.toFloat())
-    val menuDropY = with(density) { 10.dp.toPx() } * dropArc * (1f - 0.35f * clampedP)
+    val menuDropY = with(density) { 12.dp.toPx() } * dropArc * (1f - 0.30f * clampedP)
     val pivotX = (1f - (btnPx * 0.5f) / menuWidthPx).coerceIn(0.76f, 0.93f)
 
-    // Silky, wider cross-handover between GPU liquid droplet (Layer A) and Kyant0 glass menu (Layer B)
+    // Clean iOS liquid-capsule -> glass-menu handoff: capsule leads early flight, text stays hidden until glass opens!
     val hasShader = dropletShader != null
     val dropletAlpha = if (hasShader) {
-        val fadeInA = (clampedP / 0.10f).coerceIn(0f, 1f)
-        val fadeOutA = (1f - ((clampedP - 0.22f) / 0.34f).coerceIn(0f, 1f))
+        val fadeInA = (clampedP / 0.08f).coerceIn(0f, 1f)
+        val fadeOutA = (1f - ((clampedP - 0.34f) / 0.28f).coerceIn(0f, 1f))
         fadeInA * fadeOutA
     } else 0f
 
     val menuAlpha = if (hasShader) {
-        ((clampedP - 0.14f) / 0.36f).coerceIn(0f, 1f)
+        ((clampedP - 0.26f) / 0.30f).coerceIn(0f, 1f)
     } else {
-        (clampedP / 0.24f).coerceIn(0f, 1f)
+        (clampedP / 0.20f).coerceIn(0f, 1f)
     }
 
-    val contentAlpha = ((clampedP - 0.26f) / 0.42f).coerceIn(0f, 1f)
+    // Staged content reveal (matching iOS F74 frosted glass -> F81 crisp text fade-in, zero early ghosting!)
+    val contentAlpha = ((clampedP - 0.44f) / 0.32f).coerceIn(0f, 1f)
 
     Box(
         modifier = modifier,

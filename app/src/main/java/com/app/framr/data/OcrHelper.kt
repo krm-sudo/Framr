@@ -26,14 +26,25 @@ data class OcrTextBlock(
     val normBottom: Float
 )
 
+data class OcrWord(
+    val id: Int,
+    val lineId: Int,
+    val text: String,
+    val normLeft: Float,
+    val normTop: Float,
+    val normRight: Float,
+    val normBottom: Float
+)
+
 data class OcrResult(
     val fullText: String,
     val blocks: List<OcrTextBlock>,
+    val words: List<OcrWord>,
     val urls: List<String>,
     val phones: List<String>,
     val emails: List<String>
 ) {
-    val hasText: Boolean get() = blocks.isNotEmpty() && fullText.isNotBlank()
+    val hasText: Boolean get() = (words.isNotEmpty() || blocks.isNotEmpty()) && fullText.isNotBlank()
 }
 
 object OcrHelper {
@@ -155,15 +166,18 @@ object OcrHelper {
             recognizer.process(image)
                 .addOnSuccessListener { visionText ->
                     val blocks = ArrayList<OcrTextBlock>()
-                    var nextId = 0
+                    val rawWords = ArrayList<OcrWord>()
+                    var nextLineId = 0
+                    var nextWordId = 0
                     for (block in visionText.textBlocks) {
                         for (line in block.lines) {
                             val txt = line.text.trim()
                             val box: Rect = line.boundingBox ?: continue
                             if (txt.isEmpty()) continue
+                            val lineId = nextLineId++
                             blocks.add(
                                 OcrTextBlock(
-                                    id = nextId++,
+                                    id = lineId,
                                     text = txt,
                                     normLeft = (box.left / imgW).coerceIn(0f, 1f),
                                     normTop = (box.top / imgH).coerceIn(0f, 1f),
@@ -171,8 +185,41 @@ object OcrHelper {
                                     normBottom = (box.bottom / imgH).coerceIn(0f, 1f)
                                 )
                             )
+                            val elems = line.elements
+                            if (elems.isNotEmpty()) {
+                                for (el in elems) {
+                                    val wTxt = el.text.trim()
+                                    val wBox = el.boundingBox ?: continue
+                                    if (wTxt.isEmpty()) continue
+                                    rawWords.add(
+                                        OcrWord(
+                                            id = nextWordId++,
+                                            lineId = lineId,
+                                            text = wTxt,
+                                            normLeft = (wBox.left / imgW).coerceIn(0f, 1f),
+                                            normTop = (wBox.top / imgH).coerceIn(0f, 1f),
+                                            normRight = (wBox.right / imgW).coerceIn(0f, 1f),
+                                            normBottom = (wBox.bottom / imgH).coerceIn(0f, 1f)
+                                        )
+                                    )
+                                }
+                            } else {
+                                rawWords.add(
+                                    OcrWord(
+                                        id = nextWordId++,
+                                        lineId = lineId,
+                                        text = txt,
+                                        normLeft = (box.left / imgW).coerceIn(0f, 1f),
+                                        normTop = (box.top / imgH).coerceIn(0f, 1f),
+                                        normRight = (box.right / imgW).coerceIn(0f, 1f),
+                                        normBottom = (box.bottom / imgH).coerceIn(0f, 1f)
+                                    )
+                                )
+                            }
                         }
                     }
+                    // Normalize reading order (top-to-bottom by line, left-to-right within line)
+                    val words = rawWords.mapIndexed { idx, w -> w.copy(id = idx) }
                     val full = visionText.text.trim()
                     val urls = extractMatches(Patterns.WEB_URL.matcher(full)).distinct().take(3)
                     val emails = extractMatches(Patterns.EMAIL_ADDRESS.matcher(full)).distinct().take(3)
@@ -182,7 +229,7 @@ object OcrHelper {
                         .distinct()
                         .take(3)
                     if (cont.isActive) {
-                        cont.resume(OcrResult(full, blocks, urls, phones, emails))
+                        cont.resume(OcrResult(full, blocks, words, urls, phones, emails))
                     }
                 }
                 .addOnFailureListener {
@@ -199,5 +246,5 @@ object OcrHelper {
         return out
     }
 
-    private fun emptyResult() = OcrResult("", emptyList(), emptyList(), emptyList(), emptyList())
+    private fun emptyResult() = OcrResult("", emptyList(), emptyList(), emptyList(), emptyList(), emptyList())
 }

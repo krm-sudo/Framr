@@ -12,7 +12,7 @@ android {
         applicationId = "com.app.framr"
         minSdk = 26
         targetSdk = 35
-        versionCode = 112
+        versionCode = 114
         versionName = "1.0.0"
 
         vectorDrawables {
