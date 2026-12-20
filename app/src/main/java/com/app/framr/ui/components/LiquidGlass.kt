@@ -137,6 +137,8 @@ import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
+import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.highlight.HighlightStyle
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
@@ -506,19 +508,19 @@ fun Modifier.liquidGlass(
     // Authentic Kyant0 Refractive Liquid Glass (iOS 26.1 Clear/Regular calibrated lensing & vibrancy!)
     if (useRealBlur && sharedBackdrop != null) {
         val surfaceTintColor = if (elevatedPopover) {
-            if (isDark) baseTint.copy(alpha = 0.46f) else Color.White.copy(alpha = 0.74f)
+            if (isDark) baseTint.copy(alpha = 0.44f) else Color.White.copy(alpha = 0.72f)
         } else {
-            if (isDark) baseTint.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.14f)
+            if (isDark) Color.Black.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.10f)
         }
-        val blurDp = if (elevatedPopover) 20.dp else 3.5.dp
+        val blurDp = if (elevatedPopover) 18.dp else 2.dp
         val lensHeightDp = if (elevatedPopover) 18.dp else 18.dp
-        val lensAmountDp = if (elevatedPopover) 18.dp else 32.dp
-        val topSheenAlpha = if (isDark) (if (elevatedPopover) 0.08f else 0.12f) else 0.24f
-        val baseMod = this
+        val lensAmountDp = if (elevatedPopover) 18.dp else 34.dp
+        return this
             .clip(shape)
             .drawBackdrop(
                 backdrop = sharedBackdrop,
                 shape = { shape },
+                highlight = { ios26GlassHighlight(isDark) },
                 effects = {
                     vibrancy()
                     blur(blurDp.toPx())
@@ -527,30 +529,14 @@ fun Modifier.liquidGlass(
                             refractionHeight = lensHeightDp.toPx(),
                             refractionAmount = lensAmountDp.toPx(),
                             depthEffect = true,
-                            chromaticAberration = true
+                            chromaticAberration = false
                         )
                     }
                 },
                 onDrawSurface = {
                     drawRect(color = surfaceTintColor, size = size)
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            0.0f to Color.White.copy(alpha = topSheenAlpha),
-                            0.35f to Color.Transparent
-                        ),
-                        size = size
-                    )
                 }
             )
-        return if (elevatedPopover) {
-            if (isDark) {
-                baseMod.border(width = 1.0.dp, brush = kyantRimBrush, shape = shape)
-            } else {
-                baseMod.border(width = 0.85.dp, color = Color.Black.copy(alpha = 0.08f), shape = shape)
-            }
-        } else {
-            baseMod.bitChordDockHighlight(isDark = isDark)
-        }
     }
 
     val tintAlpha = if (useRealBlur) {
@@ -1427,6 +1413,28 @@ private const val BITCHORD_HIGHLIGHT_AGSL = """
     }
 """
 
+/**
+ * Authentic iOS 26 Clear Liquid Glass single-layer optical rim (zero triple-border silhouette!):
+ * - Dark mode: Kyant0 native HighlightStyle.Ambient (SrcOver, subtle lit edge, shadow edge fades to black -> no glowing white ring on #000000!)
+ * - Light mode: Crisp directional specular catchlight (falloff = 2.0f) matching Apple Music iOS 26.
+ */
+private fun ios26GlassHighlight(isDark: Boolean): Highlight =
+    if (isDark) {
+        Highlight(
+            width = 0.5f.dp,
+            blurRadius = 0.35f.dp,
+            alpha = 0.34f,
+            style = HighlightStyle.Ambient(intensity = 0.36f)
+        )
+    } else {
+        Highlight(
+            width = 0.55f.dp,
+            blurRadius = 0.30f.dp,
+            alpha = 0.72f,
+            style = HighlightStyle.Default(angle = 45f, falloff = 2.0f)
+        )
+    }
+
 private fun Modifier.bitChordDockHighlight(isDark: Boolean): Modifier =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         drawWithCache {
@@ -1491,10 +1499,8 @@ fun FloatingGlassDock(
     val pillShape = remember { RoundedCornerShape(percent = 50) }
     val iosBlue = if (isDark) Color(0xFF0A84FF) else Color(0xFF007AFF)
     val glassContentColor = if (isDark) Color.White else Color.Black
-    val indicatorColor = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
-    val surfaceTintColor = if (isDark) Color(0xFF101014).copy(alpha = 0.18f) else Color.White.copy(alpha = 0.14f)
-    val dockTopSheenAlpha = if (isDark) 0.14f else 0.28f
-    val dockEdgeOutline = if (isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.08f)
+    val indicatorColor = if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f)
+    val surfaceTintColor = if (isDark) Color.Black.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.10f)
 
     val useRealGlass = liquidGlassEnabled && !reduceDynamicBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     val pill = remember { GlassPillMotion(scope, selectedIndex) }
@@ -1599,31 +1605,23 @@ fun FloatingGlassDock(
                         .drawBackdrop(
                             backdrop = backdrop,
                             shape = { pillShape },
+                            highlight = { ios26GlassHighlight(isDark) },
                             effects = {
                                 vibrancy()
-                                blur(3.5.dp.toPx())
+                                blur(2.dp.toPx())
                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                     lens(
                                         refractionHeight = 20.dp.toPx(),
-                                        refractionAmount = 36.dp.toPx(),
+                                        refractionAmount = 38.dp.toPx(),
                                         depthEffect = true,
-                                        chromaticAberration = true
+                                        chromaticAberration = false
                                     )
                                 }
                             },
                             onDrawSurface = {
                                 drawRect(color = surfaceTintColor, size = size)
-                                drawRect(
-                                    brush = Brush.verticalGradient(
-                                        0.0f to Color.White.copy(alpha = dockTopSheenAlpha),
-                                        0.38f to Color.Transparent
-                                    ),
-                                    size = size
-                                )
                             }
                         )
-                        .border(width = 0.55.dp, color = dockEdgeOutline, shape = pillShape)
-                        .bitChordDockHighlight(isDark = isDark)
                 } else {
                     Modifier
                         .matchParentSize()
@@ -1868,31 +1866,23 @@ fun FloatingGlassDock(
                         .drawBackdrop(
                             backdrop = backdrop,
                             shape = { CircleShape },
+                            highlight = { ios26GlassHighlight(isDark) },
                             effects = {
                                 vibrancy()
-                                blur(3.5.dp.toPx())
+                                blur(2.dp.toPx())
                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                     lens(
                                         refractionHeight = 20.dp.toPx(),
-                                        refractionAmount = 36.dp.toPx(),
+                                        refractionAmount = 38.dp.toPx(),
                                         depthEffect = true,
-                                        chromaticAberration = true
+                                        chromaticAberration = false
                                     )
                                 }
                             },
                             onDrawSurface = {
                                 drawRect(color = surfaceTintColor, size = size)
-                                drawRect(
-                                    brush = Brush.verticalGradient(
-                                        0.0f to Color.White.copy(alpha = dockTopSheenAlpha),
-                                        0.40f to Color.Transparent
-                                    ),
-                                    size = size
-                                )
                             }
                         )
-                        .border(width = 0.55.dp, color = dockEdgeOutline, shape = CircleShape)
-                        .bitChordDockHighlight(isDark = isDark)
                 } else {
                     outerBounceMod.liquidGlass(
                         hazeState = hazeState,
@@ -2136,6 +2126,7 @@ fun LiquidGlassSlider(
                                 .drawBackdrop(
                                     backdrop = sliderTrackBackdrop,
                                     shape = { pillShape },
+                                    highlight = { ios26GlassHighlight(isDark) },
                                     effects = {
                                         vibrancy()
                                         blur(6.dp.toPx())
@@ -2152,7 +2143,6 @@ fun LiquidGlassSlider(
                                         drawRect(color = glassTint, size = size)
                                     }
                                 )
-                                .bitChordDockHighlight(isDark = isDark)
                         } else {
                             Modifier.liquidGlass(
                                 hazeState = trackHazeState,
@@ -2214,32 +2204,22 @@ fun VideoLiquidGlassOrb(
             .drawBackdrop(
                 backdrop = backdrop,
                 shape = { CircleShape },
+                highlight = { ios26GlassHighlight(isDark = true) },
                 effects = {
                     vibrancy()
-                    blur(8.dp.toPx())
+                    blur(2.dp.toPx())
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         lens(
                             refractionHeight = 20.dp.toPx(),
-                            refractionAmount = 24.dp.toPx(),
+                            refractionAmount = 34.dp.toPx(),
                             depthEffect = true,
-                            chromaticAberration = true
+                            chromaticAberration = false
                         )
                     }
                 },
                 onDrawSurface = {
-                    drawRect(color = surfaceTint, size = this.size)
+                    drawRect(color = Color.Black.copy(alpha = 0.12f), size = this.size)
                 }
-            )
-            .bitChordDockHighlight(isDark = true)
-            .border(
-                width = 0.95.dp,
-                brush = Brush.linearGradient(
-                    0.0f to Color.White.copy(alpha = 0.64f),
-                    0.35f to Color.White.copy(alpha = 0.16f),
-                    0.70f to Color.White.copy(alpha = 0.10f),
-                    1.0f to Color.White.copy(alpha = 0.46f)
-                ),
-                shape = CircleShape
             )
     } else {
         outerMod.liquidGlass(
@@ -2302,32 +2282,22 @@ fun VideoSeekLiquidGlassOrb(
             .drawBackdrop(
                 backdrop = backdrop,
                 shape = { CircleShape },
+                highlight = { ios26GlassHighlight(isDark = true) },
                 effects = {
                     vibrancy()
-                    blur(8.dp.toPx())
+                    blur(2.dp.toPx())
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         lens(
                             refractionHeight = 20.dp.toPx(),
-                            refractionAmount = 24.dp.toPx(),
+                            refractionAmount = 34.dp.toPx(),
                             depthEffect = true,
-                            chromaticAberration = true
+                            chromaticAberration = false
                         )
                     }
                 },
                 onDrawSurface = {
-                    drawRect(color = surfaceTint, size = this.size)
+                    drawRect(color = Color.Black.copy(alpha = 0.12f), size = this.size)
                 }
-            )
-            .bitChordDockHighlight(isDark = true)
-            .border(
-                width = 0.95.dp,
-                brush = Brush.linearGradient(
-                    0.0f to Color.White.copy(alpha = 0.64f),
-                    0.35f to Color.White.copy(alpha = 0.16f),
-                    0.70f to Color.White.copy(alpha = 0.10f),
-                    1.0f to Color.White.copy(alpha = 0.46f)
-                ),
-                shape = CircleShape
             )
     } else {
         outerMod.liquidGlass(
@@ -2703,34 +2673,21 @@ fun MorphingLiquidGlassMenu(
             .drawBackdrop(
                 backdrop = sharedBackdrop,
                 shape = { menuShape },
+                highlight = { ios26GlassHighlight(isDark) },
                 effects = {
                     vibrancy()
-                    blur(18.dp.toPx())
+                    blur(16.dp.toPx())
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         lens(
                             refractionHeight = 18.dp.toPx(),
-                            refractionAmount = 18.dp.toPx(),
+                            refractionAmount = 22.dp.toPx(),
                             depthEffect = true,
-                            chromaticAberration = true
+                            chromaticAberration = false
                         )
                     }
                 },
                 onDrawSurface = {
                     drawRect(color = baseTint.copy(alpha = tintAlpha), size = size)
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            0.0f to Color.White.copy(alpha = topSheenAlpha),
-                            0.36f to Color.Transparent
-                        ),
-                        size = size
-                    )
-                }
-            )
-            .then(
-                if (isDark) {
-                    Modifier.border(width = 1.0.dp, brush = rimBrush, shape = menuShape)
-                } else {
-                    Modifier.border(width = 0.85.dp, color = Color.Black.copy(alpha = 0.08f), shape = menuShape)
                 }
             )
     } else if (useRealBlur && hazeState != null) {
