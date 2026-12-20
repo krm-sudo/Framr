@@ -235,7 +235,7 @@ fun HdManagerScreen(
                 .statusBarsPadding(),
             contentPadding = PaddingValues(
                 top = 68.dp,
-                bottom = if (isSelectionMode && selectedPaths.isNotEmpty()) 112.dp else 44.dp,
+                bottom = 128.dp,
                 start = 16.dp,
                 end = 16.dp
             ),
@@ -599,100 +599,105 @@ fun HdManagerScreen(
                 )
 
                 if (historyItems.isNotEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .height(42.dp)
-                            .shadow(
-                                elevation = if (isDark) 14.dp else 4.dp,
-                                shape = CircleShape,
-                                ambientColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.10f)
-                            )
-                            .liquidGlass(
-                                hazeState = hazeState,
-                                liquidGlassEnabled = liquidGlassEnabled,
-                                reduceDynamicBlur = reduceDynamicBlur,
-                                shape = CircleShape,
-                                darkOverride = isDark,
-                                elevatedPopover = !isDark
-                            )
-                            .bouncyClickable(pressedScale = 0.92f) {
-                                if (isSelectionMode) {
-                                    isSelectionMode = false
-                                    selectedPaths = emptySet()
-                                } else {
-                                    isSelectionMode = true
-                                }
-                            }
-                            .padding(horizontal = 18.dp),
-                        contentAlignment = Alignment.Center
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
-                            text = if (isSelectionMode) {
-                                if (isId) "Selesai" else "Done"
-                            } else {
-                                if (isId) "Pilih" else "Select"
-                            },
-                            color = onBg,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = isSelectionMode && selectedPaths.isNotEmpty(),
+                            enter = fadeIn() + androidx.compose.animation.scaleIn(
+                                initialScale = 0.82f,
+                                animationSpec = spring(dampingRatio = 0.62f, stiffness = 360f)
+                            ),
+                            exit = fadeOut() + androidx.compose.animation.scaleOut(targetScale = 0.85f)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .height(42.dp)
+                                    .shadow(
+                                        elevation = if (isDark) 12.dp else 4.dp,
+                                        shape = CircleShape,
+                                        ambientColor = iosRed.copy(alpha = 0.35f)
+                                    )
+                                    .clip(CircleShape)
+                                    .background(iosRed)
+                                    .bouncyClickable(pressedScale = 0.92f) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        val toDelete = selectedPaths.toList()
+                                        scope.launch {
+                                            val deletedCount = HdHistoryRepository.deleteHdFiles(context, toDelete)
+                                            isSelectionMode = false
+                                            selectedPaths = emptySet()
+                                            refreshHistory()
+                                            onMediaChanged()
+                                            Toast.makeText(
+                                                context,
+                                                if (isId) "$deletedCount foto HD dihapus" else "$deletedCount HD photos deleted",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                    }
+                                    .padding(horizontal = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.DeleteOutline,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                                Text(
+                                    text = if (isId) "Hapus (${selectedPaths.size})" else "Delete (${selectedPaths.size})",
+                                    color = Color.White,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .height(42.dp)
+                                .shadow(
+                                    elevation = if (isDark) 14.dp else 4.dp,
+                                    shape = CircleShape,
+                                    ambientColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.10f)
+                                )
+                                .liquidGlass(
+                                    hazeState = hazeState,
+                                    liquidGlassEnabled = liquidGlassEnabled,
+                                    reduceDynamicBlur = reduceDynamicBlur,
+                                    shape = CircleShape,
+                                    darkOverride = isDark,
+                                    elevatedPopover = !isDark
+                                )
+                                .bouncyClickable(pressedScale = 0.92f) {
+                                    if (isSelectionMode) {
+                                        isSelectionMode = false
+                                        selectedPaths = emptySet()
+                                    } else {
+                                        isSelectionMode = true
+                                    }
+                                }
+                                .padding(horizontal = 18.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (isSelectionMode) {
+                                    if (isId) "Selesai" else "Done"
+                                } else {
+                                    if (isId) "Pilih" else "Select"
+                                },
+                                color = onBg,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                 }
             }
         }
 
-        // Bottom Liquid Glass Delete Action Pill when items are selected
-        AnimatedVisibility(
-            visible = isSelectionMode && selectedPaths.isNotEmpty(),
-            enter = fadeIn() + slideInVertically(
-                initialOffsetY = { it / 2 },
-                animationSpec = spring(dampingRatio = 0.64f, stiffness = 320f)
-            ),
-            exit = fadeOut() + slideOutVertically(targetOffsetY = { it / 2 }),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(horizontal = 24.dp, vertical = 20.dp)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(54.dp)
-                    .shadow(16.dp, CircleShape, ambientColor = iosRed.copy(alpha = 0.35f))
-                    .clip(CircleShape)
-                    .background(iosRed)
-                    .bouncyClickable(pressedScale = 0.95f) {
-                        val toDelete = selectedPaths.toList()
-                        scope.launch {
-                            val deletedCount = HdHistoryRepository.deleteHdFiles(context, toDelete)
-                            isSelectionMode = false
-                            selectedPaths = emptySet()
-                            refreshHistory()
-                            onMediaChanged()
-                            Toast.makeText(
-                                context,
-                                if (isId) "$deletedCount foto HD dihapus" else "$deletedCount HD photos deleted",
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        }
-                    },
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.DeleteOutline,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = if (isId) "Hapus ${selectedPaths.size} Foto HD" else "Delete ${selectedPaths.size} HD Photos",
-                    color = Color.White,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        }
     }
 }

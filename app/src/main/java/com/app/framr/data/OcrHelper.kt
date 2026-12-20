@@ -3,7 +3,9 @@ package com.app.framr.data
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import android.graphics.Rect
+import android.media.ExifInterface
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.util.LruCache
@@ -42,7 +44,9 @@ data class OcrResult(
     val words: List<OcrWord>,
     val urls: List<String>,
     val phones: List<String>,
-    val emails: List<String>
+    val emails: List<String>,
+    val imageWidth: Int = 0,
+    val imageHeight: Int = 0
 ) {
     val hasText: Boolean get() = (words.isNotEmpty() || blocks.isNotEmpty()) && fullText.isNotBlank()
 }
@@ -115,8 +119,41 @@ object OcrHelper {
                 inSampleSize = sampleSize
                 inPreferredConfig = Bitmap.Config.ARGB_8888
             }
-            context.contentResolver.openInputStream(uri)?.use { stream ->
+            val rawBmp = context.contentResolver.openInputStream(uri)?.use { stream ->
                 BitmapFactory.decodeStream(stream, null, opts)
+            } ?: return null
+
+            val orientation = runCatching {
+                context.contentResolver.openInputStream(uri)?.use { stream ->
+                    ExifInterface(stream).getAttributeInt(
+                        ExifInterface.TAG_ORIENTATION,
+                        ExifInterface.ORIENTATION_NORMAL
+                    )
+                }
+            }.getOrNull() ?: ExifInterface.ORIENTATION_NORMAL
+
+            if (orientation == ExifInterface.ORIENTATION_NORMAL || orientation == ExifInterface.ORIENTATION_UNDEFINED) {
+                rawBmp
+            } else {
+                val matrix = Matrix()
+                when (orientation) {
+                    ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+                    ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+                    ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+                    ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+                    ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+                    ExifInterface.ORIENTATION_TRANSPOSE -> {
+                        matrix.postRotate(90f)
+                        matrix.postScale(-1f, 1f)
+                    }
+                    ExifInterface.ORIENTATION_TRANSVERSE -> {
+                        matrix.postRotate(270f)
+                        matrix.postScale(-1f, 1f)
+                    }
+                }
+                val rotated = Bitmap.createBitmap(rawBmp, 0, 0, rawBmp.width, rawBmp.height, matrix, true)
+                if (rotated !== rawBmp) rawBmp.recycle()
+                rotated
             }
         }.getOrNull()
     }
@@ -229,7 +266,7 @@ object OcrHelper {
                         .distinct()
                         .take(3)
                     if (cont.isActive) {
-                        cont.resume(OcrResult(full, blocks, words, urls, phones, emails))
+                        cont.resume(OcrResult(full, blocks, words, urls, phones, emails, imgW.toInt(), imgH.toInt()))
                     }
                 }
                 .addOnFailureListener {

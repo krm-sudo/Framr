@@ -2523,9 +2523,9 @@ fun Modifier.liquidMenuTriggerFeedback(
     val morph by animateFloatAsState(
         targetValue = if (expanded) 1f else 0f,
         animationSpec = if (expanded) {
-            spring(dampingRatio = 0.80f, stiffness = 185f)
+            spring(dampingRatio = 0.56f, stiffness = 215f)
         } else {
-            spring(dampingRatio = 0.90f, stiffness = 240f)
+            spring(dampingRatio = 0.84f, stiffness = 290f)
         },
         label = "liquidTriggerFeedback"
     )
@@ -2563,81 +2563,6 @@ fun Modifier.liquidMenuTriggerFeedback(
  * - Applies GPU AGSL curved-glass edge warp (`LIQUID_MENU_MORPH_WARP_AGSL`) during mid-morph
  *   so the expanding glass bends light realistically like iOS 26 Photos/Notes menus.
  */
-private const val LIQUID_DROPLET_MENU_AGSL = """
-uniform float2 orbCenter;
-uniform float orbRadius;
-uniform float2 dropCenter;
-uniform float2 dropHalf;
-uniform float dropCorner;
-uniform float smoothK;
-uniform float tiltRad;
-uniform float alphaScale;
-uniform float isDark;
-
-float sdCircle(float2 p, float r) {
-    return length(p) - r;
-}
-
-float sdRoundBox(float2 p, float2 b, float r) {
-    float2 q = abs(p) - b + float2(r);
-    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
-}
-
-// Inigo Quilez polynomial smooth-min for authentic surface-tension liquid merging
-float smin(float a, float b, float k) {
-    float h = max(k - abs(a - b), 0.0) / max(k, 0.001);
-    return min(a, b) - h * h * k * 0.25;
-}
-
-half4 main(float2 fragCoord) {
-    if (alphaScale <= 0.005) return half4(0.0);
-
-    float d1 = sdCircle(fragCoord - orbCenter, orbRadius);
-
-    // Rotate droplet coordinate space for diagonal liquid sling off the `...` orb
-    float2 dp = fragCoord - dropCenter;
-    float cs = cos(tiltRad);
-    float sn = sin(tiltRad);
-    float2 rdp = float2(dp.x * cs + dp.y * sn, -dp.x * sn + dp.y * cs);
-    float d2 = sdRoundBox(rdp, dropHalf, dropCorner);
-
-    float d = smin(d1, d2, smoothK);
-
-    // Soft contact drop shadow outside the liquid silhouette
-    if (d > 1.5) {
-        float sh = exp(-max(d - 1.5, 0.0) / 14.0) * (isDark > 0.5 ? 0.34 : 0.16) * alphaScale;
-        return half4(0.0, 0.0, 0.0, sh);
-    }
-
-    float edge = clamp(1.0 - smoothstep(-1.0, 1.2, d), 0.0, 1.0);
-
-    // Compute approximate outward normal from SDF for 45-degree iOS 26 specular glass rim
-    float2 eps = float2(1.5, 0.0);
-    float gx = smin(sdCircle(fragCoord + eps.xy - orbCenter, orbRadius), sdRoundBox(float2((dp.x + eps.x) * cs + dp.y * sn, -(dp.x + eps.x) * sn + dp.y * cs), dropHalf, dropCorner), smoothK)
-             - smin(sdCircle(fragCoord - eps.xy - orbCenter, orbRadius), sdRoundBox(float2((dp.x - eps.x) * cs + dp.y * sn, -(dp.x - eps.x) * sn + dp.y * cs), dropHalf, dropCorner), smoothK);
-    float gy = smin(sdCircle(fragCoord + eps.yx - orbCenter, orbRadius), sdRoundBox(float2(dp.x * cs + (dp.y + eps.x) * sn, -dp.x * sn + (dp.y + eps.x) * cs), dropHalf, dropCorner), smoothK)
-             - smin(sdCircle(fragCoord - eps.yx - orbCenter, orbRadius), sdRoundBox(float2(dp.x * cs + (dp.y - eps.x) * sn, -dp.x * sn + (dp.y - eps.x) * cs), dropHalf, dropCorner), smoothK);
-    float2 n = normalize(float2(gx, gy) + float2(0.0001));
-
-    // Rim thickness & directional specular catchlight (top-left + bottom-right)
-    float rimMask = smoothstep(-11.0, -0.8, d);
-    float specTopLeft = pow(max(dot(n, normalize(float2(-0.65, -0.76))), 0.0), 2.0);
-    float specBotRight = pow(max(dot(n, normalize(float2(0.55, 0.83))), 0.0), 2.5);
-    float spec = (specTopLeft * 0.92 + specBotRight * 0.55) * rimMask;
-
-    // Inner glass body depth: brighter upper meniscus, richer lower glass belly
-    float belly = clamp((fragCoord.y - (dropCenter.y - dropHalf.y)) / max(dropHalf.y * 2.0, 1.0), 0.0, 1.0);
-    float3 baseCol = isDark > 0.5
-        ? mix(float3(0.16, 0.17, 0.19), float3(0.10, 0.11, 0.13), belly)
-        : mix(float3(0.98, 0.985, 1.0), float3(0.90, 0.915, 0.94), belly);
-    float bodyAlpha = isDark > 0.5 ? 0.72 : 0.84;
-
-    float3 col = baseCol + float3(1.0) * spec * (isDark > 0.5 ? 0.45 : 0.65);
-    float finalAlpha = clamp((bodyAlpha + spec * 0.25) * edge * alphaScale, 0.0, 1.0);
-    return half4(col * finalAlpha, finalAlpha);
-}
-"""
-
 @Composable
 fun MorphingLiquidGlassMenu(
     expanded: Boolean,
@@ -2651,85 +2576,77 @@ fun MorphingLiquidGlassMenu(
     verticalPadding: Dp = 6.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    // True iOS 26 Single-Surface Liquid Capsule Morph (calibrated 1:1 to iOS frame-by-frame F62->F68->F74->F81->F87):
+    // 1. Launches as a tilted narrow vertical glass pill directly out of the `...` orb (+13deg tilt, pill corners)
+    // 2. Stretches vertically first, then blooms horizontally with ~8% elastic overshoot (dampingRatio=0.56)
+    // 3. Real GPU RenderEffect blur on the inner menu content clears from frosted glass (16dp) -> razor sharp (0dp)!
     val morph by animateFloatAsState(
         targetValue = if (expanded) 1f else 0f,
         animationSpec = if (expanded) {
-            // Authentic iOS 26 frame-by-frame elastic spring: blooms ~7-8% past resting size then cushions smoothly back!
-            spring(dampingRatio = 0.62f, stiffness = 265f)
+            spring(dampingRatio = 0.56f, stiffness = 215f)
         } else {
-            // Crisp liquid suction back into the `...` orb
-            spring(dampingRatio = 0.86f, stiffness = 310f)
+            spring(dampingRatio = 0.84f, stiffness = 295f)
         },
-        label = "ios26GpuMetaballMenu"
+        label = "ios26SingleSurfaceMenuMorph"
     )
-    if (!expanded && morph <= 0.005f) return
+    if (!expanded && morph <= 0.004f) return
 
-    val clampedP = morph.coerceIn(0f, 1f)
-    val overshoot = (morph - 1f).coerceIn(-0.08f, 0.16f)
+    val p = morph.coerceIn(0f, 1f)
+    val overshoot = (morph - 1f).coerceIn(-0.08f, 0.22f)
     val isDark = darkOverride ?: (MaterialTheme.colorScheme.background.luminance() < 0.5f)
-    val shape = RoundedCornerShape(26.dp)
     val density = LocalDensity.current
     val btnPx = with(density) { buttonSize.toPx() }
     val menuWidthPx = with(density) { menuWidth.toPx() }.coerceAtLeast(btnPx)
 
-    val dropletShader = remember {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            runCatching { RuntimeShader(LIQUID_DROPLET_MENU_AGSL) }.getOrNull()
-        } else null
+    // Out-of-phase vertical-first liquid capsule stretch (F68 narrow pill -> F74 tall capsule -> F81 wide overshoot -> F87 settle)
+    val startScaleX = (btnPx / menuWidthPx).coerceIn(0.18f, 0.28f)
+    val startScaleY = 0.20f
+    val wEase = p.toDouble().pow(1.48).toFloat()
+    val hEase = p.toDouble().pow(0.68).toFloat()
+
+    val menuSx = (startScaleX + (1f - startScaleX) * wEase) * (1f + overshoot * 0.78f)
+    val menuSy = (startScaleY + (1f - startScaleY) * hEase) * (1f + overshoot * 1.02f)
+
+    // Organic diagonal liquid sling + pendulum tilt (+13deg at launch -> -1.8deg elastic rebound -> 0deg rest)
+    val bell = sin(p * kotlin.math.PI.toFloat())
+    val tiltDeg = (13.5f * bell * (1f - 0.55f * p)) - (overshoot * 14f)
+    val slingX = with(density) { (14.dp.toPx() * (1f - p) - 6.dp.toPx() * overshoot) }
+    val slingY = with(density) { (-10.dp.toPx() * (1f - p) + 12.dp.toPx() * bell + 7.dp.toPx() * overshoot) }
+
+    // Continuous corner-radius morph: full capsule (54dp) -> iOS 26 menu corner (26dp)
+    val cornerDp = (26f + 28f * (1f - p).toDouble().pow(1.6).toFloat()).dp
+    val shape = RoundedCornerShape(cornerDp)
+    val pivotX = (1f - (btnPx * 0.48f) / menuWidthPx).coerceIn(0.78f, 0.92f)
+
+    val shellAlpha = (p / 0.14f).coerceIn(0f, 1f)
+    // Content fades in smoothly inside the expanding glass while GPU blur sharpens 16dp -> 0dp (zero harsh ghosting!)
+    val contentAlpha = ((p - 0.22f) / 0.42f).coerceIn(0f, 1f)
+    val contentBlurPx = with(density) {
+        val b = ((1f - ((p - 0.18f) / 0.68f).coerceIn(0f, 1f)) * 14f).coerceAtLeast(0f)
+        b.dp.toPx()
     }
-
-    // ZERO per-frame layout passes! Measure once at full size, then animate 100% on GPU:
-    // - Layer A (p = 0.00..0.58): True AGSL smin() liquid metaball stretching out of the `...` orb diagonally!
-    // - Layer B (p = 0.28..1.00): Fixed-size Kyant0 Refractive Liquid Glass menu blooming smoothly on graphicsLayer!
-    val startScaleX = (btnPx / menuWidthPx).coerceIn(0.18f, 0.30f)
-    val startScaleY = 0.18f
-    val wProg = clampedP.toDouble().pow(1.28).toFloat()
-    val hProg = clampedP.toDouble().pow(0.72).toFloat()
-
-    // Expressive elastic bloom matching iOS F74 -> F81 (overshoot) -> F87 (settle)
-    val menuSx = (startScaleX + (1f - startScaleX) * wProg) * (1f + overshoot * 0.72f)
-    val menuSy = (startScaleY + (1f - startScaleY) * hProg) * (1f + overshoot * 0.96f)
-    val dropArc = sin(clampedP * kotlin.math.PI.toFloat())
-    val menuDropY = with(density) { 12.dp.toPx() } * dropArc * (1f - 0.30f * clampedP)
-    val pivotX = (1f - (btnPx * 0.5f) / menuWidthPx).coerceIn(0.76f, 0.93f)
-
-    // Clean iOS liquid-capsule -> glass-menu handoff: capsule leads early flight, text stays hidden until glass opens!
-    val hasShader = dropletShader != null
-    val dropletAlpha = if (hasShader) {
-        val fadeInA = (clampedP / 0.08f).coerceIn(0f, 1f)
-        val fadeOutA = (1f - ((clampedP - 0.34f) / 0.28f).coerceIn(0f, 1f))
-        fadeInA * fadeOutA
-    } else 0f
-
-    val menuAlpha = if (hasShader) {
-        ((clampedP - 0.26f) / 0.30f).coerceIn(0f, 1f)
-    } else {
-        (clampedP / 0.20f).coerceIn(0f, 1f)
-    }
-
-    // Staged content reveal (matching iOS F74 frosted glass -> F81 crisp text fade-in, zero early ghosting!)
-    val contentAlpha = ((clampedP - 0.44f) / 0.32f).coerceIn(0f, 1f)
 
     Box(
         modifier = modifier,
         contentAlignment = Alignment.TopEnd
     ) {
-        // Layer B: Real Kyant0 Refractive Liquid Glass menu — FIXED layout size = ZERO relayout lag!
         Column(
             modifier = Modifier
                 .width(menuWidth)
                 .graphicsLayer {
-                    alpha = menuAlpha
+                    alpha = shellAlpha
                     scaleX = menuSx
                     scaleY = menuSy
-                    translationY = menuDropY
-                    transformOrigin = TransformOrigin(pivotX, 0.06f)
+                    rotationZ = tiltDeg
+                    translationX = slingX
+                    translationY = slingY
+                    transformOrigin = TransformOrigin(pivotX, 0.08f)
                 }
                 .shadow(
-                    elevation = 22.dp,
+                    elevation = (8f + 16f * p).dp,
                     shape = shape,
-                    ambientColor = Color.Black.copy(alpha = if (isDark) 0.52f else 0.24f),
-                    spotColor = Color.Black.copy(alpha = if (isDark) 0.52f else 0.24f)
+                    ambientColor = Color.Black.copy(alpha = if (isDark) 0.52f else 0.22f),
+                    spotColor = Color.Black.copy(alpha = if (isDark) 0.52f else 0.22f)
                 )
                 .liquidGlass(
                     hazeState = hazeState,
@@ -2749,53 +2666,18 @@ fun MorphingLiquidGlassMenu(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .graphicsLayer { alpha = contentAlpha },
+                    .graphicsLayer {
+                        alpha = contentAlpha
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && contentBlurPx > 0.6f) {
+                            renderEffect = RenderEffect
+                                .createBlurEffect(contentBlurPx, contentBlurPx, android.graphics.Shader.TileMode.CLAMP)
+                                .asComposeRenderEffect()
+                        } else {
+                            renderEffect = null
+                        }
+                    },
                 content = content
             )
-        }
-
-        // Layer A: Pure GPU AGSL smin() Liquid Droplet Metaball (active only during pull-out & suction!)
-        if (dropletShader != null && dropletAlpha > 0.01f) {
-            Canvas(modifier = Modifier.matchParentSize()) {
-                val w = size.width
-                val h = size.height
-                if (w <= 1f || h <= 1f) return@Canvas
-
-                val orbR = btnPx * 0.5f
-                val orbCx = w - orbR
-                val orbCy = orbR
-
-                // Local droplet progress across the pull-out phase (0..0.54 -> 0..1)
-                val dp = (clampedP / 0.54f).coerceIn(0f, 1f)
-                val pullDown = dp.toDouble().pow(0.62).toFloat()
-                val spreadWide = dp.toDouble().pow(1.45).toFloat()
-
-                // Droplet center pulls diagonally down-left out of the `...` orb, then aligns toward menu center
-                val targetCx = orbCx - (w * 0.28f) * pullDown - (w * 0.22f) * spreadWide
-                val targetCy = orbCy + (h * 0.36f) * pullDown + (h * 0.14f) * spreadWide
-
-                // Droplet half-extents: starts as plump vertical teardrop, widens into pill
-                val dropBx = (orbR * 0.88f) + (w * 0.42f - orbR * 0.88f) * spreadWide
-                val dropBy = (orbR * 0.92f) + (h * 0.42f - orbR * 0.92f) * pullDown
-                val dropCorner = minOf(dropBx, dropBy) * (1f - 0.38f * spreadWide)
-
-                // Orb shrinks slightly as liquid drains into the droplet; smoothK creates the organic pulled neck!
-                val liveOrbR = orbR * (1f - 0.58f * dp)
-                val smoothK = with(density) { (36f * (1f - 0.55f * dp)).coerceAtLeast(8f).dp.toPx() }
-                // Diagonal liquid sling tilt (~14 deg at peak pull, straightens as it widens)
-                val tiltRad = (14f * sin(dp * kotlin.math.PI.toFloat()) * (kotlin.math.PI / 180.0)).toFloat()
-
-                dropletShader.setFloatUniform("orbCenter", orbCx, orbCy)
-                dropletShader.setFloatUniform("orbRadius", liveOrbR)
-                dropletShader.setFloatUniform("dropCenter", targetCx, targetCy)
-                dropletShader.setFloatUniform("dropHalf", dropBx, dropBy)
-                dropletShader.setFloatUniform("dropCorner", dropCorner)
-                dropletShader.setFloatUniform("smoothK", smoothK)
-                dropletShader.setFloatUniform("tiltRad", tiltRad)
-                dropletShader.setFloatUniform("alphaScale", dropletAlpha)
-                dropletShader.setFloatUniform("isDark", if (isDark) 1f else 0f)
-                drawRect(brush = ShaderBrush(dropletShader), size = size)
-            }
         }
     }
 }

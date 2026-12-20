@@ -489,6 +489,8 @@ fun ViewerScreen(
                     item = media,
                     liveTextActive = isActivePage && liveTextActive,
                     ocrWords = if (isActivePage && liveTextActive) (ocrResult?.words ?: emptyList()) else emptyList(),
+                    ocrImageWidth = if (isActivePage && liveTextActive) (ocrResult?.imageWidth ?: 0) else 0,
+                    ocrImageHeight = if (isActivePage && liveTextActive) (ocrResult?.imageHeight ?: 0) else 0,
                     ocrSelStart = if (isActivePage) ocrSelStart else -1,
                     ocrSelEnd = if (isActivePage) ocrSelEnd else -1,
                     onOcrSelectionChange = { st, en ->
@@ -1337,10 +1339,12 @@ fun ViewerScreen(
             }
 
             // Paused Video Frame OCR fallback (photos render 1:1 zoom-synced OCR directly inside ZoomablePhotoPage)
+            val resolvedOcrW = activeOcr.imageWidth.takeIf { it > 0 } ?: currentItem.width
+            val resolvedOcrH = activeOcr.imageHeight.takeIf { it > 0 } ?: currentItem.height
             if (currentItem.isVideo && ocrWords.isNotEmpty()) {
                 GoogleLensOcrWordCanvas(
-                    itemWidth = currentItem.width,
-                    itemHeight = currentItem.height,
+                    itemWidth = resolvedOcrW,
+                    itemHeight = resolvedOcrH,
                     words = ocrWords,
                     selStart = selMin,
                     selEnd = selMax,
@@ -1360,8 +1364,8 @@ fun ViewerScreen(
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val cw = constraints.maxWidth.toFloat().coerceAtLeast(1f)
                     val ch = constraints.maxHeight.toFloat().coerceAtLeast(1f)
-                    val imgAspect = if (currentItem.width > 0 && currentItem.height > 0) {
-                        currentItem.width.toFloat() / currentItem.height.toFloat()
+                    val imgAspect = if (resolvedOcrW > 0 && resolvedOcrH > 0) {
+                        resolvedOcrW.toFloat() / resolvedOcrH.toFloat()
                     } else cw / ch
                     val containerAspect = cw / ch
                     val drawW = if (imgAspect > containerAspect) cw else ch * imgAspect
@@ -1790,6 +1794,8 @@ private fun ZoomablePhotoPage(
     item: MediaItem,
     liveTextActive: Boolean = false,
     ocrWords: List<OcrWord> = emptyList(),
+    ocrImageWidth: Int = 0,
+    ocrImageHeight: Int = 0,
     ocrSelStart: Int = -1,
     ocrSelEnd: Int = -1,
     onOcrSelectionChange: (Int, Int) -> Unit = { _, _ -> },
@@ -1807,6 +1813,8 @@ private fun ZoomablePhotoPage(
 
     val latestLiveText by rememberUpdatedState(liveTextActive)
     val latestWords by rememberUpdatedState(ocrWords)
+    val latestOcrW by rememberUpdatedState(if (ocrImageWidth > 0) ocrImageWidth else item.width)
+    val latestOcrH by rememberUpdatedState(if (ocrImageHeight > 0) ocrImageHeight else item.height)
     val latestSelStart by rememberUpdatedState(ocrSelStart)
     val latestSelEnd by rememberUpdatedState(ocrSelEnd)
     val latestOnOcrSel by rememberUpdatedState(onOcrSelectionChange)
@@ -1832,8 +1840,8 @@ private fun ZoomablePhotoPage(
                                 screenY = tapOffset.y,
                                 cw = size.width.toFloat(),
                                 ch = size.height.toFloat(),
-                                itemW = item.width,
-                                itemH = item.height,
+                                itemW = latestOcrW,
+                                itemH = latestOcrH,
                                 scale = scaleAnim.value,
                                 offsetX = offsetXAnim.value,
                                 offsetY = offsetYAnim.value,
@@ -1897,14 +1905,14 @@ private fun ZoomablePhotoPage(
                         val (shx, shy) = ocrHandleScreenPos(
                             word = latestWords[sMin], isStart = true,
                             cw = size.width.toFloat(), ch = size.height.toFloat(),
-                            itemW = item.width, itemH = item.height,
+                            itemW = latestOcrW, itemH = latestOcrH,
                             scale = scaleAnim.value, offsetX = offsetXAnim.value, offsetY = offsetYAnim.value,
                             handleDropPx = 12.dp.toPx()
                         )
                         val (ehx, ehy) = ocrHandleScreenPos(
                             word = latestWords[sMax], isStart = false,
                             cw = size.width.toFloat(), ch = size.height.toFloat(),
-                            itemW = item.width, itemH = item.height,
+                            itemW = latestOcrW, itemH = latestOcrH,
                             scale = scaleAnim.value, offsetX = offsetXAnim.value, offsetY = offsetYAnim.value,
                             handleDropPx = 12.dp.toPx()
                         )
@@ -1919,10 +1927,42 @@ private fun ZoomablePhotoPage(
                         }
                     }
 
+                    var stillPressing = true
+                    var hasMovedBeyondSlop = false
                     do {
-                        val event = awaitPointerEvent()
+                        val elapsedBefore = System.currentTimeMillis() - downTimeMs
+                        val waitLongPress = dragMode == 0 && !hasMovedBeyondSlop && latestLiveText && latestWords.isNotEmpty() && elapsedBefore < 220L
+                        val event = if (waitLongPress) {
+                            withTimeoutOrNull((220L - elapsedBefore).coerceAtLeast(16L)) {
+                                awaitPointerEvent()
+                            }
+                        } else {
+                            awaitPointerEvent()
+                        }
+                        if (event == null) {
+                            // Finger held completely still for 220ms -> trigger Google Lens word selection immediately!
+                            val hit = hitTestOcrWord(
+                                screenX = downPos.x, screenY = downPos.y,
+                                cw = size.width.toFloat(), ch = size.height.toFloat(),
+                                itemW = latestOcrW, itemH = latestOcrH,
+                                scale = scaleAnim.value, offsetX = offsetXAnim.value, offsetY = offsetYAnim.value,
+                                words = latestWords,
+                                maxSnapDistPx = 42.dp.toPx()
+                            )
+                            if (hit >= 0) {
+                                dragMode = 3
+                                anchorIdx = hit
+                                lastHapticIdx = hit
+                                latestOnOcrSel(hit, hit)
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            } else {
+                                hasMovedBeyondSlop = true
+                            }
+                            continue
+                        }
                         val pressed = event.changes.filter { it.pressed }
                         val pressedCount = pressed.size
+                        stillPressing = pressedCount > 0
 
                         // 2+ fingers ALWAYS switch cleanly to 1:1 pinch-to-zoom & pan!
                         if (pressedCount >= 2) {
@@ -1935,7 +1975,7 @@ private fun ZoomablePhotoPage(
                                 val hit = hitTestOcrWord(
                                     screenX = pos.x, screenY = pos.y,
                                     cw = size.width.toFloat(), ch = size.height.toFloat(),
-                                    itemW = item.width, itemH = item.height,
+                                    itemW = latestOcrW, itemH = latestOcrH,
                                     scale = scaleAnim.value, offsetX = offsetXAnim.value, offsetY = offsetYAnim.value,
                                     words = latestWords,
                                     maxSnapDistPx = 120.dp.toPx()
@@ -1955,7 +1995,7 @@ private fun ZoomablePhotoPage(
                                 val hit = hitTestOcrWord(
                                     screenX = pos.x, screenY = pos.y,
                                     cw = size.width.toFloat(), ch = size.height.toFloat(),
-                                    itemW = item.width, itemH = item.height,
+                                    itemW = latestOcrW, itemH = latestOcrH,
                                     scale = scaleAnim.value, offsetX = offsetXAnim.value, offsetY = offsetYAnim.value,
                                     words = latestWords,
                                     maxSnapDistPx = 120.dp.toPx()
@@ -1973,13 +2013,14 @@ private fun ZoomablePhotoPage(
                                 val firstPos = pressed.firstOrNull()?.position
                                 val elapsed = System.currentTimeMillis() - downTimeMs
                                 val moved = if (firstPos != null) kotlin.math.hypot(firstPos.x - downPos.x, firstPos.y - downPos.y) else 0f
+                                if (moved > touchSlopPx * 2.5f) hasMovedBeyondSlop = true
 
                                 // Google Lens Long-Press & Drag across words!
                                 if (dragMode == 0 && pressedCount == 1 && latestLiveText && latestWords.isNotEmpty() && elapsed >= 220L && moved < touchSlopPx * 2.5f && firstPos != null) {
                                     val hit = hitTestOcrWord(
                                         screenX = firstPos.x, screenY = firstPos.y,
                                         cw = size.width.toFloat(), ch = size.height.toFloat(),
-                                        itemW = item.width, itemH = item.height,
+                                        itemW = latestOcrW, itemH = latestOcrH,
                                         scale = scaleAnim.value, offsetX = offsetXAnim.value, offsetY = offsetYAnim.value,
                                         words = latestWords,
                                         maxSnapDistPx = 42.dp.toPx()
@@ -2018,7 +2059,7 @@ private fun ZoomablePhotoPage(
                                 }
                             }
                         }
-                    } while (event.changes.any { it.pressed })
+                    } while (stillPressing)
                 }
             },
         contentAlignment = Alignment.Center
@@ -2041,8 +2082,8 @@ private fun ZoomablePhotoPage(
         // 1:1 Zoom & Pan-Synced Google Lens Word Highlights + Two Blue Teardrop Handles!
         if (liveTextActive && ocrWords.isNotEmpty()) {
             GoogleLensOcrWordCanvas(
-                itemWidth = item.width,
-                itemHeight = item.height,
+                itemWidth = latestOcrW,
+                itemHeight = latestOcrH,
                 words = ocrWords,
                 selStart = ocrSelStart,
                 selEnd = ocrSelEnd,
@@ -2901,6 +2942,8 @@ private fun IosScrubberBar(
         label = "scrubberHeight"
     )
     val clamped = progress.coerceIn(0f, 1f)
+    val latestOnScrub by rememberUpdatedState(onScrub)
+    val latestOnScrubFinished by rememberUpdatedState(onScrubFinished)
     val trackBg = if (isDarkTheme) tintColor.copy(alpha = 0.22f) else tintColor.copy(alpha = 0.14f)
     val fillBg = if (isDarkTheme) {
         tintColor.copy(alpha = if (isScrubbing) 0.96f else 0.78f)
@@ -2915,7 +2958,7 @@ private fun IosScrubberBar(
                     val down = awaitFirstDown(requireUnconsumed = false)
                     down.consume()
                     val widthPx = size.width.coerceAtLeast(1).toFloat()
-                    onScrub((down.position.x / widthPx).coerceIn(0f, 1f))
+                    latestOnScrub((down.position.x / widthPx).coerceIn(0f, 1f))
                     while (true) {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
@@ -2924,9 +2967,9 @@ private fun IosScrubberBar(
                             break
                         }
                         change.consume()
-                        onScrub((change.position.x / widthPx).coerceIn(0f, 1f))
+                        latestOnScrub((change.position.x / widthPx).coerceIn(0f, 1f))
                     }
-                    onScrubFinished()
+                    latestOnScrubFinished()
                 }
             },
         contentAlignment = Alignment.CenterStart

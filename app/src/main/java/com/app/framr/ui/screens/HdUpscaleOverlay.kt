@@ -293,8 +293,8 @@ fun HdUpscaleOverlay(
 
     // Sync completed result from app-scoped HdTaskManager if this photo just finished in background
     LaunchedEffect(hdTask.status, hdTask.result, item.uri) {
-        if (hdTask.status == HdTaskStatus.COMPLETED && hdTask.itemUri == item.uri.toString() && hdTask.result != null) {
-            val doneRes = hdTask.result!!
+        if (hdTask.status == HdTaskStatus.COMPLETED && hdTask.itemUri == item.uri.toString()) {
+            val doneRes = hdTask.result ?: return@LaunchedEffect
             val key = "${selectedEngine.name}_${selectedScale.name}_${selectedPreset.name}_${selectedFormat.name}"
             sessionCache[key] = doneRes
             result = doneRes

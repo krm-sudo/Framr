@@ -148,17 +148,19 @@ object HdUpscaler {
         val origH = source.height
         val origBytes = resolveOriginalSize(context, item)
 
-        // Compute target dimensions with 4K (4096px) OOM safety cap
-        val longest = max(origW, origH)
+        // Compute target dimensions with 4K (4096px) OOM safety cap (handles >4096px camera photos safely!)
+        val longest = max(origW, origH).coerceAtLeast(1)
         val rawTargetLongest = longest * scale.factor
-        val effectiveScale = if (rawTargetLongest > MAX_OUTPUT_EDGE) {
+        val effectiveScale = if (longest > MAX_OUTPUT_EDGE) {
             MAX_OUTPUT_EDGE.toFloat() / longest.toFloat()
+        } else if (rawTargetLongest > MAX_OUTPUT_EDGE) {
+            (MAX_OUTPUT_EDGE.toFloat() / longest.toFloat()).coerceAtLeast(1f)
         } else {
             scale.factor.toFloat()
-        }.coerceAtLeast(1f)
+        }
 
-        val outW = (origW * effectiveScale).roundToInt().coerceIn(origW, MAX_OUTPUT_EDGE)
-        val outH = (origH * effectiveScale).roundToInt().coerceIn(origH, MAX_OUTPUT_EDGE)
+        val outW = (origW * effectiveScale).roundToInt().coerceIn(1, MAX_OUTPUT_EDGE)
+        val outH = (origH * effectiveScale).roundToInt().coerceIn(1, MAX_OUTPUT_EDGE)
 
         val aiModel = engineMode.aiModel
         val fullEnhancedBitmap = if (aiModel != null && AiSrModelManager.isDownloaded(context, aiModel)) {
