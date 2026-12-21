@@ -12,7 +12,7 @@ android {
         applicationId = "com.app.framr"
         minSdk = 26
         targetSdk = 35
-        versionCode = 147
+        versionCode = 150
         versionName = "1.0.0"
 
         vectorDrawables {
@@ -106,9 +106,13 @@ dependencies {
     // Settings persistence (DataStore)
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     implementation("com.google.android.gms:play-services-mlkit-text-recognition:19.0.1")
-    // In-app Framr Share (Bluetooth + Wi-Fi Direct Nearby Connections & zero-permission QR scanner)
+    // In-app Framr Share (Bluetooth + Wi-Fi Direct Nearby Connections & custom offline iOS QR scanner)
     implementation("com.google.android.gms:play-services-nearby:19.3.0")
-    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+    implementation("androidx.camera:camera-core:1.4.2")
+    implementation("androidx.camera:camera-camera2:1.4.2")
+    implementation("androidx.camera:camera-lifecycle:1.4.2")
+    implementation("androidx.camera:camera-view:1.4.2")
+    implementation("com.google.mlkit:barcode-scanning:17.3.0")
 
     // On-device AI Super-Resolution (Real-ESRGAN ONNX Runtime)
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.24.2")

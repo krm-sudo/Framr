@@ -6,7 +6,6 @@ import ai.onnxruntime.OrtSession
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
-import android.os.Process
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -268,8 +267,7 @@ object RealEsrganEngine {
         var reusableFloats = FloatArray(0)
         var reusableCropped = IntArray(0)
 
-        val prevPrio = runCatching { Process.getThreadPriority(Process.myTid()) }.getOrNull()
-        runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND) }
+        // Run at default foreground-service priority (no Process.setThreadPriority across yield() worker hops)
         try {
             for (ty in 0 until tilesY) {
                 for (tx in 0 until tilesX) {
@@ -375,7 +373,6 @@ object RealEsrganEngine {
                 }
             }
         } finally {
-            if (prevPrio != null) runCatching { Process.setThreadPriority(prevPrio) }
             if (workInput !== inputBitmap) workInput.recycle()
         }
 

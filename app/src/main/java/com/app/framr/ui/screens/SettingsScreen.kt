@@ -217,7 +217,7 @@ fun SettingsScreen(
                     SettingsNavRow(
                         icon = Icons.Outlined.WifiTethering,
                         title = if (isId) "Terima File Terdekat" else "Receive Nearby Files",
-                        subtitle = if (isId) "LocalSend Wi-Fi · simpan ke Pictures/Framr Received" else "LocalSend Wi-Fi · saves to Pictures/Framr Received",
+                        subtitle = if (isId) "Bluetooth & Wi-Fi Direct" else "Bluetooth & Wi-Fi Direct",
                         onClick = onOpenNearbyReceive
                     )
                 }

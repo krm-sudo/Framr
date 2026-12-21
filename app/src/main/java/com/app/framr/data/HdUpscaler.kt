@@ -47,34 +47,38 @@ enum class HdPreset(
     val sharpAmount: Float,
     val clarityAmount: Float,
     val sharpThreshold: Int,
-    val saturationBoost: Float
+    val saturationBoost: Float,
+    val detailRestore: Float
 ) {
     SOFT(
         labelId = "Halus",
         labelEn = "Soft",
-        denoiseStrength = 0.65f,
-        sharpAmount = 0.55f,
-        clarityAmount = 0.16f,
-        sharpThreshold = 8,
-        saturationBoost = 1.03f
+        denoiseStrength = 0.40f,
+        sharpAmount = 0.52f,
+        clarityAmount = 0.14f,
+        sharpThreshold = 4,
+        saturationBoost = 1.02f,
+        detailRestore = 0.26f
     ),
     BALANCED(
         labelId = "Seimbang",
         labelEn = "Balanced",
-        denoiseStrength = 0.48f,
-        sharpAmount = 0.92f,
-        clarityAmount = 0.28f,
-        sharpThreshold = 5,
-        saturationBoost = 1.06f
+        denoiseStrength = 0.24f,
+        sharpAmount = 0.86f,
+        clarityAmount = 0.24f,
+        sharpThreshold = 2,
+        saturationBoost = 1.04f,
+        detailRestore = 0.42f
     ),
     CRISP(
         labelId = "Tajam",
         labelEn = "Crisp",
-        denoiseStrength = 0.35f,
-        sharpAmount = 1.32f,
-        clarityAmount = 0.40f,
-        sharpThreshold = 3,
-        saturationBoost = 1.09f
+        denoiseStrength = 0.12f,
+        sharpAmount = 1.15f,
+        clarityAmount = 0.34f,
+        sharpThreshold = 1,
+        saturationBoost = 1.06f,
+        detailRestore = 0.56f
     )
 }
 
@@ -179,7 +183,10 @@ object HdUpscaler {
         val outH = (origH * effectiveScale).roundToInt().coerceIn(1, MAX_OUTPUT_EDGE)
 
         val aiModel = engineMode.aiModel
-        val fullEnhancedBitmap = if (aiModel != null && AiSrModelManager.isDownloaded(context, aiModel)) {
+        val targetLongestPx = max(outW, outH)
+        // Skip downscaled neural pass on already high-res photos so authentic camera texture is never destroyed
+        val needsMeaningfulUpscale = longest < (targetLongestPx * 0.82f)
+        val fullEnhancedBitmap = if (aiModel != null && needsMeaningfulUpscale && AiSrModelManager.isDownloaded(context, aiModel)) {
             onProgress(5, "Menjalankan AI Real-ESRGAN…")
             val neuralBmp = RealEsrganEngine.upscaleTiled(
                 context = context,
@@ -191,21 +198,16 @@ object HdUpscaler {
                     onProgress(pct, "AI Super-Resolution · Tile $done/$total ($pct%)")
                 }
             )
-            // Optional gentle clarity finishing when user picks Crisp preset
-            if (preset == HdPreset.CRISP) {
-                val px = IntArray(outW * outH)
-                neuralBmp.getPixels(px, 0, outW, 0, 0, outW, outH)
-                val finished = enhanceDetailAndClarity(
-                    pixels = px,
-                    width = outW,
-                    height = outH,
-                    sharpAmount = 0.35f,
-                    clarityAmount = 0.14f,
-                    threshold = 6,
-                    saturationBoost = 1.03f
-                )
-                neuralBmp.setPixels(finished, 0, outW, 0, 0, outW, outH)
-            }
+            coroutineContext.ensureActive()
+            onProgress(92, "Memulihkan tekstur asli…")
+            fuseOriginalTexture(
+                neuralBmp = neuralBmp,
+                sourceBmp = source,
+                width = outW,
+                height = outH,
+                restoreStrength = preset.detailRestore,
+                crispFinish = preset == HdPreset.CRISP
+            )
             neuralBmp
         } else {
             onProgress(20, "Membersihkan noise…")
@@ -520,6 +522,140 @@ object HdUpscaler {
     }
 
     /**
+     * Memory-safe strip-based frequency-separated texture recovery (~8 MB peak buffer even at 4K).
+     * Injects clamped high-frequency luminance detail from the original photo back into the
+     * Real-ESRGAN output so skin, hair, fabric, and foliage stay natural and crisp instead of waxy.
+     */
+    private suspend fun fuseOriginalTexture(
+        neuralBmp: Bitmap,
+        sourceBmp: Bitmap,
+        width: Int,
+        height: Int,
+        restoreStrength: Float,
+        crispFinish: Boolean
+    ) {
+        if (restoreStrength <= 0.01f && !crispFinish) return
+        val refBmp = if (sourceBmp.width != width || sourceBmp.height != height) {
+            Bitmap.createScaledBitmap(sourceBmp, width, height, true)
+        } else {
+            sourceBmp
+        }
+        try {
+            val stripRows = 256
+            val pad = 2 // 5-tap Gaussian radius
+            val maxBandRows = min(height, stripRows + pad * 2)
+            val maxBandPixels = width * maxBandRows
+
+            val neuralPx = IntArray(maxBandPixels)
+            val refPx = IntArray(maxBandPixels)
+            val origLuma = FloatArray(maxBandPixels)
+            val origTemp = FloatArray(maxBandPixels)
+            val neuralLuma = if (crispFinish) FloatArray(maxBandPixels) else FloatArray(0)
+            val neuralTemp = if (crispFinish) FloatArray(maxBandPixels) else FloatArray(0)
+
+            var yStart = 0
+            while (yStart < height) {
+                coroutineContext.ensureActive()
+                val yEnd = min(yStart + stripRows, height)
+                val bandTop = max(0, yStart - pad)
+                val bandBottom = min(height, yEnd + pad)
+                val bandH = bandBottom - bandTop
+                val bandCount = width * bandH
+
+                neuralBmp.getPixels(neuralPx, 0, width, 0, bandTop, width, bandH)
+                refBmp.getPixels(refPx, 0, width, 0, bandTop, width, bandH)
+
+                // Luminance + horizontal 5-tap Gaussian [1, 4, 6, 4, 1]/16
+                for (r in 0 until bandH) {
+                    val rowOff = r * width
+                    for (x in 0 until width) {
+                        val px = refPx[rowOff + x]
+                        origLuma[rowOff + x] =
+                            0.299f * ((px ushr 16) and 0xFF) +
+                            0.587f * ((px ushr 8) and 0xFF) +
+                            0.114f * (px and 0xFF)
+                        if (crispFinish) {
+                            val np = neuralPx[rowOff + x]
+                            neuralLuma[rowOff + x] =
+                                0.299f * ((np ushr 16) and 0xFF) +
+                                0.587f * ((np ushr 8) and 0xFF) +
+                                0.114f * (np and 0xFF)
+                        }
+                    }
+                    for (x in 0 until width) {
+                        val xm2 = (x - 2).coerceAtLeast(0)
+                        val xm1 = (x - 1).coerceAtLeast(0)
+                        val xp1 = (x + 1).coerceAtMost(width - 1)
+                        val xp2 = (x + 2).coerceAtMost(width - 1)
+                        origTemp[rowOff + x] = (
+                            origLuma[rowOff + xm2] +
+                            origLuma[rowOff + xm1] * 4f +
+                            origLuma[rowOff + x] * 6f +
+                            origLuma[rowOff + xp1] * 4f +
+                            origLuma[rowOff + xp2]
+                        ) * 0.0625f
+                        if (crispFinish) {
+                            neuralTemp[rowOff + x] = (
+                                neuralLuma[rowOff + xm2] +
+                                neuralLuma[rowOff + xm1] * 4f +
+                                neuralLuma[rowOff + x] * 6f +
+                                neuralLuma[rowOff + xp1] * 4f +
+                                neuralLuma[rowOff + xp2]
+                            ) * 0.0625f
+                        }
+                    }
+                }
+
+                // Vertical 5-tap Gaussian + blend only onto core rows [yStart..yEnd)
+                val coreTop = yStart - bandTop
+                val coreH = yEnd - yStart
+                for (cy in 0 until coreH) {
+                    val r = coreTop + cy
+                    val ym2 = (r - 2).coerceAtLeast(0) * width
+                    val ym1 = (r - 1).coerceAtLeast(0) * width
+                    val y0 = r * width
+                    val yp1 = (r + 1).coerceAtMost(bandH - 1) * width
+                    val yp2 = (r + 2).coerceAtMost(bandH - 1) * width
+                    for (x in 0 until width) {
+                        val origBlur = (
+                            origTemp[ym2 + x] +
+                            origTemp[ym1 + x] * 4f +
+                            origTemp[y0 + x] * 6f +
+                            origTemp[yp1 + x] * 4f +
+                            origTemp[yp2 + x]
+                        ) * 0.0625f
+                        val hf = (origLuma[y0 + x] - origBlur).coerceIn(-20f, 20f)
+                        var delta = hf * restoreStrength
+
+                        if (crispFinish) {
+                            val nBlur = (
+                                neuralTemp[ym2 + x] +
+                                neuralTemp[ym1 + x] * 4f +
+                                neuralTemp[y0 + x] * 6f +
+                                neuralTemp[yp1 + x] * 4f +
+                                neuralTemp[yp2 + x]
+                            ) * 0.0625f
+                            val nHf = (neuralLuma[y0 + x] - nBlur).coerceIn(-24f, 24f)
+                            delta += nHf * 0.22f
+                        }
+
+                        val px = neuralPx[y0 + x]
+                        val nr = (((px ushr 16) and 0xFF) + delta).roundToInt().coerceIn(0, 255)
+                        val ng = (((px ushr 8) and 0xFF) + delta).roundToInt().coerceIn(0, 255)
+                        val nb = ((px and 0xFF) + delta).roundToInt().coerceIn(0, 255)
+                        neuralPx[y0 + x] = (0xFF shl 24) or (nr shl 16) or (ng shl 8) or nb
+                    }
+                }
+
+                neuralBmp.setPixels(neuralPx, coreTop * width, width, 0, yStart, width, coreH)
+                yStart = yEnd
+            }
+        } finally {
+            if (refBmp !== sourceBmp) refBmp.recycle()
+        }
+    }
+
+    /**
      * Fast 3x3 edge-preserving bilateral filter.
      * Smooths flat JPEG compression blocks while keeping high-contrast edges razor sharp.
      */
@@ -530,8 +666,8 @@ object HdUpscaler {
         strength: Float
     ): IntArray {
         val out = IntArray(w * h)
-        // Color distance sigma (higher = smoother flat regions)
-        val sigma = (14f + strength * 24f)
+        // Tight sigma targets only flat JPEG block noise while keeping pores, hair, and fabric intact
+        val sigma = (6f + strength * 12f)
         val invTwoSigmaSq = 1f / (2f * sigma * sigma)
 
         // Precompute range lookup table for squared color difference (0..3*255*255)
@@ -783,14 +919,16 @@ object HdUpscaler {
             val b = (px and 0xFF).toFloat()
             val y = luma[i]
 
-            // Fine detail high-pass with soft noise gate (threshold)
+            // Fine detail high-pass with soft-knee gate so subtle authentic texture stays crisp without halos
             val fineDiff = y - fineBlur[i]
             val absFine = abs(fineDiff)
             val gatedFine = if (absFine > threshF) {
                 val sign = if (fineDiff >= 0f) 1f else -1f
-                // Soft-clip extreme overshoot to prevent ugly bright halos
-                val excess = (absFine - threshF).coerceAtMost(42f)
+                val excess = (absFine - threshF).coerceAtMost(38f)
                 sign * excess * sharpAmount
+            } else if (threshF > 0.5f && absFine > threshF * 0.45f) {
+                val ramp = (absFine - threshF * 0.45f) / (threshF * 0.55f)
+                fineDiff * (ramp * 0.35f * sharpAmount)
             } else {
                 0f
             }
