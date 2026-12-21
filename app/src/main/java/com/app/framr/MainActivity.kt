@@ -587,6 +587,7 @@ private fun FramrRoot(
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
         }
+        AppLockManager.suppressNextRelock = true
         activity.startActivity(Intent.createChooser(intent, "${strings.share} ${strings.itemsCount(uris.size)}"))
     }
 
@@ -1152,7 +1153,7 @@ private fun FramrRoot(
         }
 
         // Bottom Floating Bar: Hidden in selection mode (all selection actions live in top-right '...' menu)
-        val showBottomDock = !showTrash && !showVault && !showSwipeCleaner && !showSearch && viewerItems == null && selectedPaths.isEmpty() && !forceSelectionMode
+        val showBottomDock = !showTrash && !showVault && !showHdManager && !showSwipeCleaner && !showSearch && !showShareSheet && viewerItems == null && editingItem == null && selectedPaths.isEmpty() && !forceSelectionMode
 
         AnimatedVisibility(
             visible = showBottomDock,

@@ -21,6 +21,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
+        android:usesCleartextTraffic="true"
         android:name=".FramrApp"
         android:allowBackup="true"
         android:hardwareAccelerated="true"
