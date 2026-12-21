@@ -1378,7 +1378,7 @@ private fun ReceiveNearbySection(
                                 val cell = size.minDimension / n.toFloat()
                                 for (r in 0 until n) {
                                     for (c in 0 until n) {
-                                        if (qrMatrix[r][c]) {
+                                        if (qrMatrix.get(c, r)) {
                                             drawRect(
                                                 color = Color.Black,
                                                 topLeft = Offset(c * cell, r * cell),
