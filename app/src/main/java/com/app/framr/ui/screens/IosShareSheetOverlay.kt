@@ -86,8 +86,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -143,8 +141,11 @@ import com.app.framr.data.PrivacyShareHelper
 import com.app.framr.data.QrCodeGenerator
 import com.app.framr.data.TransferFileItem
 import com.app.framr.data.TransferItemStatus
+import com.app.framr.ui.components.GlassCircleButton
 import com.app.framr.ui.components.IosIcons
 import com.app.framr.ui.components.bouncyClickable
+import com.app.framr.ui.components.liquidElasticInteractive
+import com.app.framr.ui.components.liquidGlass
 import com.app.framr.ui.i18n.LocalStrings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -204,7 +205,7 @@ fun IosShareSheetOverlay(
                 slideAnim.snapTo(1f)
             }
             launch {
-                slideAnim.animateTo(0f, spring(dampingRatio = 0.74f, stiffness = 340f))
+                slideAnim.animateTo(0f, spring(dampingRatio = 0.58f, stiffness = 310f))
             }
             launch {
                 alphaAnim.animateTo(1f, tween(150, easing = FastOutSlowInEasing))
@@ -471,21 +472,22 @@ fun IosShareSheetOverlay(
                 }
         )
 
-        // Full-height iOS 26 Photos Share Sheet with bouncy spring & swipe-down dismiss
+        // Dense iOS 26 Photos Share Sheet with real jelly bounce & swipe-down dismiss (zero dead void!)
         val sheetShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
-        val glassBtnBg = if (isDark) Color.White.copy(alpha = 0.13f) else Color.Black.copy(alpha = 0.06f)
-        val glassBtnBorder = if (isDark) Color.White.copy(alpha = 0.20f) else Color.Black.copy(alpha = 0.09f)
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .fillMaxHeight(0.92f)
+                .heightIn(max = 720.dp)
                 .graphicsLayer {
-                    translationY = slideAnim.value * 1100f + dragOffsetY.value.coerceAtLeast(0f)
+                    translationY = slideAnim.value * 960f + dragOffsetY.value.coerceAtLeast(0f)
+                    val popScale = 1f - slideAnim.value * 0.05f
+                    scaleX = popScale.coerceIn(0.92f, 1.03f)
+                    scaleY = popScale.coerceIn(0.92f, 1.03f)
                     alpha = alphaAnim.value.coerceIn(0f, 1f)
                 }
                 .clip(sheetShape)
-                .background(sheetBg)
+                .background(if (isDark) Color(0xFF101012) else Color(0xFFF2F2F7))
                 .border(0.6.dp, borderCol, sheetShape)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
@@ -495,7 +497,7 @@ fun IosShareSheetOverlay(
         ) {
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillMaxWidth()
                     .navigationBarsPadding()
                     .padding(top = 10.dp, bottom = 14.dp)
             ) {
@@ -633,14 +635,16 @@ fun IosShareSheetOverlay(
                                     )
                                     Row(
                                         modifier = Modifier
-                                            .clip(CircleShape)
-                                            .background(glassBtnBg)
-                                            .border(0.6.dp, glassBtnBorder, CircleShape)
-                                            .bouncyClickable(pressedScale = 0.90f) {
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            .liquidElasticInteractive(maxDragDp = 5.dp) {
                                                 mode = ShareSheetMode.OPTIONS
                                             }
-                                            .padding(horizontal = 9.dp, vertical = 3.dp),
+                                            .liquidGlass(
+                                                hazeState = null,
+                                                liquidGlassEnabled = true,
+                                                reduceDynamicBlur = false,
+                                                shape = CircleShape
+                                            )
+                                            .padding(horizontal = 10.dp, vertical = 4.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(1.dp)
                                     ) {
@@ -674,99 +678,57 @@ fun IosShareSheetOverlay(
                             }
                         }
 
-                        // Larger 42.dp Liquid Glass Close button that morphs into consistent iOS Back chevron in sub-modes
+                        // Real Framr GlassCircleButton (Kyant0 Liquid Glass + liquidElasticInteractive)
                         val showBackInHeader = !isInTransferRoom && mode != ShareSheetMode.MAIN && !startInReceiveMode
-                        Box(
-                            modifier = Modifier
-                                .size(42.dp)
-                                .clip(CircleShape)
-                                .background(glassBtnBg)
-                                .border(0.8.dp, glassBtnBorder, CircleShape)
-                                .bouncyClickable(pressedScale = 0.86f) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    when {
-                                        isInTransferRoom -> FramrNearbyEngine.stopAll(context)
-                                        showBackInHeader -> {
-                                            FramrNearbyEngine.stopAll(context)
-                                            mode = ShareSheetMode.MAIN
-                                        }
-                                        else -> {
-                                            FramrNearbyEngine.stopAll(context)
-                                            onDismiss()
-                                        }
+                        GlassCircleButton(
+                            icon = if (showBackInHeader) IosIcons.ChevronLeft else Icons.Rounded.Close,
+                            contentDescription = if (showBackInHeader) "Kembali" else "Tutup",
+                            hazeState = null,
+                            liquidGlassEnabled = true,
+                            reduceDynamicBlur = false,
+                            onClick = {
+                                when {
+                                    isInTransferRoom -> FramrNearbyEngine.stopAll(context)
+                                    showBackInHeader -> {
+                                        FramrNearbyEngine.stopAll(context)
+                                        mode = ShareSheetMode.MAIN
                                     }
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            AnimatedContent(
-                                targetState = showBackInHeader,
-                                transitionSpec = {
-                                    (fadeIn(tween(150)) + scaleIn(
-                                        initialScale = 0.72f,
-                                        animationSpec = spring(dampingRatio = 0.68f, stiffness = 460f)
-                                    )) togetherWith (fadeOut(tween(100)) + scaleOut(targetScale = 0.72f))
-                                },
-                                label = "shareCloseBackMorph"
-                            ) { isBack ->
-                                Icon(
-                                    imageVector = if (isBack) IosIcons.ChevronLeft else Icons.Rounded.Close,
-                                    contentDescription = if (isBack) "Kembali" else "Tutup",
-                                    tint = if (isBack) ShareBlue else onBg,
-                                    modifier = Modifier.size(if (isBack) 22.dp else 20.dp)
-                                )
-                            }
-                        }
+                                    else -> {
+                                        FramrNearbyEngine.stopAll(context)
+                                        onDismiss()
+                                    }
+                                }
+                            },
+                            size = 44.dp,
+                            iconSize = if (showBackInHeader) 22.dp else 21.dp,
+                            iconTintOverride = if (showBackInHeader) ShareBlue else null
+                        )
                     }
                 }
 
-                // iOS 26 Segmented Control directly below header when inside Nearby Share
+                // Real Framr BouncySegmentedRow (iOS 26 full-pill sliding thumb)
                 if (!isInTransferRoom && (mode == ShareSheetMode.SEND_NEARBY || mode == ShareSheetMode.RECEIVE_NEARBY)) {
                     Spacer(Modifier.height(12.dp))
-                    Row(
+                    BouncySegmentedRow(
+                        options = listOf(
+                            ShareSheetMode.RECEIVE_NEARBY to (if (isId) "Terima" else "Receive"),
+                            ShareSheetMode.SEND_NEARBY to (if (isId) "Kirim" else "Send")
+                        ),
+                        selected = mode,
+                        onSelect = { next ->
+                            if (next == ShareSheetMode.SEND_NEARBY && selectedItems.isEmpty()) {
+                                showPill(if (isId) "Pilih foto dulu" else "Pick a photo first")
+                            } else if (next != mode) {
+                                FramrNearbyEngine.stopAll(context)
+                                refreshReadiness()
+                                mode = next
+                            }
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 18.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(subtleBg)
-                            .padding(3.dp)
-                    ) {
-                        IosSegmentItem(
-                            modifier = Modifier.weight(1f),
-                            label = if (isId) "Terima" else "Receive",
-                            selected = mode == ShareSheetMode.RECEIVE_NEARBY,
-                            activeBg = groupBg,
-                            onBg = onBg,
-                            muted = muted,
-                            onClick = {
-                                if (mode != ShareSheetMode.RECEIVE_NEARBY) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    FramrNearbyEngine.stopAll(context)
-                                    refreshReadiness()
-                                    mode = ShareSheetMode.RECEIVE_NEARBY
-                                }
-                            }
-                        )
-                        IosSegmentItem(
-                            modifier = Modifier.weight(1f),
-                            label = if (isId) "Kirim" else "Send",
-                            selected = mode == ShareSheetMode.SEND_NEARBY,
-                            activeBg = groupBg,
-                            onBg = onBg,
-                            muted = muted,
-                            onClick = {
-                                if (mode != ShareSheetMode.SEND_NEARBY) {
-                                    if (selectedItems.isEmpty()) {
-                                        showPill(if (isId) "Pilih foto dulu" else "Pick a photo first")
-                                    } else {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        FramrNearbyEngine.stopAll(context)
-                                        refreshReadiness()
-                                        mode = ShareSheetMode.SEND_NEARBY
-                                    }
-                                }
-                            }
-                        )
-                    }
+                            .padding(horizontal = 18.dp),
+                        height = 40.dp
+                    )
                 }
 
                 Spacer(Modifier.height(14.dp))
@@ -775,7 +737,12 @@ fun IosShareSheetOverlay(
                 val contentKey = if (isInTransferRoom) "ROOM" else mode.name
                 AnimatedContent(
                     targetState = contentKey,
-                    transitionSpec = { fadeIn(tween(130)) togetherWith fadeOut(tween(100)) },
+                    transitionSpec = {
+                        (fadeIn(tween(160)) +
+                            slideInVertically(spring(dampingRatio = 0.62f, stiffness = 360f)) { it / 14 } +
+                            scaleIn(initialScale = 0.96f, animationSpec = spring(dampingRatio = 0.62f, stiffness = 360f))) togetherWith
+                            fadeOut(tween(110))
+                    },
                     label = "shareBody"
                 ) { active ->
                     when (active) {
@@ -1125,7 +1092,7 @@ private fun IosMainShareBody(
                 onClick = onOpenScan
             )
             IosSquircleShareIcon(
-                icon = Icons.Rounded.Share,
+                icon = IosIcons.Share,
                 label = if (isId) "Lainnya" else "More",
                 brush = Brush.verticalGradient(listOf(subtleBg, subtleBg)),
                 iconTint = onBg,
@@ -1135,52 +1102,54 @@ private fun IosMainShareBody(
         }
 
         Spacer(Modifier.height(18.dp))
-        HorizontalDivider(
-            thickness = 0.5.dp,
-            color = dividerCol,
-            modifier = Modifier.padding(horizontal = 20.dp)
-        )
-        Spacer(Modifier.height(16.dp))
 
-        // Apple iOS 26 style Circular Quick Actions Row
-        Row(
+        // Apple iOS 26 Grouped Action List (using Framr's real SF-Symbol IosIcons & 22.dp SettingsCard geometry)
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly
+                .padding(horizontal = 18.dp)
+                .clip(RoundedCornerShape(22.dp))
+                .background(groupBg)
+                .border(0.5.dp, borderCol.copy(alpha = 0.55f), RoundedCornerShape(22.dp))
         ) {
+            var rowCount = 0
             if (onQuickFavorite != null) {
-                IosCircleAction(
-                    icon = Icons.Rounded.FavoriteBorder,
-                    label = if (isId) "Favorit" else "Favorite",
-                    bg = subtleBg,
+                IosActionRow(
+                    icon = IosIcons.Heart,
                     tint = onBg,
-                    textColor = onBg,
+                    title = if (isId) "Favoritkan" else "Favorite",
+                    onBg = onBg,
                     onClick = { if (selectedItems.isNotEmpty()) onQuickFavorite(selectedItems) }
                 )
+                rowCount++
             }
             if (onQuickMoveAlbum != null) {
-                IosCircleAction(
-                    icon = Icons.Rounded.DriveFileMove,
-                    label = "Album",
-                    bg = subtleBg,
+                if (rowCount > 0) {
+                    HorizontalDivider(thickness = 0.5.dp, color = dividerCol, modifier = Modifier.padding(start = 52.dp, end = 16.dp))
+                }
+                IosActionRow(
+                    icon = IosIcons.FolderMove,
                     tint = onBg,
-                    textColor = onBg,
+                    title = if (isId) "Pindah ke Album" else "Add to Album",
+                    onBg = onBg,
                     onClick = { if (selectedItems.isNotEmpty()) onQuickMoveAlbum(selectedItems) }
                 )
+                rowCount++
             }
             if (onQuickHideVault != null) {
-                IosCircleAction(
-                    icon = Icons.Rounded.Lock,
-                    label = if (isId) "Brankas" else "Vault",
-                    bg = subtleBg,
+                if (rowCount > 0) {
+                    HorizontalDivider(thickness = 0.5.dp, color = dividerCol, modifier = Modifier.padding(start = 52.dp, end = 16.dp))
+                }
+                IosActionRow(
+                    icon = IosIcons.Lock,
                     tint = onBg,
-                    textColor = onBg,
+                    title = if (isId) "Sembunyikan ke Brankas" else "Hide in Vault",
+                    onBg = onBg,
                     onClick = { if (selectedItems.isNotEmpty()) onQuickHideVault(selectedItems) }
                 )
             }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
     }
 }
 
@@ -1275,16 +1244,9 @@ private fun IosShareOptionsBody(
                         fontSize = 15.5.sp,
                         fontWeight = FontWeight.Medium
                     )
-                    Switch(
+                    BouncyIosToggle(
                         checked = includeLocation,
-                        onCheckedChange = onToggleLocation,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = ShareGreen,
-                            uncheckedThumbColor = Color.White,
-                            uncheckedTrackColor = onBg.copy(alpha = 0.16f),
-                            uncheckedBorderColor = Color.Transparent
-                        )
+                        onCheckedChange = onToggleLocation
                     )
                 }
                 HorizontalDivider(thickness = 0.5.dp, color = dividerCol, modifier = Modifier.padding(start = 16.dp))
@@ -1301,16 +1263,9 @@ private fun IosShareOptionsBody(
                         fontSize = 15.5.sp,
                         fontWeight = FontWeight.Medium
                     )
-                    Switch(
+                    BouncyIosToggle(
                         checked = includeAllPhotosData,
-                        onCheckedChange = onToggleAllData,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = ShareGreen,
-                            uncheckedThumbColor = Color.White,
-                            uncheckedTrackColor = onBg.copy(alpha = 0.16f),
-                            uncheckedBorderColor = Color.Transparent
-                        )
+                        onCheckedChange = onToggleAllData
                     )
                 }
             }
@@ -2415,43 +2370,21 @@ fun FramrShareTabScreen(
                 Spacer(Modifier.height(12.dp))
 
                 if (!isInTransferRoom) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(13.dp))
-                            .background(subtleBg)
-                            .padding(3.dp)
-                    ) {
-                        IosSegmentItem(
-                            modifier = Modifier.weight(1f),
-                            label = if (isId) "Terima" else "Receive",
-                            selected = subTab == 0,
-                            activeBg = groupBg,
-                            onBg = onBg,
-                            muted = muted,
-                            onClick = {
-                                if (subTab != 0) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    readiness = FramrNearbyEngine.checkReadiness(context)
-                                    subTab = 0
-                                }
+                    BouncySegmentedRow(
+                        options = listOf(
+                            0 to (if (isId) "Terima" else "Receive"),
+                            1 to (if (isId) "Kirim" else "Send")
+                        ),
+                        selected = subTab,
+                        onSelect = { next ->
+                            if (next != subTab) {
+                                if (next == 0) readiness = FramrNearbyEngine.checkReadiness(context)
+                                subTab = next
                             }
-                        )
-                        IosSegmentItem(
-                            modifier = Modifier.weight(1f),
-                            label = if (isId) "Kirim" else "Send",
-                            selected = subTab == 1,
-                            activeBg = groupBg,
-                            onBg = onBg,
-                            muted = muted,
-                            onClick = {
-                                if (subTab != 1) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    subTab = 1
-                                }
-                            }
-                        )
-                    }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        height = 42.dp
+                    )
                     Spacer(Modifier.height(16.dp))
                 }
             }
@@ -2475,10 +2408,11 @@ fun FramrShareTabScreen(
                 AnimatedContent(
                     targetState = subTab,
                     transitionSpec = {
-                        (fadeIn(tween(220, easing = FastOutSlowInEasing)) +
-                            slideInVertically(spring(dampingRatio = 0.86f, stiffness = 360f)) { it / 16 }) togetherWith
-                            (fadeOut(tween(150, easing = FastOutLinearInEasing)) +
-                                slideOutVertically(tween(150)) { -it / 24 })
+                        (fadeIn(tween(180)) +
+                            slideInVertically(spring(dampingRatio = 0.62f, stiffness = 340f)) { it / 14 } +
+                            scaleIn(initialScale = 0.96f, animationSpec = spring(dampingRatio = 0.62f, stiffness = 360f))) togetherWith
+                            (fadeOut(tween(130)) +
+                                slideOutVertically(tween(130)) { -it / 22 })
                     },
                     label = "shareSubTabTransition",
                     modifier = Modifier.fillMaxWidth().weight(1f)
@@ -2598,14 +2532,19 @@ fun FramrShareTabScreen(
                                 Spacer(Modifier.height(10.dp))
                                 Box(
                                     modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(subtleBg)
-                                        .padding(horizontal = 12.dp, vertical = 5.dp)
+                                        .liquidElasticInteractive(maxDragDp = 6.dp) { onOpenProfile() }
+                                        .liquidGlass(
+                                            hazeState = null,
+                                            liquidGlassEnabled = true,
+                                            reduceDynamicBlur = false,
+                                            shape = CircleShape
+                                        )
+                                        .padding(horizontal = 14.dp, vertical = 6.dp)
                                 ) {
                                     Text(
                                         text = if (isId) "Ubah Profil" else "Edit Profile",
                                         color = ShareBlue,
-                                        fontSize = 12.sp,
+                                        fontSize = 12.5.sp,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                 }

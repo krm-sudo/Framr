@@ -1340,10 +1340,12 @@ fun BouncyIosToggle(
  * Crisp high-contrast sliding segmented pill (fixed clipping & dim text issues from v1.1!).
  */
 @Composable
-private fun <T> BouncySegmentedRow(
+internal fun <T> BouncySegmentedRow(
     options: List<Pair<T, String>>,
     selected: T,
-    onSelect: (T) -> Unit
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier.fillMaxWidth(),
+    height: androidx.compose.ui.unit.Dp = 42.dp
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val haptic = LocalHapticFeedback.current
@@ -1352,14 +1354,13 @@ private fun <T> BouncySegmentedRow(
 
     val animatedIndex by animateFloatAsState(
         targetValue = selectedIndex,
-        animationSpec = spring(dampingRatio = 0.62f, stiffness = 360f),
+        animationSpec = spring(dampingRatio = 0.58f, stiffness = 360f),
         label = "segmentSpring"
     )
 
     BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(42.dp)
+        modifier = modifier
+            .height(height)
             .clip(CircleShape)
             .background(if (isDark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA))
             .padding(3.dp)

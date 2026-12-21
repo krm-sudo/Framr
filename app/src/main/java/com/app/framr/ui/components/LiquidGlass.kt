@@ -8,6 +8,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
@@ -644,12 +645,32 @@ fun GlassCircleButton(
             .then(glassMod),
         contentAlignment = Alignment.Center
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = iconTint,
-            modifier = Modifier.size(iconSize)
-        )
+        androidx.compose.animation.AnimatedContent(
+            targetState = icon,
+            transitionSpec = {
+                (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(140)) +
+                    androidx.compose.animation.scaleIn(
+                        initialScale = 0.68f,
+                        animationSpec = androidx.compose.animation.core.spring(
+                            dampingRatio = 0.58f,
+                            stiffness = 440f
+                        )
+                    )) togetherWith
+                    (androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(100)) +
+                        androidx.compose.animation.scaleOut(
+                            targetScale = 0.68f,
+                            animationSpec = androidx.compose.animation.core.tween(100)
+                        ))
+            },
+            label = "glassCircleIconMorph"
+        ) { targetIcon ->
+            Icon(
+                imageVector = targetIcon,
+                contentDescription = contentDescription,
+                tint = iconTint,
+                modifier = Modifier.size(iconSize)
+            )
+        }
     }
 }
 

@@ -22,6 +22,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -55,28 +57,20 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CameraAlt
-import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Rotate90DegreesCw
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.WifiTethering
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -97,6 +91,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
@@ -107,6 +102,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -123,8 +119,11 @@ import com.app.framr.data.AppLanguage
 import com.app.framr.data.FramrNearbyEngine
 import com.app.framr.data.FramrSettings
 import com.app.framr.data.MediaItem
+import com.app.framr.ui.components.GlassCircleButton
 import com.app.framr.ui.components.IosIcons
 import com.app.framr.ui.components.bouncyClickable
+import com.app.framr.ui.components.liquidElasticInteractive
+import com.app.framr.ui.components.liquidGlass
 import com.app.framr.ui.i18n.LocalStrings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -135,17 +134,16 @@ import java.text.NumberFormat
 import java.util.Locale
 
 private val ProfileIosBlue = Color(0xFF0A84FF)
-private val ProfileIosGreen = Color(0xFF30D158)
 
 private enum class ProfileSheetStep {
     MAIN,
+    EDIT_PROFILE,
     PICKER,
     ADJUST
 }
 
 /**
  * Circular iOS 26 profile avatar button / hero badge.
- * Displays the user's chosen local profile photo, or an Apple-style monogram circle when unset.
  */
 @Composable
 fun FramrProfileAvatar(
@@ -222,10 +220,6 @@ fun FramrProfileAvatar(
     }
 }
 
-/**
- * Decodes media item with full EXIF orientation, applies user's pan/zoom/rotate framing
- * inside the circular crop aperture, and saves a sharp 512x512 JPEG locally.
- */
 private suspend fun saveCroppedProfileAvatar(
     context: Context,
     item: MediaItem,
@@ -284,7 +278,6 @@ private suspend fun saveCroppedProfileAvatar(
 
         val srcW = oriented.width.toFloat().coerceAtLeast(1f)
         val srcH = oriented.height.toFloat().coerceAtLeast(1f)
-        // CenterCrop base scale to fill the 512x512 output square
         val baseScale = maxOf(outSize / srcW, outSize / srcH)
         val totalScale = baseScale * zoom.coerceIn(1f, 4f)
 
@@ -329,9 +322,11 @@ private fun formatProfileStorage(bytes: Long): String {
 }
 
 /**
- * Apple iOS 26 Photos-style Profile & Account Sheet for Framr.
- * Features bouncy spring physics, swipe-down to dismiss, a morphing top-right X <-> Back glass button,
- * live local storage bar, and an interactive pan/zoom/rotate profile photo adjuster.
+ * Apple iOS 26 Photos Profile Sheet built 100% with Framr's native design system:
+ * - Real GlassCircleButton (Kyant0 Liquid Glass + liquidElasticInteractive)
+ * - Real BouncyIosToggle & BouncySegmentedRow from SettingsScreen
+ * - Real IosIcons (SF Symbols) matching Setelan & Pustaka
+ * - Jelly bouncy spring entrance & swipe-down dismiss
  */
 @Composable
 fun IosProfileSheetOverlay(
@@ -358,22 +353,25 @@ fun IosProfileSheetOverlay(
     val isId = strings.language == AppLanguage.INDONESIAN
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
-    var editingName by remember { mutableStateOf(false) }
     var nameDraft by remember(settings.profileName) { mutableStateOf(settings.profileName) }
     var step by remember { mutableStateOf(ProfileSheetStep.MAIN) }
     var pendingCropItem by remember { mutableStateOf<MediaItem?>(null) }
 
     val dragOffsetY = remember { Animatable(0f) }
-    val dismissThresholdPx = with(density) { 120.dp.toPx() }
+    val dismissThresholdPx = with(density) { 110.dp.toPx() }
 
     LaunchedEffect(visible) {
         dragOffsetY.snapTo(0f)
         if (!visible) {
-            editingName = false
             step = ProfileSheetStep.MAIN
             pendingCropItem = null
             nameDraft = settings.profileName
         }
+    }
+
+    fun openEditProfile() {
+        nameDraft = settings.profileName
+        step = ProfileSheetStep.EDIT_PROFILE
     }
 
     fun stepBackOrDismiss() {
@@ -384,15 +382,14 @@ fun IosProfileSheetOverlay(
                 step = ProfileSheetStep.PICKER
             }
             ProfileSheetStep.PICKER -> {
+                step = ProfileSheetStep.EDIT_PROFILE
+            }
+            ProfileSheetStep.EDIT_PROFILE -> {
+                nameDraft = settings.profileName
                 step = ProfileSheetStep.MAIN
             }
             ProfileSheetStep.MAIN -> {
-                if (editingName) {
-                    editingName = false
-                    nameDraft = settings.profileName
-                } else {
-                    onDismiss()
-                }
+                onDismiss()
             }
         }
     }
@@ -431,13 +428,13 @@ fun IosProfileSheetOverlay(
         mediaItems.filter { !it.isVideo }.distinctBy { it.path }.take(150)
     }
 
-    val sheetBg = if (isDark) Color(0xFF141416) else Color(0xFFF2F2F7)
-    val groupBg = if (isDark) Color(0xFF1F1F23) else Color.White
-    val dividerCol = if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.08f)
-    val onBg = if (isDark) Color.White else Color(0xFF111113)
-    val muted = if (isDark) Color(0xFF9E9EA4) else Color(0xFF6E6E73)
-    val glassBtnBg = if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.06f)
-    val glassBtnBorder = if (isDark) Color.White.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.08f)
+    // Match SettingsScreen exact iOS 26 dark/light palette
+    val sheetBg = if (isDark) Color(0xFF101012) else Color(0xFFF2F2F7)
+    val cardBg = if (isDark) Color(0xFF1C1C1E) else Color.White
+    val cardBorder = if (isDark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.05f)
+    val dividerCol = if (isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.08f)
+    val onBg = MaterialTheme.colorScheme.onBackground
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
 
     val effectiveName = settings.profileName.ifBlank { FramrNearbyEngine.deviceAlias }
     val hasCustomAvatar by produceState(
@@ -475,14 +472,14 @@ fun IosProfileSheetOverlay(
     ) {
         AnimatedVisibility(
             visible = visible,
-            enter = fadeIn(tween(200)),
-            exit = fadeOut(tween(170)),
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(150)),
             modifier = Modifier.fillMaxSize()
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.50f))
+                    .background(Color.Black.copy(alpha = 0.52f))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
@@ -490,16 +487,20 @@ fun IosProfileSheetOverlay(
             )
         }
 
+        // Real iOS 26 jelly bouncy entrance (dampingRatio = 0.60f, scale pop + slide)
         AnimatedVisibility(
             visible = visible,
             enter = slideInVertically(
-                initialOffsetY = { it },
-                animationSpec = spring(dampingRatio = 0.74f, stiffness = 340f)
-            ) + fadeIn(tween(160)),
+                initialOffsetY = { (it * 0.85f).toInt() },
+                animationSpec = spring(dampingRatio = 0.60f, stiffness = 310f)
+            ) + scaleIn(
+                initialScale = 0.94f,
+                animationSpec = spring(dampingRatio = 0.58f, stiffness = 340f)
+            ) + fadeIn(tween(140)),
             exit = slideOutVertically(
                 targetOffsetY = { it },
-                animationSpec = tween(200, easing = FastOutLinearInEasing)
-            ) + fadeOut(tween(150)),
+                animationSpec = tween(190, easing = FastOutLinearInEasing)
+            ) + fadeOut(tween(140)),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
@@ -513,10 +514,15 @@ fun IosProfileSheetOverlay(
                     }
                     .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
                     .background(sheetBg)
+                    .border(
+                        0.6.dp,
+                        if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.06f),
+                        RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+                    )
                     .imePadding()
                     .navigationBarsPadding()
             ) {
-                // Swipe-down draggable handle & Apple-style morphing header
+                // Swipe-down draggable handle & Apple iOS 26 Liquid Glass morphing header
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -533,7 +539,7 @@ fun IosProfileSheetOverlay(
                                         scope.launch {
                                             dragOffsetY.animateTo(
                                                 0f,
-                                                spring(dampingRatio = 0.68f, stiffness = 380f)
+                                                spring(dampingRatio = 0.54f, stiffness = 360f)
                                             )
                                         }
                                     }
@@ -542,7 +548,7 @@ fun IosProfileSheetOverlay(
                                     scope.launch {
                                         dragOffsetY.animateTo(
                                             0f,
-                                            spring(dampingRatio = 0.68f, stiffness = 380f)
+                                            spring(dampingRatio = 0.54f, stiffness = 360f)
                                         )
                                     }
                                 }
@@ -550,7 +556,6 @@ fun IosProfileSheetOverlay(
                         }
                         .padding(top = 10.dp, start = 18.dp, end = 18.dp, bottom = 8.dp)
                 ) {
-                    // Grab handle
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
@@ -560,10 +565,12 @@ fun IosProfileSheetOverlay(
                             .background(if (isDark) Color.White.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.16f))
                     )
 
-                    // Centered sub-page title when in PICKER or ADJUST
                     androidx.compose.animation.AnimatedVisibility(
                         visible = step != ProfileSheetStep.MAIN,
-                        enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.94f),
+                        enter = fadeIn(tween(180)) + scaleIn(
+                            initialScale = 0.90f,
+                            animationSpec = spring(dampingRatio = 0.62f, stiffness = 400f)
+                        ),
                         exit = fadeOut(tween(120)),
                         modifier = Modifier
                             .align(Alignment.Center)
@@ -571,6 +578,7 @@ fun IosProfileSheetOverlay(
                     ) {
                         Text(
                             text = when (step) {
+                                ProfileSheetStep.EDIT_PROFILE -> if (isId) "Edit Profil" else "Edit Profile"
                                 ProfileSheetStep.PICKER -> if (isId) "Pilih Foto" else "Choose Photo"
                                 ProfileSheetStep.ADJUST -> if (isId) "Sesuaikan Foto" else "Adjust Photo"
                                 ProfileSheetStep.MAIN -> ""
@@ -581,58 +589,41 @@ fun IosProfileSheetOverlay(
                         )
                     }
 
-                    // Single Top-Right Liquid Glass Button: Blue X (MAIN) morphing smoothly to Blue iOS Back Chevron (sub-views)
+                    // Real Framr GlassCircleButton (Kyant0 Liquid Glass + liquidElasticInteractive!)
                     val isSubStep = step != ProfileSheetStep.MAIN
-                    val morphRotation by animateFloatAsState(
-                        targetValue = if (isSubStep) 0f else 90f,
-                        animationSpec = spring(dampingRatio = 0.68f, stiffness = 420f),
-                        label = "profileTopBtnMorph"
-                    )
-                    Box(
+                    GlassCircleButton(
+                        icon = if (isSubStep) IosIcons.ChevronLeft else Icons.Rounded.Close,
+                        contentDescription = if (isSubStep) {
+                            if (isId) "Kembali" else "Back"
+                        } else {
+                            if (isId) "Tutup" else "Close"
+                        },
+                        hazeState = null,
+                        liquidGlassEnabled = settings.liquidGlassEnabled,
+                        reduceDynamicBlur = settings.reduceDynamicBlur,
+                        onClick = { stepBackOrDismiss() },
+                        size = 44.dp,
+                        iconSize = if (isSubStep) 22.dp else 21.dp,
+                        iconTintOverride = ProfileIosBlue,
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
-                            .padding(top = 12.dp)
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(glassBtnBg)
-                            .border(0.8.dp, glassBtnBorder, CircleShape)
-                            .bouncyClickable(pressedScale = 0.86f) { stepBackOrDismiss() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        AnimatedContent(
-                            targetState = isSubStep,
-                            transitionSpec = {
-                                (fadeIn(tween(160)) + scaleIn(
-                                    initialScale = 0.72f,
-                                    animationSpec = spring(dampingRatio = 0.68f, stiffness = 460f)
-                                )) togetherWith (fadeOut(tween(110)) + scaleOut(targetScale = 0.72f))
-                            },
-                            label = "profileCloseBackIcon"
-                        ) { showBack ->
-                            Icon(
-                                imageVector = if (showBack) IosIcons.ChevronLeft else Icons.Rounded.Close,
-                                contentDescription = if (showBack) {
-                                    if (isId) "Kembali" else "Back"
-                                } else {
-                                    if (isId) "Tutup" else "Close"
-                                },
-                                tint = ProfileIosBlue,
-                                modifier = Modifier
-                                    .size(if (showBack) 22.dp else 21.dp)
-                                    .graphicsLayer {
-                                        rotationZ = if (showBack) 0f else (morphRotation - 90f)
-                                    }
-                            )
-                        }
-                    }
+                            .padding(top = 10.dp)
+                    )
                 }
 
                 AnimatedContent(
                     targetState = step,
                     transitionSpec = {
-                        (fadeIn(tween(190, easing = FastOutSlowInEasing)) +
-                            slideInVertically(spring(dampingRatio = 0.78f, stiffness = 360f)) { it / 16 }) togetherWith
-                            fadeOut(tween(130, easing = FastOutLinearInEasing))
+                        val goingForward = targetState.ordinal >= initialState.ordinal
+                        val enterSlide = slideInHorizontally(
+                            animationSpec = spring(dampingRatio = 0.68f, stiffness = 360f)
+                        ) { fullWidth -> if (goingForward) (fullWidth * 0.24f).toInt() else -(fullWidth * 0.24f).toInt() }
+                        val exitSlide = slideOutHorizontally(
+                            animationSpec = tween(160, easing = FastOutSlowInEasing)
+                        ) { fullWidth -> if (goingForward) -(fullWidth * 0.14f).toInt() else (fullWidth * 0.14f).toInt() }
+                        (fadeIn(tween(160)) + enterSlide +
+                            scaleIn(initialScale = 0.96f, animationSpec = spring(dampingRatio = 0.66f, stiffness = 380f))) togetherWith
+                            (fadeOut(tween(120, easing = FastOutLinearInEasing)) + exitSlide)
                     },
                     label = "profileSheetBody",
                     modifier = Modifier
@@ -646,10 +637,9 @@ fun IosProfileSheetOverlay(
                                 ProfilePhotoCropStep(
                                     item = cropItem,
                                     isId = isId,
-                                    isDark = isDark,
+                                    liquidGlassEnabled = settings.liquidGlassEnabled,
+                                    reduceDynamicBlur = settings.reduceDynamicBlur,
                                     onBg = onBg,
-                                    muted = muted,
-                                    glassBtnBg = glassBtnBg,
                                     onCancel = {
                                         pendingCropItem = null
                                         step = ProfileSheetStep.PICKER
@@ -668,7 +658,7 @@ fun IosProfileSheetOverlay(
                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                 onSaveProfileAvatar(saved.first, saved.second)
                                                 pendingCropItem = null
-                                                step = ProfileSheetStep.MAIN
+                                                step = ProfileSheetStep.EDIT_PROFILE
                                             }
                                         }
                                     }
@@ -683,23 +673,24 @@ fun IosProfileSheetOverlay(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .padding(horizontal = 16.dp, vertical = 6.dp)
-                                            .clip(RoundedCornerShape(15.dp))
-                                            .background(groupBg)
-                                            .bouncyClickable(pressedScale = 0.97f) {
+                                            .clip(RoundedCornerShape(22.dp))
+                                            .background(cardBg)
+                                            .border(0.5.dp, cardBorder, RoundedCornerShape(22.dp))
+                                            .bouncyClickable(pressedScale = 0.96f) {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 val oldPath = settings.profileAvatarPath
                                                 scope.launch(Dispatchers.IO) {
                                                     runCatching { File(oldPath).delete() }
                                                 }
                                                 onClearProfileAvatar()
-                                                step = ProfileSheetStep.MAIN
+                                                step = ProfileSheetStep.EDIT_PROFILE
                                             }
-                                            .padding(horizontal = 16.dp, vertical = 13.dp),
+                                            .padding(horizontal = 16.dp, vertical = 14.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Rounded.DeleteOutline,
+                                            imageVector = IosIcons.Trash,
                                             contentDescription = null,
                                             tint = Color(0xFFFF453A),
                                             modifier = Modifier.size(20.dp)
@@ -707,7 +698,7 @@ fun IosProfileSheetOverlay(
                                         Text(
                                             text = if (isId) "Hapus Foto" else "Remove Photo",
                                             color = Color(0xFFFF453A),
-                                            fontSize = 15.sp,
+                                            fontSize = 15.5.sp,
                                             fontWeight = FontWeight.Medium
                                         )
                                     }
@@ -745,8 +736,8 @@ fun IosProfileSheetOverlay(
                                             Box(
                                                 modifier = Modifier
                                                     .aspectRatio(1f)
-                                                    .clip(RoundedCornerShape(10.dp))
-                                                    .bouncyClickable(pressedScale = 0.93f) {
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .bouncyClickable(pressedScale = 0.92f) {
                                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                         pendingCropItem = item
                                                         step = ProfileSheetStep.ADJUST
@@ -765,21 +756,157 @@ fun IosProfileSheetOverlay(
                             }
                         }
 
-                        ProfileSheetStep.MAIN -> {
+                        ProfileSheetStep.EDIT_PROFILE -> {
+                            val inputFill = if (isDark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA)
+                            val badgeFill = if (isDark) Color(0xFF1C1C1E) else Color.White
+                            val badgeBorder = if (isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.10f)
                             Column(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .verticalScroll(rememberScrollState())
-                                    .padding(horizontal = 18.dp, vertical = 4.dp),
+                                    .padding(horizontal = 20.dp, vertical = 12.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                // Hero Avatar (tap directly to choose/adjust photo — no redundant row below)
+                                Spacer(Modifier.height(8.dp))
+                                // Large Avatar with clean dark pencil badge -> opens photo picker & cropper
+                                Box(
+                                    modifier = Modifier
+                                        .size(104.dp)
+                                        .liquidElasticInteractive(maxDragDp = 6.dp) {
+                                            step = ProfileSheetStep.PICKER
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    FramrProfileAvatar(
+                                        name = nameDraft.ifBlank { effectiveName },
+                                        avatarPath = settings.profileAvatarPath,
+                                        avatarVersion = settings.profileAvatarVersion,
+                                        size = 98.dp,
+                                        borderColor = if (isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.08f)
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomEnd)
+                                            .size(30.dp)
+                                            .clip(CircleShape)
+                                            .background(badgeFill)
+                                            .border(1.2.dp, badgeBorder, CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Edit,
+                                            contentDescription = if (isId) "Ubah Foto" else "Change Photo",
+                                            tint = onBg,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
+                                }
+
+                                Spacer(Modifier.height(24.dp))
+
+                                // Clean borderless filled iOS 26 rounded input
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(52.dp)
+                                        .clip(RoundedCornerShape(15.dp))
+                                        .background(inputFill)
+                                        .padding(horizontal = 18.dp),
+                                    contentAlignment = Alignment.CenterStart
+                                ) {
+                                    if (nameDraft.isEmpty()) {
+                                        Text(
+                                            text = if (isId) "Nama perangkat" else "Device name",
+                                            color = muted,
+                                            fontSize = 16.sp,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                    }
+                                    BasicTextField(
+                                        value = nameDraft,
+                                        onValueChange = { if (it.length <= 28) nameDraft = it },
+                                        singleLine = true,
+                                        textStyle = TextStyle(
+                                            color = onBg,
+                                            fontSize = 16.5.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        ),
+                                        cursorBrush = SolidColor(ProfileIosBlue),
+                                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                        keyboardActions = KeyboardActions(
+                                            onDone = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                onSaveProfileName(nameDraft.trim())
+                                                step = ProfileSheetStep.MAIN
+                                            }
+                                        ),
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+
+                                if (hasCustomAvatar) {
+                                    Spacer(Modifier.height(14.dp))
+                                    Text(
+                                        text = if (isId) "Pakai foto awal" else "Use default photo",
+                                        color = Color(0xFFFF453A),
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .bouncyClickable(pressedScale = 0.94f) {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                val oldPath = settings.profileAvatarPath
+                                                scope.launch(Dispatchers.IO) {
+                                                    runCatching { File(oldPath).delete() }
+                                                }
+                                                onClearProfileAvatar()
+                                            }
+                                            .padding(horizontal = 14.dp, vertical = 6.dp)
+                                    )
+                                }
+
+                                Spacer(Modifier.height(22.dp))
+
+                                // Full-width rounded pill Simpan button with liquidElasticInteractive bounce
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(52.dp)
+                                        .liquidElasticInteractive(maxDragDp = 6.dp) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            onSaveProfileName(nameDraft.trim())
+                                            step = ProfileSheetStep.MAIN
+                                        }
+                                        .clip(CircleShape)
+                                        .background(ProfileIosBlue),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = if (isId) "Simpan" else "Save",
+                                        color = Color.White,
+                                        fontSize = 16.5.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        }
+
+                        ProfileSheetStep.MAIN -> {
+                            val badgeFill = if (isDark) Color(0xFF1C1C1E) else Color.White
+                            val badgeBorder = if (isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.10f)
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                // Hero Avatar (tap opens clean Edit Profil view)
                                 Box(
                                     modifier = Modifier
                                         .size(96.dp)
-                                        .bouncyClickable(pressedScale = 0.92f) {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            step = ProfileSheetStep.PICKER
+                                        .liquidElasticInteractive(maxDragDp = 6.dp) {
+                                            openEditProfile()
                                         },
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -795,14 +922,14 @@ fun IosProfileSheetOverlay(
                                             .align(Alignment.BottomEnd)
                                             .size(28.dp)
                                             .clip(CircleShape)
-                                            .background(ProfileIosBlue)
-                                            .border(2.dp, sheetBg, CircleShape),
+                                            .background(badgeFill)
+                                            .border(1.2.dp, badgeBorder, CircleShape),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Rounded.CameraAlt,
-                                            contentDescription = if (isId) "Ubah Foto" else "Change Photo",
-                                            tint = Color.White,
+                                            imageVector = Icons.Rounded.Edit,
+                                            contentDescription = if (isId) "Edit Profil" else "Edit Profile",
+                                            tint = onBg,
                                             modifier = Modifier.size(14.dp)
                                         )
                                     }
@@ -810,85 +937,39 @@ fun IosProfileSheetOverlay(
 
                                 Spacer(Modifier.height(12.dp))
 
-                                if (editingName) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        OutlinedTextField(
-                                            value = nameDraft,
-                                            onValueChange = { if (it.length <= 28) nameDraft = it },
-                                            singleLine = true,
-                                            placeholder = {
-                                                Text(
-                                                    text = if (isId) "Nama perangkat" else "Device name",
-                                                    color = muted
-                                                )
-                                            },
-                                            shape = RoundedCornerShape(14.dp),
-                                            colors = OutlinedTextFieldDefaults.colors(
-                                                focusedBorderColor = ProfileIosBlue,
-                                                unfocusedBorderColor = dividerCol,
-                                                focusedTextColor = onBg,
-                                                unfocusedTextColor = onBg
-                                            ),
-                                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                                            keyboardActions = KeyboardActions(
-                                                onDone = {
-                                                    onSaveProfileName(nameDraft.trim())
-                                                    editingName = false
-                                                }
-                                            ),
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        Box(
-                                            modifier = Modifier
-                                                .size(48.dp)
-                                                .clip(CircleShape)
-                                                .background(ProfileIosBlue)
-                                                .bouncyClickable(pressedScale = 0.90f) {
-                                                    onSaveProfileName(nameDraft.trim())
-                                                    editingName = false
-                                                },
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Check,
-                                                contentDescription = if (isId) "Simpan" else "Save",
-                                                tint = Color.White,
-                                                modifier = Modifier.size(22.dp)
-                                            )
+                                Text(
+                                    text = effectiveName,
+                                    color = onBg,
+                                    fontSize = 23.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = (-0.4).sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+
+                                Spacer(Modifier.height(8.dp))
+
+                                // Clean iOS 26 Liquid Glass "Edit profil" pill
+                                Box(
+                                    modifier = Modifier
+                                        .liquidElasticInteractive(maxDragDp = 5.dp) {
+                                            openEditProfile()
                                         }
-                                    }
-                                } else {
-                                    Row(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .bouncyClickable(pressedScale = 0.96f) {
-                                                nameDraft = settings.profileName
-                                                editingName = true
-                                            }
-                                            .padding(horizontal = 10.dp, vertical = 3.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Text(
-                                            text = effectiveName,
-                                            color = onBg,
-                                            fontSize = 23.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            letterSpacing = (-0.4).sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                        .liquidGlass(
+                                            hazeState = null,
+                                            shape = CircleShape,
+                                            liquidGlassEnabled = settings.liquidGlassEnabled,
+                                            reduceDynamicBlur = settings.reduceDynamicBlur
                                         )
-                                        Icon(
-                                            imageVector = Icons.Rounded.Edit,
-                                            contentDescription = if (isId) "Ubah nama" else "Edit name",
-                                            tint = muted,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
+                                        .padding(horizontal = 16.dp, vertical = 7.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = if (isId) "Edit profil" else "Edit profile",
+                                        color = ProfileIosBlue,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
                                 }
 
                                 Spacer(Modifier.height(4.dp))
@@ -904,7 +985,7 @@ fun IosProfileSheetOverlay(
                                 Spacer(Modifier.height(10.dp))
                                 val barProgress by animateFloatAsState(
                                     targetValue = storageInfo.usedFraction,
-                                    animationSpec = spring(dampingRatio = 0.80f, stiffness = 240f),
+                                    animationSpec = spring(dampingRatio = 0.68f, stiffness = 240f),
                                     label = "storageBarFill"
                                 )
                                 Box(
@@ -933,91 +1014,57 @@ fun IosProfileSheetOverlay(
 
                                 Spacer(Modifier.height(22.dp))
 
-                                // Section 1: Identitas Berbagi (compact single row, no redundant Foto Profil)
+                                // Section 1: Berbagi Terdekat (matches SettingsCard 22.dp geometry)
                                 ProfileSectionLabel(
                                     text = if (isId) "BERBAGI TERDEKAT" else "NEARBY SHARE",
                                     color = muted
                                 )
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(18.dp))
-                                        .background(groupBg)
-                                ) {
+                                ProfileCard(cardBg = cardBg, cardBorder = cardBorder) {
                                     ProfileActionRow(
                                         icon = Icons.Rounded.WifiTethering,
-                                        iconTint = ProfileIosBlue,
+                                        iconTint = onBg,
                                         title = if (isId) "Nama Perangkat" else "Device Name",
                                         trailingText = effectiveName,
                                         onBg = onBg,
                                         muted = muted,
-                                        onClick = {
-                                            nameDraft = settings.profileName
-                                            editingName = true
-                                        }
+                                        onClick = { openEditProfile() }
                                     )
                                 }
 
                                 Spacer(Modifier.height(18.dp))
 
-                                // Section 2: Tampilan Cepat (useful grid density + visual options)
+                                // Section 2: Tampilan (uses Framr's EXACT BouncySegmentedRow + BouncyIosToggle!)
                                 ProfileSectionLabel(
                                     text = if (isId) "TAMPILAN" else "DISPLAY",
                                     color = muted
                                 )
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(18.dp))
-                                        .background(groupBg)
-                                ) {
+                                ProfileCard(cardBg = cardBg, cardBorder = cardBorder) {
                                     if (onGridColumnsChange != null) {
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(horizontal = 16.dp, vertical = 11.dp),
+                                                .padding(horizontal = 16.dp, vertical = 10.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
                                             Text(
                                                 text = if (isId) "Kolom Grid" else "Grid Columns",
-                                                color = onBg,
-                                                fontSize = 15.5.sp,
-                                                fontWeight = FontWeight.Medium
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.Medium,
+                                                color = onBg
                                             )
-                                            Row(
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(10.dp))
-                                                    .background(glassBtnBg)
-                                                    .padding(2.5.dp),
-                                                horizontalArrangement = Arrangement.spacedBy(2.dp)
-                                            ) {
-                                                listOf(3, 4, 5).forEach { col ->
-                                                    val active = settings.gridColumns == col
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .clip(RoundedCornerShape(8.dp))
-                                                            .background(if (active) ProfileIosBlue else Color.Transparent)
-                                                            .bouncyClickable(pressedScale = 0.90f) {
-                                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                                onGridColumnsChange(col)
-                                                            }
-                                                            .padding(horizontal = 12.dp, vertical = 5.dp),
-                                                        contentAlignment = Alignment.Center
-                                                    ) {
-                                                        Text(
-                                                            text = "$col",
-                                                            color = if (active) Color.White else muted,
-                                                            fontSize = 13.5.sp,
-                                                            fontWeight = FontWeight.SemiBold
-                                                        )
-                                                    }
-                                                }
-                                            }
+                                            BouncySegmentedRow(
+                                                options = listOf(3 to "3", 4 to "4", 5 to "5"),
+                                                selected = settings.gridColumns.coerceIn(3, 5),
+                                                onSelect = onGridColumnsChange,
+                                                modifier = Modifier.width(148.dp),
+                                                height = 34.dp
+                                            )
                                         }
                                         HorizontalDivider(
-                                            modifier = Modifier.padding(start = 16.dp),
-                                            color = dividerCol
+                                            thickness = 0.5.dp,
+                                            color = dividerCol,
+                                            modifier = Modifier.padding(start = 16.dp, end = 16.dp)
                                         )
                                     }
                                     ProfileSwitchRow(
@@ -1027,8 +1074,9 @@ fun IosProfileSheetOverlay(
                                         onCheckedChange = onToggleLiquidGlass
                                     )
                                     HorizontalDivider(
-                                        modifier = Modifier.padding(start = 16.dp),
-                                        color = dividerCol
+                                        thickness = 0.5.dp,
+                                        color = dividerCol,
+                                        modifier = Modifier.padding(start = 16.dp, end = 16.dp)
                                     )
                                     ProfileSwitchRow(
                                         title = if (isId) "Kurangi Animasi" else "Reduce Motion",
@@ -1040,20 +1088,15 @@ fun IosProfileSheetOverlay(
 
                                 Spacer(Modifier.height(18.dp))
 
-                                // Section 3: Utilitas & Setelan
+                                // Section 3: Utilitas (uses Framr's EXACT SF-Symbol IosIcons!)
                                 ProfileSectionLabel(
                                     text = if (isId) "UTILITAS" else "UTILITIES",
                                     color = muted
                                 )
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(18.dp))
-                                        .background(groupBg)
-                                ) {
+                                ProfileCard(cardBg = cardBg, cardBorder = cardBorder) {
                                     ProfileActionRow(
-                                        icon = Icons.Rounded.Lock,
-                                        iconTint = Color(0xFFAF52DE),
+                                        icon = IosIcons.Lock,
+                                        iconTint = onBg,
                                         title = if (isId) "Brankas Pribadi" else "Private Vault",
                                         trailingText = null,
                                         onBg = onBg,
@@ -1064,12 +1107,13 @@ fun IosProfileSheetOverlay(
                                         }
                                     )
                                     HorizontalDivider(
-                                        modifier = Modifier.padding(start = 52.dp),
-                                        color = dividerCol
+                                        thickness = 0.5.dp,
+                                        color = dividerCol,
+                                        modifier = Modifier.padding(start = 52.dp, end = 16.dp)
                                     )
                                     ProfileActionRow(
-                                        icon = Icons.Rounded.DeleteOutline,
-                                        iconTint = Color(0xFFFF453A),
+                                        icon = IosIcons.Trash,
+                                        iconTint = onBg,
                                         title = if (isId) "Baru Dihapus" else "Recently Deleted",
                                         trailingText = if (trashCount > 0) "$trashCount" else null,
                                         onBg = onBg,
@@ -1081,12 +1125,13 @@ fun IosProfileSheetOverlay(
                                     )
                                     if (onOpenSettings != null) {
                                         HorizontalDivider(
-                                            modifier = Modifier.padding(start = 52.dp),
-                                            color = dividerCol
+                                            thickness = 0.5.dp,
+                                            color = dividerCol,
+                                            modifier = Modifier.padding(start = 52.dp, end = 16.dp)
                                         )
                                         ProfileActionRow(
-                                            icon = Icons.Rounded.Settings,
-                                            iconTint = muted,
+                                            icon = IosIcons.Settings,
+                                            iconTint = onBg,
                                             title = if (isId) "Setelan" else "Settings",
                                             trailingText = null,
                                             onBg = onBg,
@@ -1109,18 +1154,13 @@ fun IosProfileSheetOverlay(
     }
 }
 
-/**
- * Interactive iOS-style Profile Photo Crop & Adjust stage:
- * Pan/drag + pinch-to-zoom (1x..4x) + 90-degree rotate + circular/3x3 crop guide.
- */
 @Composable
 private fun ProfilePhotoCropStep(
     item: MediaItem,
     isId: Boolean,
-    isDark: Boolean,
+    liquidGlassEnabled: Boolean,
+    reduceDynamicBlur: Boolean,
     onBg: Color,
-    muted: Color,
-    glassBtnBg: Color,
     onCancel: () -> Unit,
     onConfirm: (zoom: Float, offsetXFraction: Float, offsetYFraction: Float, rotationDeg: Int) -> Unit
 ) {
@@ -1137,7 +1177,7 @@ private fun ProfilePhotoCropStep(
 
     val animatedRotation by animateFloatAsState(
         targetValue = rotationDeg.toFloat(),
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 360f),
+        animationSpec = spring(dampingRatio = 0.60f, stiffness = 340f),
         label = "cropRotateAnim"
     )
 
@@ -1197,7 +1237,6 @@ private fun ProfilePhotoCropStep(
                         }
                 )
 
-                // Darkened outside mask + circular crop aperture + 3x3 Rule-of-Thirds grid
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val left = (size.width - cropSidePx) / 2f
                     val top = (size.height - cropSidePx) / 2f
@@ -1210,7 +1249,6 @@ private fun ProfilePhotoCropStep(
                     }
                     drawPath(maskPath, color = Color.Black.copy(alpha = 0.64f))
 
-                    // Subtle 3x3 Rule-of-Thirds lines inside square bounds
                     val gridColor = Color.White.copy(alpha = 0.24f)
                     val third = cropSidePx / 3f
                     for (i in 1..2) {
@@ -1228,7 +1266,6 @@ private fun ProfilePhotoCropStep(
                         )
                     }
 
-                    // Crisp white circular aperture border
                     drawCircle(
                         color = Color.White.copy(alpha = 0.90f),
                         radius = cropSidePx / 2f,
@@ -1241,7 +1278,6 @@ private fun ProfilePhotoCropStep(
 
         Spacer(Modifier.height(16.dp))
 
-        // Bottom controls: Batal | Rotate 90° | Selesai
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1251,12 +1287,17 @@ private fun ProfilePhotoCropStep(
         ) {
             Box(
                 modifier = Modifier
-                    .clip(CircleShape)
-                    .background(glassBtnBg)
-                    .bouncyClickable(pressedScale = 0.92f) {
+                    .height(44.dp)
+                    .liquidElasticInteractive(maxDragDp = 7.dp) {
                         if (!saving) onCancel()
                     }
-                    .padding(horizontal = 20.dp, vertical = 11.dp),
+                    .liquidGlass(
+                        hazeState = null,
+                        liquidGlassEnabled = liquidGlassEnabled,
+                        reduceDynamicBlur = reduceDynamicBlur,
+                        shape = CircleShape
+                    )
+                    .padding(horizontal = 20.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -1267,32 +1308,26 @@ private fun ProfilePhotoCropStep(
                 )
             }
 
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(glassBtnBg)
-                    .bouncyClickable(pressedScale = 0.88f) {
-                        if (!saving) {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            rotationDeg = (rotationDeg + 90) % 360
-                        }
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Rotate90DegreesCw,
-                    contentDescription = if (isId) "Putar" else "Rotate",
-                    tint = onBg,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
+            GlassCircleButton(
+                icon = Icons.Rounded.Rotate90DegreesCw,
+                contentDescription = if (isId) "Putar" else "Rotate",
+                hazeState = null,
+                liquidGlassEnabled = liquidGlassEnabled,
+                reduceDynamicBlur = reduceDynamicBlur,
+                onClick = {
+                    if (!saving) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        rotationDeg = (rotationDeg + 90) % 360
+                    }
+                },
+                size = 44.dp,
+                iconSize = 22.dp
+            )
 
             Box(
                 modifier = Modifier
-                    .clip(CircleShape)
-                    .background(if (saving) ProfileIosBlue.copy(alpha = 0.55f) else ProfileIosBlue)
-                    .bouncyClickable(pressedScale = 0.92f) {
+                    .height(44.dp)
+                    .liquidElasticInteractive(maxDragDp = 7.dp) {
                         if (!saving) {
                             saving = true
                             val denom = latestCropSidePx.coerceAtLeast(1f)
@@ -1304,7 +1339,9 @@ private fun ProfilePhotoCropStep(
                             )
                         }
                     }
-                    .padding(horizontal = 22.dp, vertical = 11.dp),
+                    .clip(CircleShape)
+                    .background(if (saving) ProfileIosBlue.copy(alpha = 0.55f) else ProfileIosBlue)
+                    .padding(horizontal = 22.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -1323,19 +1360,34 @@ private fun ProfilePhotoCropStep(
 }
 
 @Composable
+private fun ProfileCard(
+    cardBg: Color,
+    cardBorder: Color,
+    content: @Composable () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(cardBg)
+            .border(0.5.dp, cardBorder, RoundedCornerShape(22.dp))
+    ) {
+        content()
+    }
+}
+
+@Composable
 private fun ProfileSectionLabel(
     text: String,
     color: Color
 ) {
     Text(
         text = text,
+        style = MaterialTheme.typography.labelMedium,
         color = color,
-        fontSize = 12.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.5.sp,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 12.dp, bottom = 7.dp)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
     )
 }
 
@@ -1352,10 +1404,9 @@ private fun ProfileActionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .bouncyClickable(pressedScale = 0.985f, onClick = onClick)
+            .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             imageVector = icon,
@@ -1363,11 +1414,12 @@ private fun ProfileActionRow(
             tint = iconTint,
             modifier = Modifier.size(22.dp)
         )
+        Spacer(Modifier.width(14.dp))
         Text(
             text = title,
-            color = onBg,
-            fontSize = 15.5.sp,
+            style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Medium,
+            color = onBg,
             modifier = Modifier.weight(1f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -1375,16 +1427,17 @@ private fun ProfileActionRow(
         if (!trailingText.isNullOrBlank()) {
             Text(
                 text = trailingText,
+                style = MaterialTheme.typography.bodyMedium,
                 color = muted,
-                fontSize = 14.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            Spacer(Modifier.width(4.dp))
         }
         Icon(
-            imageVector = Icons.Rounded.KeyboardArrowRight,
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
             contentDescription = null,
-            tint = muted.copy(alpha = 0.65f),
+            tint = muted.copy(alpha = 0.7f),
             modifier = Modifier.size(20.dp)
         )
     }
@@ -1397,32 +1450,32 @@ private fun ProfileSwitchRow(
     onBg: Color,
     onCheckedChange: (Boolean) -> Unit
 ) {
+    val rowInteraction = remember { MutableInteractionSource() }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .clickable(
+                interactionSource = rowInteraction,
+                indication = null
+            ) { onCheckedChange(!checked) }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(
             text = title,
-            color = onBg,
-            fontSize = 15.5.sp,
+            style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Medium,
+            color = onBg,
             modifier = Modifier.weight(1f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        Switch(
+        Spacer(Modifier.width(12.dp))
+        BouncyIosToggle(
             checked = checked,
             onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
-                checkedTrackColor = ProfileIosGreen,
-                uncheckedThumbColor = Color.White,
-                uncheckedTrackColor = onBg.copy(alpha = 0.16f),
-                uncheckedBorderColor = Color.Transparent
-            )
+            interactionSource = rowInteraction
         )
     }
 }
