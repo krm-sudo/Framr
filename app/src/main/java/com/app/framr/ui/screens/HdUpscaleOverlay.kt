@@ -351,7 +351,7 @@ fun HdUpscaleOverlay(
             result = cachedExact
             return@LaunchedEffect
         }
-        val altFormat = if (selectedFormat == HdOutputFormat.JPEG_HQ) HdOutputFormat.PNG_LOSSLESS else HdOutputFormat.JPEG_HQ
+        val altFormat = selectedFormat.next()
         val altKey = "${selectedEngine.name}_${selectedScale.name}_${selectedPreset.name}_${altFormat.name}"
         val cachedAlt = sessionCache[altKey]
         if (cachedAlt != null) {
@@ -687,11 +687,7 @@ fun HdUpscaleOverlay(
                         .bouncyClickable(pressedScale = if (isControlsLocked) 1f else 0.92f) {
                             if (isControlsLocked) return@bouncyClickable
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            selectedFormat = if (selectedFormat == HdOutputFormat.JPEG_HQ) {
-                                HdOutputFormat.PNG_LOSSLESS
-                            } else {
-                                HdOutputFormat.JPEG_HQ
-                            }
+                            selectedFormat = selectedFormat.next()
                         }
                         .padding(horizontal = 12.dp, vertical = 9.dp),
                     contentAlignment = Alignment.Center

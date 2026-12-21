@@ -80,7 +80,14 @@ enum class HdPreset(
 
 enum class HdOutputFormat(val label: String, val extension: String, val mimeType: String) {
     JPEG_HQ("JPG", "jpg", "image/jpeg"),
-    PNG_LOSSLESS("PNG", "png", "image/png")
+    WEBP_HQ("WebP", "webp", "image/webp"),
+    PNG_LOSSLESS("PNG", "png", "image/png");
+
+    fun next(): HdOutputFormat = when (this) {
+        JPEG_HQ -> WEBP_HQ
+        WEBP_HQ -> PNG_LOSSLESS
+        PNG_LOSSLESS -> JPEG_HQ
+    }
 }
 
 data class HdUpscaleResult(
@@ -104,6 +111,15 @@ fun HdUpscaleResult.reencodeToFormat(newFormat: HdOutputFormat): HdUpscaleResult
         val baos = ByteArrayOutputStream(max(256 * 1024, this.encodedBytes.size))
         when (newFormat) {
             HdOutputFormat.JPEG_HQ -> decoded.compress(Bitmap.CompressFormat.JPEG, 98, baos)
+            HdOutputFormat.WEBP_HQ -> {
+                val webpFmt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    Bitmap.CompressFormat.WEBP_LOSSY
+                } else {
+                    @Suppress("DEPRECATION")
+                    Bitmap.CompressFormat.WEBP
+                }
+                decoded.compress(webpFmt, 96, baos)
+            }
             HdOutputFormat.PNG_LOSSLESS -> decoded.compress(Bitmap.CompressFormat.PNG, 100, baos)
         }
         val bytes = baos.toByteArray()
@@ -235,6 +251,15 @@ object HdUpscaler {
         val baos = ByteArrayOutputStream(max(256 * 1024, (origBytes * 2).toInt().coerceAtMost(8 * 1024 * 1024)))
         when (format) {
             HdOutputFormat.JPEG_HQ -> fullEnhancedBitmap.compress(Bitmap.CompressFormat.JPEG, 98, baos)
+            HdOutputFormat.WEBP_HQ -> {
+                val webpFmt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    Bitmap.CompressFormat.WEBP_LOSSY
+                } else {
+                    @Suppress("DEPRECATION")
+                    Bitmap.CompressFormat.WEBP
+                }
+                fullEnhancedBitmap.compress(webpFmt, 96, baos)
+            }
             HdOutputFormat.PNG_LOSSLESS -> fullEnhancedBitmap.compress(Bitmap.CompressFormat.PNG, 100, baos)
         }
         val encodedBytes = baos.toByteArray()
@@ -289,6 +314,9 @@ object HdUpscaler {
                     out.write(result.encodedBytes)
                     out.flush()
                 }
+                if (result.format == HdOutputFormat.JPEG_HQ) {
+                    copyExifMetadataToUri(context, sourceItem, uri)
+                }
                 values.clear()
                 values.put(MediaStore.Images.Media.IS_PENDING, 0)
                 resolver.update(uri, values, null, null)
@@ -306,6 +334,9 @@ object HdUpscaler {
                     out.write(result.encodedBytes)
                     out.flush()
                 }
+                if (result.format == HdOutputFormat.JPEG_HQ) {
+                    copyExifMetadataToFile(context, sourceItem, outFile)
+                }
                 MediaScannerConnection.scanFile(
                     context,
                     arrayOf(outFile.absolutePath),
@@ -317,6 +348,63 @@ object HdUpscaler {
             }
         } catch (_: Throwable) {
             null
+        }
+    }
+
+
+    private val PRESERVED_EXIF_TAGS = arrayOf(
+        ExifInterface.TAG_DATETIME,
+        ExifInterface.TAG_DATETIME_ORIGINAL,
+        ExifInterface.TAG_DATETIME_DIGITIZED,
+        ExifInterface.TAG_MAKE,
+        ExifInterface.TAG_MODEL,
+        ExifInterface.TAG_F_NUMBER,
+        ExifInterface.TAG_EXPOSURE_TIME,
+        ExifInterface.TAG_ISO_SPEED_RATINGS,
+        ExifInterface.TAG_FOCAL_LENGTH,
+        ExifInterface.TAG_WHITE_BALANCE,
+        ExifInterface.TAG_GPS_LATITUDE,
+        ExifInterface.TAG_GPS_LATITUDE_REF,
+        ExifInterface.TAG_GPS_LONGITUDE,
+        ExifInterface.TAG_GPS_LONGITUDE_REF
+    )
+
+    private fun readSourceExif(context: Context, sourceItem: MediaItem): ExifInterface? {
+        return runCatching {
+            val f = File(sourceItem.path)
+            if (f.exists() && f.canRead()) {
+                ExifInterface(f.absolutePath)
+            } else {
+                context.contentResolver.openInputStream(sourceItem.uri)?.use { ExifInterface(it) }
+            }
+        }.getOrNull()
+    }
+
+    private fun copyExifMetadataToUri(context: Context, sourceItem: MediaItem, destUri: Uri) {
+        runCatching {
+            val src = readSourceExif(context, sourceItem) ?: return
+            context.contentResolver.openFileDescriptor(destUri, "rw")?.use { pfd ->
+                val dst = ExifInterface(pfd.fileDescriptor)
+                for (tag in PRESERVED_EXIF_TAGS) {
+                    val v = src.getAttribute(tag)
+                    if (!v.isNullOrBlank()) dst.setAttribute(tag, v)
+                }
+                dst.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
+                dst.saveAttributes()
+            }
+        }
+    }
+
+    private fun copyExifMetadataToFile(context: Context, sourceItem: MediaItem, destFile: File) {
+        runCatching {
+            val src = readSourceExif(context, sourceItem) ?: return
+            val dst = ExifInterface(destFile.absolutePath)
+            for (tag in PRESERVED_EXIF_TAGS) {
+                val v = src.getAttribute(tag)
+                if (!v.isNullOrBlank()) dst.setAttribute(tag, v)
+            }
+            dst.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
+            dst.saveAttributes()
         }
     }
 

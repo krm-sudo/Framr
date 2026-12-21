@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -66,6 +67,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -76,16 +78,19 @@ import coil.request.ImageRequest
 import com.app.framr.data.AppLanguage
 import com.app.framr.data.HdTaskManager
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.OpenInFull
+import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntSize
 import com.app.framr.data.HdSourceRegistry
 import kotlin.math.roundToInt
@@ -865,6 +870,8 @@ private fun HdBeforeAfterOverlay(
     }
 
     var splitFraction by remember(hdItem.path) { mutableFloatStateOf(0.5f) }
+    var lensMode by remember(hdItem.path) { mutableStateOf(false) }
+    var lensPos by remember(hdItem.path) { mutableStateOf<Offset?>(null) }
     var stageSize by remember { mutableStateOf(IntSize.Zero) }
 
     BackHandler(enabled = true) { onClose() }
@@ -902,19 +909,40 @@ private fun HdBeforeAfterOverlay(
                 .onSizeChanged { stageSize = it }
                 .then(
                     if (beforeReq != null) {
-                        Modifier
-                            .pointerInput(hdItem.path) {
-                                detectHorizontalDragGestures { _, dragAmount ->
-                                    val w = stageSize.width.toFloat().coerceAtLeast(1f)
-                                    splitFraction = (splitFraction + dragAmount / w).coerceIn(0.03f, 0.97f)
+                        if (lensMode) {
+                            Modifier
+                                .pointerInput(hdItem.path, lensMode) {
+                                    detectDragGestures(
+                                        onDragStart = { start -> lensPos = start },
+                                        onDrag = { change, _ ->
+                                            change.consume()
+                                            lensPos = Offset(
+                                                change.position.x.coerceIn(0f, stageSize.width.toFloat().coerceAtLeast(1f)),
+                                                change.position.y.coerceIn(0f, stageSize.height.toFloat().coerceAtLeast(1f))
+                                            )
+                                        }
+                                    )
                                 }
-                            }
-                            .pointerInput(hdItem.path) {
-                                detectTapGestures { offset ->
-                                    val w = stageSize.width.toFloat().coerceAtLeast(1f)
-                                    splitFraction = (offset.x / w).coerceIn(0.03f, 0.97f)
+                                .pointerInput(hdItem.path, lensMode) {
+                                    detectTapGestures { offset ->
+                                        lensPos = offset
+                                    }
                                 }
-                            }
+                        } else {
+                            Modifier
+                                .pointerInput(hdItem.path, lensMode) {
+                                    detectHorizontalDragGestures { _, dragAmount ->
+                                        val w = stageSize.width.toFloat().coerceAtLeast(1f)
+                                        splitFraction = (splitFraction + dragAmount / w).coerceIn(0.03f, 0.97f)
+                                    }
+                                }
+                                .pointerInput(hdItem.path, lensMode) {
+                                    detectTapGestures { offset ->
+                                        val w = stageSize.width.toFloat().coerceAtLeast(1f)
+                                        splitFraction = (offset.x / w).coerceIn(0.03f, 0.97f)
+                                    }
+                                }
+                        }
                     } else {
                         Modifier
                     }
@@ -929,8 +957,8 @@ private fun HdBeforeAfterOverlay(
                 modifier = Modifier.fillMaxSize()
             )
 
-            // BEFORE (Original photo) clipped left of splitFraction
-            if (beforeReq != null) {
+            // BEFORE / AFTER Slider or Upscayl-style 4x Split Magnifier Lens
+            if (beforeReq != null && !lensMode) {
                 AsyncImage(
                     model = beforeReq,
                     contentDescription = "Original Before",
@@ -972,6 +1000,78 @@ private fun HdBeforeAfterOverlay(
                         modifier = Modifier.size(20.dp)
                     )
                 }
+            } else if (beforeReq != null && lensMode && stageSize.width > 0 && stageSize.height > 0) {
+                val activeLens = lensPos ?: Offset(stageSize.width * 0.5f, stageSize.height * 0.5f)
+                val zoom = 4f
+                val loupeDp = 160.dp
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .offset {
+                            val halfPx = (loupeDp.toPx() * 0.5f).roundToInt()
+                            val liftPx = 56.dp.roundToPx()
+                            val lx = (activeLens.x.roundToInt() - halfPx).coerceIn(8, (stageSize.width - halfPx * 2 - 8).coerceAtLeast(8))
+                            val ly = (activeLens.y.roundToInt() - halfPx - liftPx).coerceIn(84.dp.roundToPx(), (stageSize.height - halfPx * 2 - 84.dp.roundToPx()).coerceAtLeast(84.dp.roundToPx()))
+                            IntOffset(lx, ly)
+                        }
+                        .size(loupeDp)
+                        .clip(CircleShape)
+                        .background(Color.Black)
+                        .border(2.dp, Color.White.copy(alpha = 0.92f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    val density = LocalDensity.current
+                    val stageWdp = with(density) { stageSize.width.toDp() }
+                    val stageHdp = with(density) { stageSize.height.toDp() }
+                    val shiftX = (stageSize.width * 0.5f - activeLens.x) * zoom
+                    val shiftY = (stageSize.height * 0.5f - activeLens.y) * zoom
+                    // Right half = HD 4x (exact stage aspect ratio, zero distortion!)
+                    AsyncImage(
+                        model = afterReq,
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .requiredSize(stageWdp, stageHdp)
+                            .graphicsLayer {
+                                scaleX = zoom
+                                scaleY = zoom
+                                translationX = shiftX
+                                translationY = shiftY
+                            }
+                    )
+                    // Left half = Original 4x clipped cleanly at loupe center
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .drawWithContent {
+                                clipRect(right = size.width * 0.5f) {
+                                    this@drawWithContent.drawContent()
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        AsyncImage(
+                            model = beforeReq,
+                            contentDescription = null,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .requiredSize(stageWdp, stageHdp)
+                                .graphicsLayer {
+                                    scaleX = zoom
+                                    scaleY = zoom
+                                    translationX = shiftX
+                                    translationY = shiftY
+                                }
+                        )
+                    }
+                    // Crisp center hairline dividing Before | After inside the 4x lens
+                    Box(
+                        modifier = Modifier
+                            .width(1.5.dp)
+                            .fillMaxSize()
+                            .background(Color.White.copy(alpha = 0.9f))
+                    )
+                }
             }
         }
 
@@ -1007,7 +1107,11 @@ private fun HdBeforeAfterOverlay(
                 ) {
                     Text(
                         text = if (beforeReq != null) {
-                            if (isId) "Geser untuk Before / After" else "Drag for Before / After"
+                            if (lensMode) {
+                                if (isId) "Geser Lensa 4× · Kiri Asli | Kanan HD" else "Drag 4× Lens · Left Orig | Right HD"
+                            } else {
+                                if (isId) "Geser untuk Before / After" else "Drag for Before / After"
+                            }
                         } else {
                             if (isId) "Hasil HD (foto asli tidak ditemukan)" else "HD Result (original not found)"
                         },
@@ -1051,6 +1155,39 @@ private fun HdBeforeAfterOverlay(
                     Text(
                         text = if (isId) "SEBELUM" else "BEFORE",
                         color = Color.White.copy(alpha = 0.9f),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(if (lensMode) Color(0xFF0A84FF).copy(alpha = 0.90f) else Color.Black.copy(alpha = 0.62f))
+                        .border(0.9.dp, Color.White.copy(alpha = 0.30f), RoundedCornerShape(50))
+                        .bouncyClickable(pressedScale = 0.92f) {
+                            lensMode = !lensMode
+                            if (lensMode && lensPos == null && stageSize.width > 0) {
+                                lensPos = Offset(stageSize.width * 0.5f, stageSize.height * 0.5f)
+                            }
+                        }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ZoomIn,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = if (lensMode) {
+                            if (isId) "Lensa 4×" else "4× Lens"
+                        } else {
+                            if (isId) "Mode Lensa" else "Lens Mode"
+                        },
+                        color = Color.White,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold
                     )
