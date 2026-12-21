@@ -42,6 +42,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -110,6 +111,19 @@ import com.app.framr.ui.components.MainTab
 import com.app.framr.ui.screens.AlbumsScreen
 import com.app.framr.ui.screens.AppearanceScreen
 import com.app.framr.ui.screens.HdManagerScreen
+import android.os.SystemClock
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.Pin
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import com.app.framr.data.AppLockManager
+import com.app.framr.data.AppLockType
+import com.app.framr.ui.screens.AppLockOverlay
+import com.app.framr.ui.screens.PinSetupModalOverlay
 import com.app.framr.ui.screens.LanguageScreen
 import com.app.framr.ui.screens.LibraryGrid
 import com.app.framr.ui.screens.SearchOverlay
@@ -198,7 +212,8 @@ class MainActivity : FragmentActivity() {
         handleIncomingIntent(intent)
 
         setContent {
-            val settings by prefs.settingsFlow.collectAsState(initial = FramrSettings())
+            val loadedSettings by prefs.settingsFlow.collectAsState(initial = null)
+            val settings = loadedSettings ?: FramrSettings()
             var liveDarknessOverride by remember { mutableStateOf<Float?>(null) }
             LaunchedEffect(settings.darknessLevel) {
                 liveDarknessOverride = null
@@ -215,47 +230,38 @@ class MainActivity : FragmentActivity() {
                     color = MaterialTheme.colorScheme.background,
                     contentColor = MaterialTheme.colorScheme.onBackground
                 ) {
-                    FramrRoot(
-                        activity = this,
-                        prefs = prefs,
-                        settings = settings,
-                        externalViewRequest = externalViewRequestState.value,
-                        onConsumeExternalView = { externalViewRequestState.value = null },
-                        onDarknessPreview = { liveDarknessOverride = it }
-                    )
+                    if (loadedSettings != null) {
+                        FramrRoot(
+                            activity = this,
+                            prefs = prefs,
+                            settings = settings,
+                            externalViewRequest = externalViewRequestState.value,
+                            onConsumeExternalView = { externalViewRequestState.value = null },
+                            onDarknessPreview = { liveDarknessOverride = it }
+                        )
+                    }
                 }
             }
         }
     }
 
     fun authenticateVault(onSuccess: () -> Unit) {
-        val manager = BiometricManager.from(this)
-        val authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG or
-            BiometricManager.Authenticators.DEVICE_CREDENTIAL
-        if (manager.canAuthenticate(authenticators) != BiometricManager.BIOMETRIC_SUCCESS) {
+        if (!AppLockManager.canUseDeviceLock(this)) {
             Toast.makeText(this, "Aktifkan kunci layar HP terlebih dulu", Toast.LENGTH_LONG).show()
             onSuccess()
             return
         }
-        val executor = ContextCompat.getMainExecutor(this)
-        val prompt = BiometricPrompt(
-            this,
-            executor,
-            object : BiometricPrompt.AuthenticationCallback() {
-                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                    onSuccess()
-                }
-                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                    Toast.makeText(this@MainActivity, errString, Toast.LENGTH_SHORT).show()
+        AppLockManager.authenticateWithDeviceLock(
+            activity = this,
+            title = "Buka Brankas Privat",
+            subtitle = "Gunakan Face ID, sidik jari, atau PIN/pola layar kunci HP",
+            onSuccess = onSuccess,
+            onError = { msg ->
+                if (!msg.isNullOrBlank()) {
+                    Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show()
                 }
             }
         )
-        val info = BiometricPrompt.PromptInfo.Builder()
-            .setTitle("Buka Brankas Privat")
-            .setSubtitle("Gunakan sidik jari atau password layar kunci HP")
-            .setAllowedAuthenticators(authenticators)
-            .build()
-        prompt.authenticate(info)
     }
 }
 
@@ -318,6 +324,55 @@ private fun FramrRoot(
     var showLanguage by remember { mutableStateOf(false) }
     var showTrash by remember { mutableStateOf(false) }
     var showVault by remember { mutableStateOf(false) }
+    var showAppLockSheet by remember { mutableStateOf(false) }
+    var showPinSetup by remember { mutableStateOf(false) }
+    var showVaultPinOverlay by remember { mutableStateOf(false) }
+    var isAppLocked by remember {
+        mutableStateOf(
+            settings.appLockType != AppLockType.NONE &&
+                (settings.appLockType != AppLockType.CUSTOM_PIN || settings.appLockPinHash.isNotBlank())
+        )
+    }
+    var backgroundedAtMs by remember { mutableStateOf(0L) }
+
+    val latestAppLockType = androidx.compose.runtime.rememberUpdatedState(settings.appLockType)
+    val latestPinHash = androidx.compose.runtime.rememberUpdatedState(settings.appLockPinHash)
+
+    LaunchedEffect(settings.appLockType) {
+        if (settings.appLockType == AppLockType.NONE) {
+            isAppLocked = false
+        }
+    }
+
+    DisposableEffect(activity) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> {
+                    if (!AppLockManager.suppressNextRelock) {
+                        backgroundedAtMs = SystemClock.elapsedRealtime()
+                    }
+                }
+                Lifecycle.Event.ON_START -> {
+                    val lockMode = latestAppLockType.value
+                    val bgAt = backgroundedAtMs
+                    backgroundedAtMs = 0L
+                    if (lockMode != AppLockType.NONE &&
+                        !AppLockManager.suppressNextRelock &&
+                        bgAt > 0L &&
+                        (SystemClock.elapsedRealtime() - bgAt) > 1500L
+                    ) {
+                        val validPin = lockMode != AppLockType.CUSTOM_PIN || latestPinHash.value.isNotBlank()
+                        if (validPin) {
+                            isAppLocked = true
+                        }
+                    }
+                }
+                else -> Unit
+            }
+        }
+        activity.lifecycle.addObserver(observer)
+        onDispose { activity.lifecycle.removeObserver(observer) }
+    }
 
     val legacyPermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -740,7 +795,11 @@ private fun FramrRoot(
                             onBatchMoveToTrash = batchMoveToTrashAction,
                             onDockCollapseChange = { collapsed -> isDockCollapsed = collapsed },
                             onPullToUnlockVault = {
-                                activity.authenticateVault { showVault = true }
+                                if (settings.appLockType == AppLockType.CUSTOM_PIN && settings.appLockPinHash.isNotBlank()) {
+                                    showVaultPinOverlay = true
+                                } else {
+                                    activity.authenticateVault { showVault = true }
+                                }
                             },
                             hazeState = hazeState,
                             scrollDateMode = settings.scrollDateMode,
@@ -819,6 +878,7 @@ private fun FramrRoot(
                             onOpenHdManager = { showHdManager = true },
                             onHighRefreshRateChange = { enabled -> scope.launch { prefs.setHighRefreshRate(enabled) } },
                             onOpenTrash = { showTrash = true },
+                            onOpenAppLock = { showAppLockSheet = true },
                             onResetDefaults = { showResetSettingsConfirm = true }
                         )
                                 }
@@ -1026,6 +1086,7 @@ private fun FramrRoot(
                             hazeState = hazeState,
                             liquidGlassEnabled = settings.liquidGlassEnabled,
                             reduceDynamicBlur = settings.reduceDynamicBlur,
+                            allMediaItems = mediaItems,
                             onOpenItem = { item ->
                                 viewerItems = listOf(item)
                                 viewerInitialIndex = 0
@@ -1496,6 +1557,214 @@ private fun FramrRoot(
                 )
             }
         }
+
+        // App Lock Settings Liquid Glass Modal
+        LiquidGlassModalOverlay(
+            visible = showAppLockSheet,
+            hazeState = hazeState,
+            liquidGlassEnabled = settings.liquidGlassEnabled,
+            reduceDynamicBlur = settings.reduceDynamicBlur,
+            onDismiss = { showAppLockSheet = false }
+        ) {
+            val isDarkModal = MaterialTheme.colorScheme.background.luminance() < 0.5f
+            val onBgModal = MaterialTheme.colorScheme.onBackground
+            val mutedModal = MaterialTheme.colorScheme.onSurfaceVariant
+            val accent = Color(0xFF0A84FF)
+
+            Text(
+                text = if (isId) "Kunci Aplikasi" else "App Lock",
+                color = onBgModal,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = if (isId) "Lindungi Framr dan Brankas dengan kunci layar HP atau PIN 4 digit" else "Protect Framr & Vault with Device Lock or a 4-digit PIN",
+                color = mutedModal,
+                fontSize = 12.5.sp
+            )
+            Spacer(Modifier.height(14.dp))
+
+            AppLockOptionRow(
+                isDarkModal = isDarkModal,
+                onBgModal = onBgModal,
+                mutedModal = mutedModal,
+                accent = accent,
+                icon = Icons.Rounded.LockOpen,
+                title = if (isId) "Nonaktif" else "Off",
+                subtitle = if (isId) "Buka Framr langsung tanpa kunci" else "Open Framr without lock",
+                selected = settings.appLockType == AppLockType.NONE,
+                onClick = {
+                    scope.launch { prefs.setAppLockType(AppLockType.NONE) }
+                    showAppLockSheet = false
+                }
+            )
+            Spacer(Modifier.height(8.dp))
+            AppLockOptionRow(
+                isDarkModal = isDarkModal,
+                onBgModal = onBgModal,
+                mutedModal = mutedModal,
+                accent = accent,
+                icon = Icons.Rounded.Fingerprint,
+                title = if (isId) "Kunci Layar HP" else "Device Screen Lock",
+                subtitle = if (isId) "Face ID / sidik jari + cadangan PIN/pola HP" else "Face ID / fingerprint + device PIN/pattern fallback",
+                selected = settings.appLockType == AppLockType.DEVICE_CREDENTIAL,
+                onClick = {
+                    if (!AppLockManager.canUseDeviceLock(activity)) {
+                        Toast.makeText(
+                            activity,
+                            if (isId) "Aktifkan kunci layar HP di Pengaturan terlebih dulu" else "Enable device screen lock in Android Settings first",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    } else {
+                        AppLockManager.authenticateWithDeviceLock(
+                            activity = activity,
+                            title = if (isId) "Aktifkan Kunci Aplikasi" else "Enable App Lock",
+                            subtitle = if (isId) "Verifikasi dengan Face ID, sidik jari, atau sandi HP" else "Verify with biometrics or device passcode",
+                            onSuccess = {
+                                scope.launch { prefs.setAppLockType(AppLockType.DEVICE_CREDENTIAL) }
+                                showAppLockSheet = false
+                                Toast.makeText(activity, if (isId) "Kunci layar HP aktif" else "Device lock enabled", Toast.LENGTH_SHORT).show()
+                            }
+                        )
+                    }
+                }
+            )
+            Spacer(Modifier.height(8.dp))
+            AppLockOptionRow(
+                isDarkModal = isDarkModal,
+                onBgModal = onBgModal,
+                mutedModal = mutedModal,
+                accent = accent,
+                icon = Icons.Rounded.Pin,
+                title = if (isId) "PIN 4 Digit Framr" else "Framr 4-Digit PIN",
+                subtitle = if (isId) "Buat PIN 4 angka khusus untuk Framr & Brankas" else "Set a custom 4-digit PIN for Framr & Vault",
+                selected = settings.appLockType == AppLockType.CUSTOM_PIN,
+                onClick = {
+                    if (settings.appLockPinHash.isBlank()) {
+                        showAppLockSheet = false
+                        showPinSetup = true
+                    } else {
+                        scope.launch { prefs.setAppLockType(AppLockType.CUSTOM_PIN) }
+                        showAppLockSheet = false
+                    }
+                }
+            )
+
+            if (settings.appLockType == AppLockType.CUSTOM_PIN) {
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (isDarkModal) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.04f))
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (isId) "Biometrik cepat bersama PIN" else "Quick biometric with PIN",
+                            color = onBgModal,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = if (isId) "Tetap bisa buka pakai Face ID / sidik jari" else "Also unlock via Face ID / fingerprint",
+                            color = mutedModal,
+                            fontSize = 11.5.sp
+                        )
+                    }
+                    Switch(
+                        checked = settings.appLockBiometricForPin,
+                        onCheckedChange = { enabled ->
+                            scope.launch { prefs.setAppLockBiometricForPin(enabled) }
+                        },
+                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = accent)
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(CircleShape)
+                        .background(if (isDarkModal) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.06f))
+                        .bouncyClickable(pressedScale = 0.96f) {
+                            showAppLockSheet = false
+                            showPinSetup = true
+                        }
+                        .padding(vertical = 11.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (isId) "Ubah PIN 4 Digit" else "Change 4-Digit PIN",
+                        color = accent,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
+
+        // 4-Digit PIN Setup Modal
+        PinSetupModalOverlay(
+            visible = showPinSetup,
+            hazeState = hazeState,
+            liquidGlassEnabled = settings.liquidGlassEnabled,
+            reduceDynamicBlur = settings.reduceDynamicBlur,
+            onDismiss = { showPinSetup = false },
+            onPinConfirmed = { newPin ->
+                showPinSetup = false
+                scope.launch {
+                    val hashed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        AppLockManager.hashPin(newPin)
+                    }
+                    prefs.setAppLockPinHash(hashed)
+                    prefs.setAppLockType(AppLockType.CUSTOM_PIN)
+                    Toast.makeText(
+                        activity,
+                        if (isId) "PIN 4 digit Framr aktif" else "Framr 4-digit PIN enabled",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        )
+
+        // Vault Custom PIN Overlay (when user chose 4-digit PIN mode)
+        if (showVaultPinOverlay) {
+            AppLockOverlay(
+                activity = activity,
+                lockType = AppLockType.CUSTOM_PIN,
+                pinHash = settings.appLockPinHash,
+                allowBiometricWithPin = settings.appLockBiometricForPin,
+                title = if (isId) "Buka Brankas Privat" else "Unlock Private Vault",
+                subtitle = if (isId) "Masukkan PIN 4 digit atau gunakan biometrik" else "Enter your 4-digit PIN or use biometrics",
+                allowDismiss = true,
+                onDismiss = { showVaultPinOverlay = false },
+                onUnlocked = {
+                    showVaultPinOverlay = false
+                    showVault = true
+                }
+            )
+        }
+
+        // Fullscreen App Lock Overlay (covers entire Framr until unlocked)
+        if (isAppLocked && settings.appLockType != AppLockType.NONE) {
+            AppLockOverlay(
+                activity = activity,
+                lockType = settings.appLockType,
+                pinHash = settings.appLockPinHash,
+                allowBiometricWithPin = settings.appLockBiometricForPin,
+                title = if (isId) "Framr Terkunci" else "Framr Locked",
+                subtitle = if (settings.appLockType == AppLockType.DEVICE_CREDENTIAL) {
+                    if (isId) "Gunakan Face ID, sidik jari, atau PIN/pola layar kunci HP" else "Use Face ID, fingerprint, or device passcode"
+                } else {
+                    if (isId) "Masukkan PIN 4 digit Framr" else "Enter your 4-digit Framr PIN"
+                },
+                allowDismiss = false,
+                onUnlocked = { isAppLocked = false }
+            )
+        }
     }
     }
 }
@@ -1547,4 +1816,41 @@ private fun resolveExternalMediaItem(
         height = 0,
         dateModifiedSec = System.currentTimeMillis() / 1000L
     )
+}
+
+@Composable
+private fun AppLockOptionRow(
+    isDarkModal: Boolean,
+    onBgModal: Color,
+    mutedModal: Color,
+    accent: Color,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(
+                if (selected) accent.copy(alpha = if (isDarkModal) 0.18f else 0.12f)
+                else if (isDarkModal) Color.White.copy(alpha = 0.06f)
+                else Color.Black.copy(alpha = 0.04f)
+            )
+            .bouncyClickable(pressedScale = 0.97f, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = if (selected) accent else onBgModal, modifier = Modifier.size(21.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, color = onBgModal, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, color = mutedModal, fontSize = 12.sp)
+        }
+        if (selected) {
+            Icon(Icons.Rounded.Check, contentDescription = null, tint = accent, modifier = Modifier.size(19.dp))
+        }
+    }
 }

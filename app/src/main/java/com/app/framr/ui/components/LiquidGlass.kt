@@ -10,6 +10,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -508,9 +509,9 @@ fun Modifier.liquidGlass(
     // Authentic Kyant0 Refractive Liquid Glass (iOS 26.1 Clear/Regular calibrated lensing & vibrancy!)
     if (useRealBlur && sharedBackdrop != null) {
         val surfaceTintColor = if (elevatedPopover) {
-            if (isDark) baseTint.copy(alpha = 0.44f) else Color.White.copy(alpha = 0.72f)
+            if (isDark) baseTint.copy(alpha = 0.50f) else Color.White.copy(alpha = 0.76f)
         } else {
-            if (isDark) Color.Black.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.10f)
+            if (isDark) Color.White.copy(alpha = 0.11f) else Color.White.copy(alpha = 0.12f)
         }
         val blurDp = if (elevatedPopover) 18.dp else 2.dp
         val lensHeightDp = if (elevatedPopover) 18.dp else 18.dp
@@ -520,7 +521,7 @@ fun Modifier.liquidGlass(
             .drawBackdrop(
                 backdrop = sharedBackdrop,
                 shape = { shape },
-                highlight = { ios26GlassHighlight(isDark) },
+                highlight = { ios26ButtonGlassHighlight(isDark) },
                 effects = {
                     vibrancy()
                     blur(blurDp.toPx())
@@ -722,18 +723,38 @@ fun LiquidGlassModalOverlay(
 ) {
     // Pure-GPU 60/120fps iOS 26 Liquid Glass elastic pop-in:
     // Uses Animatable(0f) so even conditionally mounted pop-ups ALWAYS play the full liquid entrance!
-    val popAnim = remember { Animatable(0f) }
+    val scaleAnim = remember { Animatable(0.90f) }
+    val alphaAnim = remember { Animatable(0f) }
     LaunchedEffect(visible) {
         if (visible) {
-            popAnim.animateTo(
-                targetValue = 1f,
-                animationSpec = spring(dampingRatio = 0.82f, stiffness = 340f)
-            )
+            if (alphaAnim.value < 0.02f) {
+                scaleAnim.snapTo(0.90f)
+            }
+            launch {
+                scaleAnim.animateTo(
+                    targetValue = 1f,
+                    animationSpec = spring(dampingRatio = 0.86f, stiffness = 390f)
+                )
+            }
+            launch {
+                alphaAnim.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 155, easing = FastOutSlowInEasing)
+                )
+            }
         } else {
-            popAnim.animateTo(
-                targetValue = 0f,
-                animationSpec = spring(dampingRatio = 0.94f, stiffness = 460f)
-            )
+            launch {
+                scaleAnim.animateTo(
+                    targetValue = 0.94f,
+                    animationSpec = tween(durationMillis = 125, easing = FastOutLinearInEasing)
+                )
+            }
+            launch {
+                alphaAnim.animateTo(
+                    targetValue = 0f,
+                    animationSpec = tween(durationMillis = 115, easing = FastOutLinearInEasing)
+                )
+            }
         }
     }
 
@@ -743,7 +764,7 @@ fun LiquidGlassModalOverlay(
 
     val latestVisible = rememberUpdatedState(visible)
     val shouldCompose by remember {
-        derivedStateOf { latestVisible.value || popAnim.value > 0.005f }
+        derivedStateOf { latestVisible.value || alphaAnim.value > 0.005f }
     }
     if (!shouldCompose) return
 
@@ -753,9 +774,9 @@ fun LiquidGlassModalOverlay(
         modifier = Modifier
             .fillMaxSize()
             .drawBehind {
-                val p = popAnim.value.coerceIn(0f, 1f)
+                val p = alphaAnim.value.coerceIn(0f, 1f)
                 if (p > 0.002f) {
-                    drawRect(Color.Black.copy(alpha = 0.44f * p))
+                    drawRect(Color.Black.copy(alpha = 0.46f * p))
                 }
             }
             .clickable(
@@ -770,13 +791,12 @@ fun LiquidGlassModalOverlay(
             modifier = Modifier
                 .fillMaxWidth()
                 .graphicsLayer {
-                    val pop = popAnim.value
-                    val p = pop.coerceIn(0f, 1f)
-                    val s = (0.88f + 0.12f * pop).coerceIn(0.86f, 1.03f)
-                    alpha = (p / 0.28f).coerceIn(0f, 1f)
+                    val p = alphaAnim.value.coerceIn(0f, 1f)
+                    val s = scaleAnim.value.coerceIn(0.88f, 1.03f)
+                    alpha = p
                     scaleX = s
                     scaleY = s
-                    translationY = (16f * (1f - p)).dp.toPx()
+                    translationY = (10f * (1f - p)).dp.toPx()
                     transformOrigin = TransformOrigin.Center
                 }
                 .liquidGlass(
@@ -1431,6 +1451,27 @@ internal fun ios26GlassHighlight(isDark: Boolean): Highlight =
         )
     }
 
+/**
+ * Calibrated optical rim for floating Liquid Glass buttons/pills over pure #000000 OLED dark mode:
+ * stays crystal-clear over photos while keeping <, ..., Share, Delete, Restore clearly visible on black.
+ */
+internal fun ios26ButtonGlassHighlight(isDark: Boolean): Highlight =
+    if (isDark) {
+        Highlight(
+            width = 0.65f.dp,
+            blurRadius = 0.35f.dp,
+            alpha = 0.52f,
+            style = HighlightStyle.Ambient(intensity = 0.46f)
+        )
+    } else {
+        Highlight(
+            width = 0.55f.dp,
+            blurRadius = 0.30f.dp,
+            alpha = 0.76f,
+            style = HighlightStyle.Default(angle = 45f, falloff = 2.0f)
+        )
+    }
+
 private fun Modifier.bitChordDockHighlight(isDark: Boolean): Modifier =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         drawWithCache {
@@ -1518,15 +1559,8 @@ fun FloatingGlassDock(
 
     val padPx = with(density) { DOCK_PILL_INSET.toPx() }
     val restSize = Size(tabWidthPx, rowHeightPx)
-    val liftedHeightPx = rowHeightPx + padPx * 2f + with(density) { PILL_GROW_HEIGHT.toPx() }
-    val liftedSize = if (rowHeightPx > 0f) {
-        Size(liftedHeightPx * tabWidthPx / rowHeightPx, liftedHeightPx)
-    } else {
-        restSize
-    }
-    val pillCenterInRow: (Float) -> Offset = { pos ->
-        val x = pos * tabStepPx + tabWidthPx / 2f
-        Offset(if (isRtl) rowSize.width - x else x, rowHeightPx / 2f)
+    val pillLeftInRow: (Float) -> Float = { pos ->
+        if (isRtl) rowSize.width - (pos + 1f) * tabWidthPx else pos * tabWidthPx
     }
 
     LaunchedEffect(selectedIndex) {
@@ -1675,17 +1709,14 @@ fun FloatingGlassDock(
                                 scaleY = 1f - 0.14f * collapseProgress
                             }
                     ) {
-                // Flat resting & gliding selection pill (always shown when finger is not actively pressing)
-                if (tabWidthPx > 0f && (!useRealGlass || !pill.isGlassActive)) {
+                // Pure-GPU resting & gliding selection pill (zero layout thrashing)
+                if (tabWidthPx > 0f && rowHeightPx > 0f && (!useRealGlass || !pill.isGlassActive)) {
                     FlatSelectionPill(
                         color = indicatorColor,
-                        isDark = isDark,
-                        modifier = Modifier
-                            .matchParentSize()
-                            .pillPlacement(
-                                center = { pillCenterInRow(pill.position) },
-                                size = { pill.liveSize(restSize, liftedSize) }
-                            )
+                        restSize = restSize,
+                        motion = pill,
+                        translationXProvider = { pillLeftInRow(pill.position) },
+                        modifier = Modifier.align(Alignment.TopStart)
                     )
                 }
 
@@ -1760,10 +1791,14 @@ fun FloatingGlassDock(
                         },
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val activeVisualIndex = if (pill.isFlat) {
-                        selectedIndex
-                    } else {
-                        pill.position.roundToInt().coerceIn(0, tabs.lastIndex)
+                    val activeVisualIndex by remember(selectedIndex, tabs.size) {
+                        derivedStateOf {
+                            if (pill.isFlat) {
+                                selectedIndex
+                            } else {
+                                pill.position.roundToInt().coerceIn(0, tabs.lastIndex)
+                            }
+                        }
                     }
                     tabs.forEachIndexed { idx, tab ->
                         val isSelected = idx == activeVisualIndex
@@ -1825,21 +1860,19 @@ fun FloatingGlassDock(
 
             }
 
-            // Lifted Liquid Glass lens rendered ONLY while actively pressing/dragging the capsule!
-            if (useRealGlass && tabWidthPx > 0f && pill.isGlassActive && collapseProgress < 0.15f) {
+            // Locked-120fps lifted Liquid Glass lens (fixed layout size + GPU translationX + layerBlock scale)
+            if (useRealGlass && tabWidthPx > 0f && rowHeightPx > 0f && pill.isGlassActive && collapseProgress < 0.15f) {
                 GlassSelectionPill(
                     motion = pill,
+                    restSize = restSize,
+                    translationXProvider = { padPx + pillLeftInRow(pill.position) },
+                    translationYOffsetPx = ((with(density) { collapsedOrbSize.toPx() } - rowHeightPx) * 0.5f).coerceAtLeast(padPx),
                     fillColor = indicatorColor,
                     pageBackdrop = backdrop,
                     barGlassBackdrop = barGlassBackdrop,
                     tabRowBackdrop = tabRowBackdrop,
                     isDark = isDark,
-                    modifier = Modifier
-                        .matchParentSize()
-                        .pillPlacement(
-                            center = { pillCenterInRow(pill.position) + Offset(padPx, padPx) },
-                            size = { pill.liveSize(restSize, liftedSize) }
-                        )
+                    modifier = Modifier.align(Alignment.TopStart)
                 )
             }
         }
@@ -2217,7 +2250,7 @@ fun VideoLiquidGlassOrb(
             .drawBackdrop(
                 backdrop = backdrop,
                 shape = { CircleShape },
-                highlight = { ios26GlassHighlight(isDark = true) },
+                highlight = { ios26ButtonGlassHighlight(isDark = true) },
                 effects = {
                     vibrancy()
                     blur(2.dp.toPx())
@@ -2231,7 +2264,7 @@ fun VideoLiquidGlassOrb(
                     }
                 },
                 onDrawSurface = {
-                    drawRect(color = Color.Black.copy(alpha = 0.12f), size = this.size)
+                    drawRect(color = Color.White.copy(alpha = 0.11f), size = this.size)
                 }
             )
     } else {
@@ -2295,7 +2328,7 @@ fun VideoSeekLiquidGlassOrb(
             .drawBackdrop(
                 backdrop = backdrop,
                 shape = { CircleShape },
-                highlight = { ios26GlassHighlight(isDark = true) },
+                highlight = { ios26ButtonGlassHighlight(isDark = true) },
                 effects = {
                     vibrancy()
                     blur(2.dp.toPx())
@@ -2309,7 +2342,7 @@ fun VideoSeekLiquidGlassOrb(
                     }
                 },
                 onDrawSurface = {
-                    drawRect(color = Color.Black.copy(alpha = 0.12f), size = this.size)
+                    drawRect(color = Color.White.copy(alpha = 0.11f), size = this.size)
                 }
             )
     } else {
@@ -2619,12 +2652,12 @@ fun MorphingLiquidGlassMenu(
         if (expanded) {
             morphAnim.animateTo(
                 targetValue = 1f,
-                animationSpec = spring(dampingRatio = 0.80f, stiffness = 340f)
+                animationSpec = spring(dampingRatio = 0.84f, stiffness = 420f)
             )
         } else {
             morphAnim.animateTo(
                 targetValue = 0f,
-                animationSpec = spring(dampingRatio = 0.94f, stiffness = 460f)
+                animationSpec = tween(durationMillis = 130, easing = FastOutLinearInEasing)
             )
         }
     }
@@ -2686,7 +2719,7 @@ fun MorphingLiquidGlassMenu(
             .drawBackdrop(
                 backdrop = sharedBackdrop,
                 shape = { menuShape },
-                highlight = { ios26GlassHighlight(isDark) },
+                highlight = { ios26ButtonGlassHighlight(isDark) },
                 effects = {
                     vibrancy()
                     blur(10.dp.toPx())

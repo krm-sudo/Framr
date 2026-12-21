@@ -100,6 +100,7 @@ import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Speed
 import com.app.framr.data.AppIconVariant
 import com.app.framr.data.AppLanguage
+import com.app.framr.data.AppLockType
 import com.app.framr.ui.i18n.LocalStrings
 import com.app.framr.data.FramrSettings
 import kotlinx.coroutines.launch
@@ -143,6 +144,7 @@ fun SettingsScreen(
     onOpenHdManager: () -> Unit = {},
     onHighRefreshRateChange: (Boolean) -> Unit = {},
     onOpenTrash: () -> Unit,
+    onOpenAppLock: () -> Unit = {},
     onResetDefaults: () -> Unit
 ) {
     val strings = LocalStrings.current
@@ -185,6 +187,15 @@ fun SettingsScreen(
 
         // Group 1: Storage & Privacy
         item {
+            val lockSub = when (settings.appLockType) {
+                AppLockType.NONE -> if (isId) "Nonaktif · ketuk untuk atur kunci Framr" else "Off · tap to lock Framr"
+                AppLockType.DEVICE_CREDENTIAL -> if (isId) "Kunci Layar HP (Face ID / Sidik Jari & Sandi)" else "Device Lock (Biometric & Passcode)"
+                AppLockType.CUSTOM_PIN -> if (isId) {
+                    if (settings.appLockBiometricForPin) "PIN 4 Digit + Biometrik Cepat" else "PIN 4 Digit Framr"
+                } else {
+                    if (settings.appLockBiometricForPin) "4-Digit PIN + Quick Biometric" else "Framr 4-Digit PIN"
+                }
+            }
             SettingsSection(title = if (isId) "PENYIMPANAN & PRIVASI" else "STORAGE & PRIVACY") {
                 SettingsCard {
                     SettingsNavRow(
@@ -192,6 +203,13 @@ fun SettingsScreen(
                         title = strings.trash,
                         subtitle = if (isId) "${strings.itemsCount(trashCount)} · hapus otomatis 15 hari" else "${strings.itemsCount(trashCount)} · auto-delete in 15 days",
                         onClick = onOpenTrash
+                    )
+                    SettingsDivider()
+                    SettingsNavRow(
+                        icon = IosIcons.Lock,
+                        title = if (isId) "Kunci Aplikasi" else "App Lock",
+                        subtitle = lockSub,
+                        onClick = onOpenAppLock
                     )
                 }
             }

@@ -75,6 +75,20 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.app.framr.data.AppLanguage
 import com.app.framr.data.HdTaskManager
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.OpenInFull
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import com.app.framr.data.HdSourceRegistry
+import kotlin.math.roundToInt
 import com.app.framr.data.HdTaskStatus
 import com.app.framr.data.MediaItem
 import com.app.framr.ui.components.GlassCircleButton
@@ -176,6 +190,7 @@ fun HdManagerScreen(
     hazeState: HazeState,
     liquidGlassEnabled: Boolean,
     reduceDynamicBlur: Boolean,
+    allMediaItems: List<MediaItem> = emptyList(),
     onOpenItem: (MediaItem) -> Unit,
     onMediaChanged: () -> Unit,
     onBack: () -> Unit
@@ -204,6 +219,7 @@ fun HdManagerScreen(
     var isSelectionMode by remember { mutableStateOf(false) }
     var selectedPaths by remember { mutableStateOf<Set<String>>(emptySet()) }
     var isSavingPending by remember { mutableStateOf(false) }
+    var comparingItem by remember { mutableStateOf<HdHistoryItem?>(null) }
 
     val dateFormatter = remember { SimpleDateFormat("d MMM yyyy · HH:mm", Locale("id", "ID")) }
 
@@ -586,7 +602,7 @@ fun HdManagerScreen(
                                             if (isSelectionMode) {
                                                 selectedPaths = if (isSelected) selectedPaths - hdItem.path else selectedPaths + hdItem.path
                                             } else {
-                                                onOpenItem(hdItem.toMediaItem())
+                                                comparingItem = hdItem
                                             }
                                         },
                                         onLongClick = {
@@ -720,6 +736,7 @@ fun HdManagerScreen(
                                         val toDelete = selectedPaths.toList()
                                         scope.launch {
                                             val deletedCount = HdHistoryRepository.deleteHdFiles(context, toDelete)
+                                            toDelete.forEach { p -> HdSourceRegistry.remove(context, File(p).name) }
                                             isSelectionMode = false
                                             selectedPaths = emptySet()
                                             refreshHistory()
@@ -793,5 +810,266 @@ fun HdManagerScreen(
             }
         }
 
+        val activeCompare = comparingItem
+        if (activeCompare != null) {
+            HdBeforeAfterOverlay(
+                hdItem = activeCompare,
+                allMediaItems = allMediaItems,
+                hazeState = hazeState,
+                liquidGlassEnabled = liquidGlassEnabled,
+                reduceDynamicBlur = reduceDynamicBlur,
+                isId = isId,
+                onOpenFullViewer = {
+                    comparingItem = null
+                    onOpenItem(activeCompare.toMediaItem())
+                },
+                onClose = { comparingItem = null }
+            )
+        }
+    }
+}
+
+@Composable
+private fun HdBeforeAfterOverlay(
+    hdItem: HdHistoryItem,
+    allMediaItems: List<MediaItem>,
+    hazeState: HazeState,
+    liquidGlassEnabled: Boolean,
+    reduceDynamicBlur: Boolean,
+    isId: Boolean,
+    onOpenFullViewer: () -> Unit,
+    onClose: () -> Unit
+) {
+    val context = LocalContext.current
+    val originalFile = remember(hdItem.path, allMediaItems) {
+        val recorded = HdSourceRegistry.findSourcePath(context, hdItem.name)
+        val fromRegistry = recorded?.let { File(it) }?.takeIf { it.exists() && it.isFile }
+        if (fromRegistry != null) {
+            fromRegistry
+        } else {
+            // Fallback stem matching for HD files saved before vc135
+            val stem = hdItem.name.substringBefore("_HD_", "").trim()
+            if (stem.isNotEmpty()) {
+                allMediaItems.firstOrNull { item ->
+                    !item.isVideo &&
+                        !item.path.contains("/Framr HD/", ignoreCase = true) &&
+                        item.displayName.substringBeforeLast('.')
+                            .replace(Regex("[^A-Za-z0-9_\\-]"), "_")
+                            .startsWith(stem, ignoreCase = true) &&
+                        File(item.path).exists()
+                }?.let { File(it.path) }
+            } else {
+                null
+            }
+        }
+    }
+
+    var splitFraction by remember(hdItem.path) { mutableFloatStateOf(0.5f) }
+    var stageSize by remember { mutableStateOf(IntSize.Zero) }
+
+    BackHandler(enabled = true) { onClose() }
+
+    val afterReq = remember(hdItem.path) {
+        ImageRequest.Builder(context)
+            .data(hdItem.file)
+            .crossfade(false)
+            .build()
+    }
+    val beforeReq = remember(originalFile?.absolutePath) {
+        originalFile?.let {
+            ImageRequest.Builder(context)
+                .data(it)
+                .crossfade(false)
+                .build()
+        }
+    }
+
+    val compareBackdrop = rememberLayerBackdrop {
+        drawRect(Color.Black)
+        drawContent()
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+    ) {
+        // Comparison canvas (recorded into compareBackdrop so top glass buttons refract the photo)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .layerBackdrop(compareBackdrop)
+                .onSizeChanged { stageSize = it }
+                .then(
+                    if (beforeReq != null) {
+                        Modifier
+                            .pointerInput(hdItem.path) {
+                                detectHorizontalDragGestures { _, dragAmount ->
+                                    val w = stageSize.width.toFloat().coerceAtLeast(1f)
+                                    splitFraction = (splitFraction + dragAmount / w).coerceIn(0.03f, 0.97f)
+                                }
+                            }
+                            .pointerInput(hdItem.path) {
+                                detectTapGestures { offset ->
+                                    val w = stageSize.width.toFloat().coerceAtLeast(1f)
+                                    splitFraction = (offset.x / w).coerceIn(0.03f, 0.97f)
+                                }
+                            }
+                    } else {
+                        Modifier
+                    }
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            // AFTER (HD result) full layer
+            AsyncImage(
+                model = afterReq,
+                contentDescription = "HD After",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize()
+            )
+
+            // BEFORE (Original photo) clipped left of splitFraction
+            if (beforeReq != null) {
+                AsyncImage(
+                    model = beforeReq,
+                    contentDescription = "Original Before",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .drawWithContent {
+                            clipRect(right = size.width * splitFraction) {
+                                this@drawWithContent.drawContent()
+                            }
+                        }
+                )
+
+                // Crisp vertical split line (reads splitFraction strictly in placement phase -> 0 recompositions!)
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .offset { IntOffset((stageSize.width * splitFraction).roundToInt() - 1, 0) }
+                        .width(2.dp)
+                        .fillMaxSize()
+                        .background(Color.White.copy(alpha = 0.92f))
+                )
+
+                // Draggable circular glass handle (placement-phase only -> locked 120fps)
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .offset { IntOffset((stageSize.width * splitFraction).roundToInt() - 22.dp.roundToPx(), 0) }
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.52f))
+                        .border(1.4.dp, Color.White.copy(alpha = 0.9f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Code,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
+
+        // Top floating bar (bound to compareBackdrop for live refraction over the compared photo)
+        CompositionLocalProvider(LocalLiquidBackdrop provides compareBackdrop) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                GlassCircleButton(
+                    icon = IosIcons.ChevronLeft,
+                    contentDescription = if (isId) "Tutup" else "Close",
+                    hazeState = hazeState,
+                    liquidGlassEnabled = liquidGlassEnabled,
+                    reduceDynamicBlur = reduceDynamicBlur,
+                    darkOverride = true,
+                    onClick = onClose
+                )
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.Black.copy(alpha = 0.56f))
+                        .border(0.8.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(50))
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (beforeReq != null) {
+                            if (isId) "Geser untuk Before / After" else "Drag for Before / After"
+                        } else {
+                            if (isId) "Hasil HD (foto asli tidak ditemukan)" else "HD Result (original not found)"
+                        },
+                        color = Color.White,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                GlassCircleButton(
+                    icon = Icons.Rounded.OpenInFull,
+                    contentDescription = if (isId) "Buka di Viewer" else "Open in Viewer",
+                    hazeState = hazeState,
+                    liquidGlassEnabled = liquidGlassEnabled,
+                    reduceDynamicBlur = reduceDynamicBlur,
+                    darkOverride = true,
+                    onClick = onOpenFullViewer
+                )
+            }
+        }
+
+        // Bottom Before / After badges
+        if (beforeReq != null) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 18.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.Black.copy(alpha = 0.56f))
+                        .border(0.8.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(50))
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = if (isId) "SEBELUM" else "BEFORE",
+                        color = Color.White.copy(alpha = 0.9f),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color(0xFF0A84FF).copy(alpha = 0.85f))
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = if (isId) "SESUDAH HD" else "AFTER HD",
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
     }
 }

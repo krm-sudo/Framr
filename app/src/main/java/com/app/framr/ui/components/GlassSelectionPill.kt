@@ -4,6 +4,7 @@ import android.os.Build
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -19,9 +20,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
@@ -34,23 +35,17 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.exp
-import kotlin.math.roundToInt
 import kotlin.math.sign
 
-/** Subtle iOS 26 overhang (~5.dp) when the clear refractive lens lifts above the dock bar. */
-internal val PILL_GROW_HEIGHT = 5.dp
-
-/** Shared spring for the active icon pop. */
+/** Shared spring for active icon pop. */
 internal val GlassSpring = spring<Float>(dampingRatio = 0.72f, stiffness = 320f)
 
 /**
- * Physics engine for the iOS 26 Liquid Glass selection capsule:
- * - Semi-implicit Euler in 1/240s substeps so frame drops never destabilize springs.
- * - Critically-damped horizontal travel spring (snappy, zero overshoot).
- * - Dual-axis subtly under-damped lift/settle springs (X: ~0.68 ratio, Y: ~0.76 ratio)
- *   for a single organic elastic rebound ("kenyal tapi ga over") on both tap & drag.
- * - Area-preserving velocity stretch & squash (capped at +9.5% X / -5.2% Y so labels never clip).
- * - Smooth edge rubber-band overdrag (capped at +-4.dp) for outer dock micro-feedback.
+ * Locked-120fps physics engine for the iOS 26 Liquid Glass dock capsule:
+ * - Zero per-frame layout resizing (fixed layout size + outer graphicsLayer translationX +
+ *   drawBackdrop layerBlock scaleX/scaleY, matching Kyant0/AndroidLiquidGlass 1.0.6).
+ * - Under-damped velocity spring (dampingRatio ~0.55) makes the capsule visibly elastic/kenyal
+ *   while sliding/dragging, then snaps cleanly back to its exact resting dock shape on stop.
  */
 @Stable
 internal class GlassPillMotion(
@@ -65,9 +60,7 @@ internal class GlassPillMotion(
         private set
     var material by mutableFloatStateOf(0f)
         private set
-    var stretchX by mutableFloatStateOf(0f)
-        private set
-    var squashY by mutableFloatStateOf(0f)
+    var velocitySmooth by mutableFloatStateOf(0f)
         private set
     var glassPresence by mutableFloatStateOf(0f)
         private set
@@ -98,13 +91,16 @@ internal class GlassPillMotion(
     private var liftPos = 0.0
     private var liftVel = 0.0
 
+    // Under-damped spring-smoothed velocity (drives elastic stretch while dragging/sliding)
+    private var velSpringPos = 0.0
+    private var velSpringVel = 0.0
+
     var isPressing: Boolean = false
         private set
     private var dragging = false
     private var dragTarget = 0.0
     private var dragFollow = 0.0
     private var prevPos = initialIndex.toDouble()
-    private var smoothVel = 0.0
 
     private var overdragTarget = 0.0
     private var overdragPos = 0.0
@@ -120,7 +116,7 @@ internal class GlassPillMotion(
         liftXPos = 0.0; liftXVel = 0.0
         liftYPos = 0.0; liftYVel = 0.0
         liftPos = 0.0; liftVel = 0.0
-        smoothVel = 0.0
+        velSpringPos = 0.0; velSpringVel = 0.0
         overdragTarget = 0.0; overdragPos = 0.0; overdragVel = 0.0
         handover = 1.0
     }
@@ -155,9 +151,6 @@ internal class GlassPillMotion(
         travelTarget = next.toDouble()
         lifted = true
         isGlassActive = true
-        // Subtle elastic launch impulse (noticeably tactile, never cartoonish)
-        liftXVel += 1.6
-        liftYVel += 1.2
         isFlat = false
         start()
     }
@@ -223,11 +216,10 @@ internal class GlassPillMotion(
         }
         travelActive = true
         travelPos = from
-        travelVel = smoothVel.coerceIn(-8.0, 8.0) * 0.35
+        travelVel = velSpringPos.coerceIn(-7.0, 7.0) * 0.25
         travelFrom = from
         travelTarget = next.toDouble()
-        // Keep lens briefly alive only if snapping across a noticeable gap; otherwise land cleanly
-        tapTransit = abs(travelTarget - from) > 0.18
+        tapTransit = abs(travelTarget - from) > 0.14
         lifted = tapTransit
         start()
     }
@@ -256,7 +248,7 @@ internal class GlassPillMotion(
             val r = springStep(travelPos, travelVel, travelTarget, dt, TRAVEL_STIFFNESS, TRAVEL_DAMPING)
             travelPos = r.first
             travelVel = r.second
-            travelSettled = abs(travelPos - travelTarget) < 0.0025 && abs(travelVel) < 0.04
+            travelSettled = abs(travelPos - travelTarget) < 0.002 && abs(travelVel) < 0.04
             if (travelSettled) {
                 travelPos = travelTarget
                 travelVel = 0.0
@@ -277,28 +269,31 @@ internal class GlassPillMotion(
         }
 
         val currentPos = if (dragging) dragFollow else travelPos
-        if (dt > 1e-5) {
-            val instVel = (currentPos - prevPos) / dt
-            val alpha = 1.0 - exp(-dt / VEL_SMOOTH_TAU)
-            smoothVel += (instVel - smoothVel) * alpha
-            if (!dragging && !travelActive && abs(smoothVel) < 0.02) {
-                smoothVel = 0.0
-            }
-        }
+        val instVel = if (dt > 1e-5) ((currentPos - prevPos) / dt).coerceIn(-12.0, 12.0) else 0.0
         prevPos = currentPos
+
+        // Under-damped spring on velocity -> smooth elastic stretch during drag/slide, rebounds cleanly to 0 on stop
+        val velTarget = if (dragging || travelActive) instVel else 0.0
+        val vr = springStep(velSpringPos, velSpringVel, velTarget, dt, VEL_SPRING_STIFFNESS, VEL_SPRING_DAMPING)
+        velSpringPos = vr.first
+        velSpringVel = vr.second
+        if (!dragging && !travelActive && abs(velSpringPos) < 0.02 && abs(velSpringVel) < 0.05) {
+            velSpringPos = 0.0
+            velSpringVel = 0.0
+        }
 
         val activelyHeld = (dragging || isPressing || tapTransit) && !reduceMotion
         lifted = activelyHeld
         val liftTarget = if (lifted) 1.0 else 0.0
 
-        // Dual-axis subtly under-damped springs (1 controlled organic rebound on landing)
+        // Dual-axis slightly under-damped lift/return springs (returns cleanly to exact resting dock shape)
         stepLift(liftXPos, liftXVel, liftTarget, dt, LIFT_STIFFNESS, LIFT_DAMPING_X).let {
             liftXPos = it.first; liftXVel = it.second
         }
         stepLift(liftYPos, liftYVel, liftTarget, dt, LIFT_STIFFNESS, LIFT_DAMPING_Y).let {
             liftYPos = it.first; liftYVel = it.second
         }
-        // Critically-damped optical material melt
+        // Critically-damped optical glass fade
         stepLift(liftPos, liftVel, liftTarget, dt, MATERIAL_STIFFNESS, MATERIAL_DAMPING).let {
             liftPos = it.first; liftVel = it.second
         }
@@ -333,12 +328,12 @@ internal class GlassPillMotion(
         if (abs(handoverTarget - handover) < 0.015) handover = handoverTarget
 
         val settled = !travelActive && !dragging && !isPressing && !lifted && !tapTransit &&
-            liftSettled && abs(smoothVel) < 0.03 && abs(overdragPos) < 0.02 && handover >= 0.985
+            liftSettled && abs(velSpringPos) < 0.02 && abs(overdragPos) < 0.02 && handover >= 0.985
         if (settled) {
             liftXPos = 0.0; liftXVel = 0.0
             liftYPos = 0.0; liftYVel = 0.0
             liftPos = 0.0; liftVel = 0.0
-            smoothVel = 0.0
+            velSpringPos = 0.0; velSpringVel = 0.0
             overdragPos = 0.0; overdragVel = 0.0; overdragTarget = 0.0
             handover = 1.0
         }
@@ -352,18 +347,9 @@ internal class GlassPillMotion(
         liftX = liftXPos.toFloat()
         liftY = liftYPos.toFloat()
         material = liftPos.coerceIn(0.0, 1.0).toFloat()
+        velocitySmooth = if (reduceMotion) 0f else velSpringPos.toFloat()
         glassPresence = (1.0 - handover).coerceIn(0.0, 1.0).toFloat()
         overdragDp = if (reduceMotion) 0f else overdragPos.toFloat()
-
-        if (reduceMotion) {
-            stretchX = 0f
-            squashY = 0f
-        } else {
-            val sx = (abs(smoothVel) * VEL_STRETCH_GAIN).coerceIn(0.0, MAX_STRETCH_X)
-            stretchX = sx.toFloat()
-            squashY = (sx * SQUASH_Y_RATIO).coerceIn(0.0, MAX_SQUASH_Y).toFloat()
-        }
-
         isGlassActive = (dragging || isPressing || tapTransit || (glassPresence > 0.04f && material > 0.04f)) && !reduceMotion
     }
 
@@ -373,40 +359,42 @@ internal class GlassPillMotion(
         return (1.0 - abs(travelTarget - travelPos) / span).coerceIn(0.0, 1.0)
     }
 
-    fun liveSize(rest: Size, lifted: Size): Size {
-        val w = rest.width + (lifted.width - rest.width) * liftX
-        val h = rest.height + (lifted.height - rest.height) * liftY
-        return Size(
-            (w * (1f + stretchX)).coerceAtLeast(1f),
-            (h * (1f - squashY)).coerceAtLeast(1f),
-        )
+    fun computeScaleX(): Float {
+        if (reduceMotion) return 1f
+        val base = 1f + 0.14f * liftX
+        val stretch = (abs(velocitySmooth) * 0.022f).coerceIn(0f, 0.14f)
+        return (base / (1f - stretch)).coerceIn(0.88f, 1.32f)
+    }
+
+    fun computeScaleY(): Float {
+        if (reduceMotion) return 1f
+        val base = 1f + 0.13f * liftY
+        val squash = (abs(velocitySmooth) * 0.011f).coerceIn(0f, 0.068f)
+        return (base * (1f - squash)).coerceIn(0.86f, 1.24f)
     }
 
     private companion object {
         // Critically-damped horizontal slide (dampingRatio = 1.0 -> snappy, zero overshoot)
-        const val TRAVEL_STIFFNESS = 680.0
-        const val TRAVEL_DAMPING = 52.15
+        const val TRAVEL_STIFFNESS = 820.0
+        const val TRAVEL_DAMPING = 57.27
 
-        // Subtly under-damped dual-axis lift/settle (X ~0.68, Y ~0.76 -> 1 soft elastic rebound)
-        const val LIFT_STIFFNESS = 380.0
-        const val LIFT_DAMPING_X = 26.5
-        const val LIFT_DAMPING_Y = 29.6
+        // Under-damped velocity spring (dampingRatio ~0.55 -> silky elastic drag deformation)
+        const val VEL_SPRING_STIFFNESS = 320.0
+        const val VEL_SPRING_DAMPING = 19.7
+
+        // Subtly under-damped dual-axis lift/return (X ~0.66, Y ~0.75 -> 1 clean rebound back to dock)
+        const val LIFT_STIFFNESS = 320.0
+        const val LIFT_DAMPING_X = 23.6
+        const val LIFT_DAMPING_Y = 26.8
 
         // Fast critically-damped optical glass material fade
-        const val MATERIAL_STIFFNESS = 1200.0
-        const val MATERIAL_DAMPING = 69.3
+        const val MATERIAL_STIFFNESS = 1100.0
+        const val MATERIAL_DAMPING = 66.33
 
-        // Velocity-driven area-preserving deformation ("kenyal tapi ga over")
-        const val VEL_SMOOTH_TAU = 0.035
-        const val VEL_STRETCH_GAIN = 0.016
-        const val MAX_STRETCH_X = 0.095
-        const val SQUASH_Y_RATIO = 0.55
-        const val MAX_SQUASH_Y = 0.052
-
-        const val TAP_HANDOVER_PROGRESS = 0.72
-        const val HANDOVER_TAU = 0.018
-        const val GLASS_RETURN_TAU = 0.045
-        const val FOLLOW_TAU = 0.032
+        const val TAP_HANDOVER_PROGRESS = 0.78
+        const val HANDOVER_TAU = 0.020
+        const val GLASS_RETURN_TAU = 0.040
+        const val FOLLOW_TAU = 0.024
         const val MAX_OVERDRAG_DP = 4.0
 
         fun springStep(
@@ -445,35 +433,34 @@ internal class GlassPillMotion(
 }
 
 /**
- * Places the selection pill centered on [center] at exact [size] via layout phase
- * (never graphicsLayer translationX), so Backdrop refracts the exact pixels beneath it.
+ * Pure-GPU resting/gliding flat pill (zero layout thrashing on every frame!).
  */
-internal fun Modifier.pillPlacement(center: () -> Offset, size: () -> Size): Modifier =
-    layout { measurable, constraints ->
-        val s = size()
-        val w = s.width.roundToInt().coerceAtLeast(1)
-        val h = s.height.roundToInt().coerceAtLeast(1)
-        val placeable = measurable.measure(Constraints.fixed(w, h))
-        layout(constraints.minWidth, constraints.minHeight) {
-            val c = center()
-            placeable.place((c.x - w / 2f).roundToInt(), (c.y - h / 2f).roundToInt())
-        }
-    }
-
 @Composable
 internal fun FlatSelectionPill(
     color: Color,
-    modifier: Modifier,
-    isDark: Boolean = true,
+    restSize: Size,
+    motion: GlassPillMotion,
+    translationXProvider: () -> Float,
+    modifier: Modifier = Modifier,
 ) {
+    val density = LocalDensity.current
     val shape = remember { RoundedCornerShape(percent = 50) }
-    Box(modifier.background(color, shape))
+    val widthDp = with(density) { restSize.width.toDp() }
+    val heightDp = with(density) { restSize.height.toDp() }
+    Box(
+        modifier = modifier
+            .size(width = widthDp, height = heightDp)
+            .graphicsLayer {
+                translationX = translationXProvider()
+                scaleX = motion.computeScaleX()
+                scaleY = motion.computeScaleY()
+            }
+            .background(color, shape)
+    )
 }
 
 /**
  * Draws bottom-to-top: page -> barGlass -> fading resting fill -> tabRow.
- * Keeping the fading resting fill UNDER tabRow guarantees icons & blue accent stay crisp
- * and makes the lens-to-flat handover seamless with zero color pop.
  */
 private class SelectionPillBackdrop(
     private val page: Backdrop,
@@ -504,24 +491,28 @@ private class SelectionPillBackdrop(
 }
 
 /**
- * Pure Clear iOS 26 Liquid Glass active capsule:
- * - Zero manual Modifier.border or stacked .shadow (eliminates dark cutout silhouette!).
- * - Uses single native Kyant0 ios26GlassHighlight + soft Shadow + subtle InnerShadow,
- *   all fading to null when resting so there is never a ghost ring.
- * - Whisper-clear luminous glass surface lift (matches iOS 26 clear lens interior)
- *   and minDimension-clamped AGSL lens() with chromatic aberration.
+ * Locked-120fps Pure Clear iOS 26 Liquid Glass active capsule:
+ * - Fixed layout size (zero per-frame RenderEffect/GraphicsLayer reallocation!).
+ * - Outer graphicsLayer handles translationX (keeps LayerBackdrop coordinates 100% aligned).
+ * - drawBackdrop layerBlock handles ONLY scaleX / scaleY (elastic stretch & lift on GPU!).
  */
 @Composable
 internal fun GlassSelectionPill(
     motion: GlassPillMotion,
+    restSize: Size,
+    translationXProvider: () -> Float,
+    translationYOffsetPx: Float,
     fillColor: Color,
     pageBackdrop: Backdrop,
     barGlassBackdrop: LayerBackdrop,
     tabRowBackdrop: LayerBackdrop,
     isDark: Boolean,
-    modifier: Modifier,
+    modifier: Modifier = Modifier,
 ) {
+    val density = LocalDensity.current
     val shape = remember { RoundedCornerShape(percent = 50) }
+    val widthDp = with(density) { restSize.width.toDp() }
+    val heightDp = with(density) { restSize.height.toDp() }
     val pillBackdrop = remember(pageBackdrop, barGlassBackdrop, tabRowBackdrop, fillColor) {
         SelectionPillBackdrop(pageBackdrop, barGlassBackdrop, tabRowBackdrop) {
             fillColor.copy(alpha = fillColor.alpha * (1f - motion.material))
@@ -529,72 +520,81 @@ internal fun GlassSelectionPill(
     }
 
     Box(
-        modifier.drawBackdrop(
-            backdrop = pillBackdrop,
-            shape = { shape },
-            highlight = {
-                val p = (motion.material * motion.glassPresence).coerceIn(0f, 1f)
-                if (p > 0.02f) {
-                    val base = ios26GlassHighlight(isDark)
-                    base.copy(alpha = (base.alpha * 1.35f * p).coerceIn(0f, 1f))
-                } else {
-                    null
-                }
-            },
-            shadow = {
-                val p = (motion.material * motion.glassPresence).coerceIn(0f, 1f)
-                if (p > 0.02f) {
-                    Shadow(
-                        radius = 14.dp,
-                        color = Color.Black.copy(alpha = if (isDark) 0.16f else 0.08f),
-                        alpha = p,
-                    )
-                } else {
-                    null
-                }
-            },
-            innerShadow = {
-                val p = (motion.material * motion.glassPresence).coerceIn(0f, 1f)
-                if (p > 0.02f) {
-                    InnerShadow(
-                        radius = (6f * p).coerceAtLeast(0.5f).dp,
-                        color = Color.Black.copy(alpha = if (isDark) 0.10f else 0.06f),
-                        alpha = p * 0.65f,
-                    )
-                } else {
-                    null
-                }
-            },
-            effects = {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                    motion.glassPresence > 0.03f &&
-                    motion.material > 0.03f
-                ) {
-                    val minDim = size.minDimension
-                    if (minDim > 4f) {
-                        val h = (10.dp.toPx() * motion.glassPresence).coerceAtMost(minDim * 0.42f)
-                        val a = (16.dp.toPx() * motion.material).coerceAtMost(minDim * 0.45f)
-                        if (h > 0.5f && a > 0.5f) {
-                            lens(
-                                refractionHeight = h,
-                                refractionAmount = a,
-                                depthEffect = true,
-                                chromaticAberration = true,
-                            )
+        modifier = modifier
+            .size(width = widthDp, height = heightDp)
+            .graphicsLayer {
+                translationX = translationXProvider()
+                translationY = translationYOffsetPx
+            }
+            .drawBackdrop(
+                backdrop = pillBackdrop,
+                shape = { shape },
+                highlight = {
+                    val p = (motion.material * motion.glassPresence).coerceIn(0f, 1f)
+                    if (p > 0.02f) {
+                        val base = ios26GlassHighlight(isDark)
+                        base.copy(alpha = (base.alpha * 1.35f * p).coerceIn(0f, 1f))
+                    } else {
+                        null
+                    }
+                },
+                shadow = {
+                    val p = (motion.material * motion.glassPresence).coerceIn(0f, 1f)
+                    if (p > 0.02f) {
+                        Shadow(
+                            radius = 14.dp,
+                            color = Color.Black.copy(alpha = if (isDark) 0.16f else 0.08f),
+                            alpha = p,
+                        )
+                    } else {
+                        null
+                    }
+                },
+                innerShadow = {
+                    val p = (motion.material * motion.glassPresence).coerceIn(0f, 1f)
+                    if (p > 0.02f) {
+                        InnerShadow(
+                            radius = (6f * p).coerceAtLeast(0.5f).dp,
+                            color = Color.Black.copy(alpha = if (isDark) 0.10f else 0.06f),
+                            alpha = p * 0.65f,
+                        )
+                    } else {
+                        null
+                    }
+                },
+                layerBlock = {
+                    scaleX = motion.computeScaleX()
+                    scaleY = motion.computeScaleY()
+                },
+                effects = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        motion.glassPresence > 0.03f &&
+                        motion.material > 0.03f
+                    ) {
+                        val minDim = size.minDimension
+                        if (minDim > 4f) {
+                            val h = (10.dp.toPx() * motion.glassPresence).coerceAtMost(minDim * 0.42f)
+                            val a = (16.dp.toPx() * motion.material).coerceAtMost(minDim * 0.45f)
+                            if (h > 0.5f && a > 0.5f) {
+                                lens(
+                                    refractionHeight = h,
+                                    refractionAmount = a,
+                                    depthEffect = true,
+                                    chromaticAberration = true,
+                                )
+                            }
                         }
                     }
+                },
+                onDrawSurface = {
+                    val p = (motion.material * motion.glassPresence).coerceIn(0f, 1f)
+                    if (p > 0.02f) {
+                        drawRect(
+                            color = Color.White.copy(alpha = (if (isDark) 0.06f else 0.10f) * p),
+                            size = size,
+                        )
+                    }
                 }
-            },
-            onDrawSurface = {
-                val p = (motion.material * motion.glassPresence).coerceIn(0f, 1f)
-                if (p > 0.02f) {
-                    // Subtle clear luminous lift (never dark silhouette)
-                    drawRect(
-                        color = Color.White.copy(alpha = (if (isDark) 0.06f else 0.10f) * p),
-                        size = size,
-                    )
-                }
-            }
-        )
+            )
     )
 }

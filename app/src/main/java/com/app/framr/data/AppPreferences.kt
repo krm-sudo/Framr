@@ -31,6 +31,12 @@ enum class AppIconVariant(val aliasSuffix: String, val label: String) {
     STONE(".IconStone", "Stone")
 }
 
+enum class AppLockType {
+    NONE,
+    DEVICE_CREDENTIAL,
+    CUSTOM_PIN
+}
+
 enum class ScrollDateMode(val label: String, val shortLabel: String) {
     MONTH_YEAR("Bulan & Tahun", "Bln / Thn"),
     FULL_DATE("Tanggal Lengkap", "Tanggal"),
@@ -51,7 +57,10 @@ data class FramrSettings(
     val scrollDateMode: ScrollDateMode = ScrollDateMode.MONTH_YEAR,
     val videoSeekSeconds: Int = 10,
     val favorites: Set<String> = emptySet(),
-    val pinnedAlbums: Set<String> = emptySet()
+    val pinnedAlbums: Set<String> = emptySet(),
+    val appLockType: AppLockType = AppLockType.NONE,
+    val appLockPinHash: String = "",
+    val appLockBiometricForPin: Boolean = true
 )
 
 class AppPreferences(private val context: Context) {
@@ -69,6 +78,9 @@ class AppPreferences(private val context: Context) {
         val VIDEO_SEEK_SECONDS = intPreferencesKey("video_seek_seconds")
         val FAVORITES = stringSetPreferencesKey("favorites")
         val PINNED_ALBUMS = stringSetPreferencesKey("pinned_albums")
+        val APP_LOCK_TYPE = stringPreferencesKey("app_lock_type")
+        val APP_LOCK_PIN_HASH = stringPreferencesKey("app_lock_pin_hash")
+        val APP_LOCK_BIOMETRIC_FOR_PIN = booleanPreferencesKey("app_lock_biometric_for_pin")
     }
 
     val settingsFlow: Flow<FramrSettings> = context.dataStore.data.map { prefs ->
@@ -85,7 +97,10 @@ class AppPreferences(private val context: Context) {
             scrollDateMode = prefs[Keys.SCROLL_DATE_MODE]?.let { runCatching { ScrollDateMode.valueOf(it) }.getOrNull() } ?: ScrollDateMode.MONTH_YEAR,
             videoSeekSeconds = (prefs[Keys.VIDEO_SEEK_SECONDS] ?: 10).coerceIn(3, 30),
             favorites = prefs[Keys.FAVORITES] ?: emptySet(),
-            pinnedAlbums = prefs[Keys.PINNED_ALBUMS] ?: emptySet()
+            pinnedAlbums = prefs[Keys.PINNED_ALBUMS] ?: emptySet(),
+            appLockType = prefs[Keys.APP_LOCK_TYPE]?.let { runCatching { AppLockType.valueOf(it) }.getOrNull() } ?: AppLockType.NONE,
+            appLockPinHash = prefs[Keys.APP_LOCK_PIN_HASH] ?: "",
+            appLockBiometricForPin = prefs[Keys.APP_LOCK_BIOMETRIC_FOR_PIN] ?: true
         )
     }
 
@@ -185,5 +200,17 @@ class AppPreferences(private val context: Context) {
             prefs.remove(Keys.SCROLL_DATE_MODE)
             prefs.remove(Keys.VIDEO_SEEK_SECONDS)
         }
+    }
+
+    suspend fun setAppLockType(type: AppLockType) {
+        context.dataStore.edit { it[Keys.APP_LOCK_TYPE] = type.name }
+    }
+
+    suspend fun setAppLockPinHash(hash: String) {
+        context.dataStore.edit { it[Keys.APP_LOCK_PIN_HASH] = hash }
+    }
+
+    suspend fun setAppLockBiometricForPin(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.APP_LOCK_BIOMETRIC_FOR_PIN] = enabled }
     }
 }

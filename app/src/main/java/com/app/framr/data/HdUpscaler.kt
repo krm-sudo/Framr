@@ -292,6 +292,7 @@ object HdUpscaler {
                 values.clear()
                 values.put(MediaStore.Images.Media.IS_PENDING, 0)
                 resolver.update(uri, values, null, null)
+                HdSourceRegistry.record(context, fileName, sourceItem.path)
                 uri
             } else {
                 @Suppress("DEPRECATION")
@@ -311,6 +312,7 @@ object HdUpscaler {
                     arrayOf(result.format.mimeType),
                     null
                 )
+                HdSourceRegistry.record(context, fileName, sourceItem.path)
                 Uri.fromFile(outFile)
             }
         } catch (_: Throwable) {
@@ -778,5 +780,40 @@ object HdUpscaler {
             }
         }
         return dst
+    }
+}
+
+
+/**
+ * Lightweight persistent registry mapping saved HD filenames (in Pictures/Framr HD)
+ * back to their original source photo path so Manajemen Proses HD can display
+ * an interactive Before / After comparison anytime.
+ */
+object HdSourceRegistry {
+    private const val PREFS_NAME = "framr_hd_sources"
+
+    fun record(context: Context, hdFileName: String, sourcePath: String) {
+        if (hdFileName.isBlank() || sourcePath.isBlank()) return
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(hdFileName, sourcePath)
+            .apply()
+    }
+
+    fun findSourcePath(context: Context, hdFileName: String): String? {
+        if (hdFileName.isBlank()) return null
+        return context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(hdFileName, null)
+    }
+
+    fun remove(context: Context, hdFileName: String) {
+        if (hdFileName.isBlank()) return
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .remove(hdFileName)
+            .apply()
     }
 }
