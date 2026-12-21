@@ -598,7 +598,7 @@ private fun FramrRoot(
     val batchShareAction: () -> Unit = {
         if (selectedMediaItems.isNotEmpty()) {
             shareSheetInitialItems = selectedMediaItems
-            shareSheetPool = allMedia
+            shareSheetPool = mediaItems
             shareSheetStartReceive = false
             showShareSheet = true
         }
@@ -892,7 +892,7 @@ private fun FramrRoot(
                             onOpenAppLock = { showAppLockSheet = true },
                             onOpenNearbyReceive = {
                                 shareSheetInitialItems = emptyList()
-                                shareSheetPool = allMedia
+                                shareSheetPool = mediaItems
                                 shareSheetStartReceive = true
                                 showShareSheet = true
                             },
