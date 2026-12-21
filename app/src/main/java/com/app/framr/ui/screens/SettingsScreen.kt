@@ -1263,7 +1263,8 @@ fun BouncyIosToggle(
     onCheckedChange: ((Boolean) -> Unit)?,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    interactionSource: MutableInteractionSource? = null
+    interactionSource: MutableInteractionSource? = null,
+    offTrackColor: Color? = null
 ) {
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val haptic = LocalHapticFeedback.current
@@ -1284,6 +1285,7 @@ fun BouncyIosToggle(
         targetValue = when {
             checked && dark -> Color(0xFF30D158)
             checked -> Color(0xFF34C759)
+            offTrackColor != null -> offTrackColor
             else -> Color(0xFF8E8E93).copy(alpha = if (dark) 0.36f else 0.22f)
         },
         label = "iosSwitchTrack"

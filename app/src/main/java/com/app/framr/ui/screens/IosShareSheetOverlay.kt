@@ -74,6 +74,7 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Schedule
@@ -687,6 +688,7 @@ fun IosShareSheetOverlay(
                             hazeState = null,
                             liquidGlassEnabled = true,
                             reduceDynamicBlur = true,
+                            iconTintOverride = ShareBlue,
                             onClick = {
                                 when {
                                     isInTransferRoom -> FramrNearbyEngine.stopAll(context)
@@ -1636,37 +1638,63 @@ private fun IosReadinessGroup(
     onTapWifi: () -> Unit
 ) {
     val accessReady = readiness.hasPermissions && (!readiness.needsLocation || readiness.isLocationOn)
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val offRed = if (isDark) Color(0xFFFF453A) else Color(0xFFFF3B30)
+    val cardBorder = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
+    val muted = if (isDark) Color(0xFFAEAEB2) else Color(0xFF6E6E73)
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(22.dp))
             .background(groupBg)
+            .border(0.5.dp, cardBorder, RoundedCornerShape(22.dp))
     ) {
         IosReadinessRow(
-            icon = Icons.Rounded.Security,
+            icon = Icons.Rounded.WifiTethering,
+            badgeColor = Color(0xFF5856D6),
             title = if (isId) "Akses Terdekat" else "Nearby Access",
+            subtitle = if (accessReady) {
+                if (isId) "Diizinkan" else "Allowed"
+            } else {
+                if (isId) "Ketuk untuk izinkan" else "Tap to allow"
+            },
             ready = accessReady,
-            actionLabel = if (isId) "Izinkan" else "Allow",
+            offRed = offRed,
             onBg = onBg,
+            muted = muted,
             onClick = onTapAccess
         )
-        HorizontalDivider(thickness = 0.5.dp, color = dividerCol, modifier = Modifier.padding(start = 52.dp))
+        HorizontalDivider(thickness = 0.5.dp, color = dividerCol, modifier = Modifier.padding(start = 60.dp))
         IosReadinessRow(
             icon = Icons.Rounded.Bluetooth,
+            badgeColor = Color(0xFF007AFF),
             title = "Bluetooth",
+            subtitle = if (readiness.isBluetoothOn) {
+                if (isId) "Aktif" else "On"
+            } else {
+                if (isId) "Nonaktif" else "Off"
+            },
             ready = readiness.isBluetoothOn,
-            actionLabel = if (isId) "Aktifkan" else "Turn On",
+            offRed = offRed,
             onBg = onBg,
+            muted = muted,
             onClick = onTapBluetooth
         )
-        HorizontalDivider(thickness = 0.5.dp, color = dividerCol, modifier = Modifier.padding(start = 52.dp))
+        HorizontalDivider(thickness = 0.5.dp, color = dividerCol, modifier = Modifier.padding(start = 60.dp))
         IosReadinessRow(
             icon = Icons.Rounded.Wifi,
+            badgeColor = Color(0xFF34C759),
             title = "Wi-Fi",
+            subtitle = if (readiness.isWifiOn) {
+                if (isId) "Aktif" else "On"
+            } else {
+                if (isId) "Nonaktif" else "Off"
+            },
             ready = readiness.isWifiOn,
-            actionLabel = if (isId) "Aktifkan" else "Turn On",
+            offRed = offRed,
             onBg = onBg,
+            muted = muted,
             onClick = onTapWifi
         )
     }
@@ -1675,58 +1703,60 @@ private fun IosReadinessGroup(
 @Composable
 private fun IosReadinessRow(
     icon: ImageVector,
+    badgeColor: Color,
     title: String,
+    subtitle: String,
     ready: Boolean,
-    actionLabel: String,
+    offRed: Color,
     onBg: Color,
+    muted: Color,
     onClick: () -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 13.dp),
+            .clickable(enabled = !ready, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = if (ready) ShareGreen else onBg,
-            modifier = Modifier.size(22.dp)
-        )
-        Text(
-            text = title,
-            color = onBg,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
-        if (ready) {
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(RoundedCornerShape(9.dp))
+                .background(badgeColor),
+            contentAlignment = Alignment.Center
+        ) {
             Icon(
-                imageVector = Icons.Rounded.CheckCircle,
+                imageVector = icon,
                 contentDescription = null,
-                tint = ShareGreen,
-                modifier = Modifier.size(22.dp)
+                tint = Color.White,
+                modifier = Modifier.size(18.dp)
             )
-        } else {
-            Box(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(ShareBlue)
-                    .bouncyClickable(pressedScale = 0.94f, onClick = onClick)
-                    .padding(horizontal = 14.dp, vertical = 6.dp)
-            ) {
-                Text(
-                    text = actionLabel,
-                    color = Color.White,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1
-                )
-            }
         }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = onBg,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                color = if (ready) ShareGreen else muted,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Normal,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        BouncyIosToggle(
+            checked = ready,
+            onCheckedChange = { if (!ready) onClick() },
+            offTrackColor = offRed
+        )
     }
 }
 
@@ -2430,13 +2460,15 @@ fun FramrShareTabScreen(
                             val heroTint = if (readiness.isReady) ShareGreen else ShareBlue
                             val effectiveAlias = profileName.trim().ifEmpty { FramrNearbyEngine.deviceAlias }
                             val hasCustomIdentity = profileName.isNotBlank() || profileAvatarPath.isNotBlank()
+                            val cardBorder = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(24.dp))
                                     .background(groupBg)
+                                    .border(0.5.dp, cardBorder, RoundedCornerShape(24.dp))
                                     .bouncyClickable(pressedScale = 0.985f) { onOpenProfile() }
-                                    .padding(vertical = 24.dp, horizontal = 18.dp),
+                                    .padding(vertical = 20.dp, horizontal = 18.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Box(
@@ -2565,28 +2597,38 @@ fun FramrShareTabScreen(
                                 enter = fadeIn(tween(200)) + slideInVertically(spring(dampingRatio = 0.85f, stiffness = 360f)) { it / 6 },
                                 exit = fadeOut(tween(150)) + slideOutVertically(tween(150)) { -it / 6 }
                             ) {
-                                IosReadinessGroup(
-                                    readiness = readiness,
-                                    isId = isId,
-                                    groupBg = groupBg,
-                                    dividerCol = dividerCol,
-                                    onBg = onBg,
-                                    onTapAccess = {
-                                        if (!readiness.hasPermissions) {
-                                            permLauncher.launch(FramrNearbyEngine.requiredPermissions())
-                                        } else if (readiness.needsLocation && !readiness.isLocationOn) {
-                                            runCatching { context.startActivity(FramrNearbyEngine.buildLocationSettingsIntent()) }
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    Text(
+                                        text = if (isId) "KONEKSI" else "CONNECTION",
+                                        color = muted,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        letterSpacing = 0.6.sp,
+                                        modifier = Modifier.padding(start = 12.dp, bottom = 6.dp)
+                                    )
+                                    IosReadinessGroup(
+                                        readiness = readiness,
+                                        isId = isId,
+                                        groupBg = groupBg,
+                                        dividerCol = dividerCol,
+                                        onBg = onBg,
+                                        onTapAccess = {
+                                            if (!readiness.hasPermissions) {
+                                                permLauncher.launch(FramrNearbyEngine.requiredPermissions())
+                                            } else if (readiness.needsLocation && !readiness.isLocationOn) {
+                                                runCatching { context.startActivity(FramrNearbyEngine.buildLocationSettingsIntent()) }
+                                            }
+                                        },
+                                        onTapBluetooth = {
+                                            runCatching { btLauncher.launch(FramrNearbyEngine.buildBluetoothEnableIntent()) }
+                                                .onFailure { runCatching { context.startActivity(FramrNearbyEngine.buildBluetoothSettingsIntent()) } }
+                                        },
+                                        onTapWifi = {
+                                            runCatching { context.startActivity(FramrNearbyEngine.buildWifiEnableIntent()) }
+                                                .onFailure { runCatching { context.startActivity(FramrNearbyEngine.buildWifiSettingsIntent()) } }
                                         }
-                                    },
-                                    onTapBluetooth = {
-                                        runCatching { btLauncher.launch(FramrNearbyEngine.buildBluetoothEnableIntent()) }
-                                            .onFailure { runCatching { context.startActivity(FramrNearbyEngine.buildBluetoothSettingsIntent()) } }
-                                    },
-                                    onTapWifi = {
-                                        runCatching { context.startActivity(FramrNearbyEngine.buildWifiEnableIntent()) }
-                                            .onFailure { runCatching { context.startActivity(FramrNearbyEngine.buildWifiSettingsIntent()) } }
-                                    }
-                                )
+                                    )
+                                }
                             }
 
                             if (readiness.isReady) {
@@ -2605,12 +2647,191 @@ fun FramrShareTabScreen(
                                 )
                             }
 
-                            Spacer(Modifier.height(18.dp))
-                            Text(
-                                text = if (isId) "Offline · Bluetooth & Wi-Fi" else "Offline · Bluetooth & Wi-Fi",
-                                color = muted.copy(alpha = 0.68f),
-                                fontSize = 11.5.sp
-                            )
+                            Spacer(Modifier.height(14.dp))
+
+                            // iOS 26 Bento Quick Actions — removes dead void above the dock
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    text = if (isId) "AKSI CEPAT" else "QUICK ACTIONS",
+                                    color = muted,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    letterSpacing = 0.6.sp,
+                                    modifier = Modifier.padding(start = 12.dp, bottom = 6.dp)
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    // Tile 1: Kirim Media
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(22.dp))
+                                            .background(groupBg)
+                                            .border(0.5.dp, cardBorder, RoundedCornerShape(22.dp))
+                                            .liquidElasticInteractive(maxDragDp = 6.dp) { subTab = 1 }
+                                            .padding(14.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(34.dp)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(ShareBlue),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = IosIcons.Share,
+                                                    contentDescription = null,
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                            Icon(
+                                                imageVector = Icons.Rounded.KeyboardArrowRight,
+                                                contentDescription = null,
+                                                tint = muted.copy(alpha = 0.6f),
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                        Spacer(Modifier.height(12.dp))
+                                        Text(
+                                            text = if (isId) "Kirim Media" else "Send Media",
+                                            color = onBg,
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            text = if (isId) "${mediaItems.size} item siap" else "${mediaItems.size} items ready",
+                                            color = muted,
+                                            fontSize = 12.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+
+                                    // Tile 2: Identitas
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(22.dp))
+                                            .background(groupBg)
+                                            .border(0.5.dp, cardBorder, RoundedCornerShape(22.dp))
+                                            .liquidElasticInteractive(maxDragDp = 6.dp) { onOpenProfile() }
+                                            .padding(14.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(34.dp)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(Color(0xFF5856D6)),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Person,
+                                                    contentDescription = null,
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                            Icon(
+                                                imageVector = Icons.Rounded.KeyboardArrowRight,
+                                                contentDescription = null,
+                                                tint = muted.copy(alpha = 0.6f),
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                        Spacer(Modifier.height(12.dp))
+                                        Text(
+                                            text = if (isId) "Identitas" else "Identity",
+                                            color = onBg,
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            text = effectiveAlias,
+                                            color = muted,
+                                            fontSize = 12.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+
+                            Spacer(Modifier.height(12.dp))
+
+                            // Compact 2-column transfer spec strip card
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(groupBg)
+                                    .border(0.5.dp, cardBorder, RoundedCornerShape(20.dp))
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = if (isId) "Kualitas Asli" else "Original Quality",
+                                        color = onBg,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1
+                                    )
+                                    Spacer(Modifier.height(1.dp))
+                                    Text(
+                                        text = if (isId) "Tanpa kompresi" else "No compression",
+                                        color = muted,
+                                        fontSize = 11.5.sp,
+                                        maxLines = 1
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .width(0.5.dp)
+                                        .height(26.dp)
+                                        .background(dividerCol)
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = "Offline P2P",
+                                        color = onBg,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1
+                                    )
+                                    Spacer(Modifier.height(1.dp))
+                                    Text(
+                                        text = "Bluetooth & Wi-Fi",
+                                        color = muted,
+                                        fontSize = 11.5.sp,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
                         }
                     } else {
                         Box(modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp)) {

@@ -54,6 +54,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -365,16 +369,25 @@ fun IosProfileSheetOverlay(
     var nameDraft by remember(settings.profileName) { mutableStateOf(settings.profileName) }
     var step by remember { mutableStateOf(ProfileSheetStep.MAIN) }
     var pendingCropItem by remember { mutableStateOf<MediaItem?>(null) }
+    var isMainExpanded by remember { mutableStateOf(false) }
+    val mainScrollState = rememberScrollState()
 
     val dragOffsetY = remember { Animatable(0f) }
-    val dismissThresholdPx = with(density) { 110.dp.toPx() }
+    val dismissThresholdPx = with(density) { 96.dp.toPx() }
+    val expandThresholdPx = with(density) { 44.dp.toPx() }
 
     LaunchedEffect(visible) {
         dragOffsetY.snapTo(0f)
         if (!visible) {
             step = ProfileSheetStep.MAIN
             pendingCropItem = null
+            isMainExpanded = false
             nameDraft = settings.profileName
+        }
+    }
+    LaunchedEffect(step) {
+        if (step != ProfileSheetStep.MAIN) {
+            isMainExpanded = false
         }
     }
 
@@ -505,7 +518,7 @@ fun IosProfileSheetOverlay(
             )
         }
 
-        // Silky, weighted iOS 26 liquid sheet presentation (gentle settle, zero jittery wobble)
+        // Silky, weighted iOS 26 liquid sheet presentation (imePadding OUTSIDE sheetBg -> zero hollow gap above keyboard!)
         AnimatedVisibility(
             visible = visible,
             enter = slideInVertically(
@@ -519,16 +532,25 @@ fun IosProfileSheetOverlay(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
+                .statusBarsPadding()
+                .imePadding()
                 .wrapContentHeight()
         ) {
             val isExpandedStep = step == ProfileSheetStep.PICKER || step == ProfileSheetStep.ADJUST
+            val mainHeightFraction by animateFloatAsState(
+                targetValue = if (isMainExpanded) 0.96f else 0.76f,
+                animationSpec = spring(dampingRatio = 0.84f, stiffness = 240f),
+                label = "profileMainDetent"
+            )
+            val sheetModifier = when {
+                isExpandedStep -> Modifier.fillMaxHeight(0.88f)
+                step == ProfileSheetStep.MAIN -> Modifier.fillMaxHeight(mainHeightFraction)
+                else -> Modifier.wrapContentHeight()
+            }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(
-                        if (isExpandedStep) Modifier.fillMaxHeight(0.84f)
-                        else Modifier.wrapContentHeight().heightIn(max = 760.dp)
-                    )
+                    .then(sheetModifier)
                     .graphicsLayer {
                         translationY = dragOffsetY.value.coerceAtLeast(0f)
                     }
@@ -539,32 +561,54 @@ fun IosProfileSheetOverlay(
                         if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.06f),
                         RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
                     )
-                    .imePadding()
                     .navigationBarsPadding()
             ) {
-                // Swipe-down draggable handle & Apple iOS 26 Liquid Glass morphing header
+                // 2-detent iOS 26 draggable handle (swipe UP expands sheet, swipe DOWN collapses/dismisses)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .pointerInput(step) {
+                        .pointerInput(step, isMainExpanded) {
+                            var upwardDragAccum = 0f
                             detectVerticalDragGestures(
+                                onDragStart = { upwardDragAccum = 0f },
                                 onVerticalDrag = { _, dragAmount ->
-                                    val next = (dragOffsetY.value + dragAmount).coerceAtLeast(0f)
-                                    scope.launch { dragOffsetY.snapTo(next) }
-                                },
-                                onDragEnd = {
-                                    if (dragOffsetY.value > dismissThresholdPx) {
-                                        onDismiss()
+                                    if (step == ProfileSheetStep.MAIN && !isMainExpanded && dragAmount < 0f && dragOffsetY.value <= 1f) {
+                                        upwardDragAccum += -dragAmount
                                     } else {
-                                        scope.launch {
-                                            dragOffsetY.animateTo(
-                                                0f,
-                                                spring(dampingRatio = 0.78f, stiffness = 250f)
-                                            )
-                                        }
+                                        val next = (dragOffsetY.value + dragAmount).coerceAtLeast(0f)
+                                        scope.launch { dragOffsetY.snapTo(next) }
                                     }
                                 },
+                                onDragEnd = {
+                                    when {
+                                        step == ProfileSheetStep.MAIN && !isMainExpanded && upwardDragAccum > expandThresholdPx -> {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            isMainExpanded = true
+                                        }
+                                        dragOffsetY.value > dismissThresholdPx -> {
+                                            if (step == ProfileSheetStep.MAIN && isMainExpanded) {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                isMainExpanded = false
+                                                scope.launch {
+                                                    dragOffsetY.animateTo(0f, spring(dampingRatio = 0.80f, stiffness = 250f))
+                                                }
+                                            } else {
+                                                onDismiss()
+                                            }
+                                        }
+                                        else -> {
+                                            scope.launch {
+                                                dragOffsetY.animateTo(
+                                                    0f,
+                                                    spring(dampingRatio = 0.78f, stiffness = 250f)
+                                                )
+                                            }
+                                        }
+                                    }
+                                    upwardDragAccum = 0f
+                                },
                                 onDragCancel = {
+                                    upwardDragAccum = 0f
                                     scope.launch {
                                         dragOffsetY.animateTo(
                                             0f,
@@ -647,7 +691,7 @@ fun IosProfileSheetOverlay(
                     label = "profileSheetBody",
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(if (isExpandedStep) Modifier.weight(1f) else Modifier.wrapContentHeight())
+                        .then(if (isExpandedStep || step == ProfileSheetStep.MAIN) Modifier.weight(1f) else Modifier.wrapContentHeight())
                 ) { activeStep ->
                     when (activeStep) {
                         ProfileSheetStep.ADJUST -> {
@@ -870,7 +914,7 @@ fun IosProfileSheetOverlay(
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Text(
-                                                text = if (isId) "Pakai Inisial" else "Use Initials",
+                                                text = if (isId) "Hapus Profil" else "Remove Photo",
                                                 color = Color(0xFFFF453A),
                                                 fontSize = 13.5.sp,
                                                 fontWeight = FontWeight.SemiBold
@@ -950,11 +994,52 @@ fun IosProfileSheetOverlay(
                         ProfileSheetStep.MAIN -> {
                             val badgeFill = if (isDark) Color(0xFF1C1C1E) else Color.White
                             val badgeBorder = if (isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.10f)
+                            val detentNestedScroll = remember(isMainExpanded, mainScrollState) {
+                                object : NestedScrollConnection {
+                                    private var upAccum = 0f
+                                    private var downAccum = 0f
+                                    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                                        if (source != NestedScrollSource.UserInput) return Offset.Zero
+                                        // Swipe UP when compact -> expand sheet itself instead of clipping avatar!
+                                        if (!isMainExpanded && available.y < 0f) {
+                                            upAccum += -available.y
+                                            if (upAccum > expandThresholdPx * 0.65f) {
+                                                upAccum = 0f
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                isMainExpanded = true
+                                            }
+                                            return Offset(0f, available.y)
+                                        }
+                                        // Swipe DOWN at top when expanded -> return smoothly to initial compact detent
+                                        if (isMainExpanded && mainScrollState.value == 0 && available.y > 0f) {
+                                            downAccum += available.y
+                                            if (downAccum > expandThresholdPx) {
+                                                downAccum = 0f
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                isMainExpanded = false
+                                            }
+                                            return Offset(0f, available.y)
+                                        }
+                                        // Swipe DOWN at top when compact -> dismiss sheet
+                                        if (!isMainExpanded && mainScrollState.value == 0 && available.y > 0f) {
+                                            downAccum += available.y
+                                            if (downAccum > dismissThresholdPx) {
+                                                downAccum = 0f
+                                                onDismiss()
+                                            }
+                                            return Offset(0f, available.y)
+                                        }
+                                        upAccum = 0f
+                                        downAccum = 0f
+                                        return Offset.Zero
+                                    }
+                                }
+                            }
                             Column(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .wrapContentHeight()
-                                    .verticalScroll(rememberScrollState())
+                                    .fillMaxSize()
+                                    .nestedScroll(detentNestedScroll)
+                                    .verticalScroll(mainScrollState)
                                     .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 14.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {

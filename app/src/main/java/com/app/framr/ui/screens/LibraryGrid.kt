@@ -1019,15 +1019,16 @@ fun LibraryGrid(
             }
         }
 
-        // Subtle status bar gradient fade ornament
+        // Feather-light status bar readability scrim (clean & clear, no milky haze band over photos)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(60.dp)
+                .statusBarsPadding()
+                .height(10.dp)
                 .align(Alignment.TopCenter)
                 .background(
                     Brush.verticalGradient(
-                        listOf(bg.copy(alpha = 0.80f), bg.copy(alpha = 0f))
+                        listOf(bg.copy(alpha = if (isDark) 0.42f else 0.28f), bg.copy(alpha = 0f))
                     )
                 )
         )
