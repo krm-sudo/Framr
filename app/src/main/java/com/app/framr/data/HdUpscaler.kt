@@ -187,30 +187,34 @@ object HdUpscaler {
         // Skip downscaled neural pass on already high-res photos so authentic camera texture is never destroyed
         val needsMeaningfulUpscale = longest < (targetLongestPx * 0.82f)
         val fullEnhancedBitmap = if (aiModel != null && needsMeaningfulUpscale && AiSrModelManager.isDownloaded(context, aiModel)) {
-            onProgress(5, "Menjalankan AI Real-ESRGAN…")
+            onProgress(1, "")
             val neuralBmp = RealEsrganEngine.upscaleTiled(
                 context = context,
                 inputBitmap = source,
                 model = aiModel,
                 targetWidth = outW,
                 targetHeight = outH,
-                onTileProgress = { done, total, pct ->
-                    onProgress(pct, "AI Super-Resolution · Tile $done/$total ($pct%)")
+                onTileProgress = { _, _, pct ->
+                    val mapped = 1 + ((pct * 87) / 100)
+                    onProgress(mapped.coerceIn(1, 88), "")
                 }
             )
             coroutineContext.ensureActive()
-            onProgress(92, "Memulihkan tekstur asli…")
             fuseOriginalTexture(
                 neuralBmp = neuralBmp,
                 sourceBmp = source,
                 width = outW,
                 height = outH,
                 restoreStrength = preset.detailRestore,
-                crispFinish = preset == HdPreset.CRISP
+                crispFinish = preset == HdPreset.CRISP,
+                onBandProgress = { frac ->
+                    val p = (88 + (frac * 8f).toInt()).coerceIn(88, 96)
+                    onProgress(p, "")
+                }
             )
             neuralBmp
         } else {
-            onProgress(20, "Membersihkan noise…")
+            onProgress(18, "")
             val srcPixels = IntArray(origW * origH)
             source.getPixels(srcPixels, 0, origW, 0, 0, origW, origH)
             coroutineContext.ensureActive()
@@ -222,7 +226,7 @@ object HdUpscaler {
             }
             coroutineContext.ensureActive()
 
-            onProgress(55, "Upscale Lanczos-3…")
+            onProgress(52, "")
             val upscaled = if (outW != origW || outH != origH) {
                 lanczos3Resize(denoised, origW, origH, outW, outH)
             } else {
@@ -230,7 +234,7 @@ object HdUpscaler {
             }
             coroutineContext.ensureActive()
 
-            onProgress(82, "Menajamkan detail…")
+            onProgress(82, "")
             val enhanced = enhanceDetailAndClarity(
                 pixels = upscaled,
                 width = outW,
@@ -247,7 +251,7 @@ object HdUpscaler {
             bmp
         }
         coroutineContext.ensureActive()
-        onProgress(96, "Menyusun hasil HD…")
+        onProgress(97, "")
 
         // Step 4: Encode to exact high-quality byte buffer so UI displays real output size
         val baos = ByteArrayOutputStream(max(256 * 1024, (origBytes * 2).toInt().coerceAtMost(8 * 1024 * 1024)))
@@ -532,7 +536,8 @@ object HdUpscaler {
         width: Int,
         height: Int,
         restoreStrength: Float,
-        crispFinish: Boolean
+        crispFinish: Boolean,
+        onBandProgress: (Float) -> Unit = {}
     ) {
         if (restoreStrength <= 0.01f && !crispFinish) return
         val refBmp = if (sourceBmp.width != width || sourceBmp.height != height) {
@@ -649,6 +654,7 @@ object HdUpscaler {
 
                 neuralBmp.setPixels(neuralPx, coreTop * width, width, 0, yStart, width, coreH)
                 yStart = yEnd
+                onBandProgress(yEnd.toFloat() / height.toFloat().coerceAtLeast(1f))
             }
         } finally {
             if (refBmp !== sourceBmp) refBmp.recycle()

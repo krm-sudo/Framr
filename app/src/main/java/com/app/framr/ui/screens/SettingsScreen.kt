@@ -213,13 +213,7 @@ fun SettingsScreen(
                         subtitle = lockSub,
                         onClick = onOpenAppLock
                     )
-                    HorizontalDivider(modifier = Modifier.padding(start = 52.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
-                    SettingsNavRow(
-                        icon = Icons.Outlined.WifiTethering,
-                        title = if (isId) "Terima File Terdekat" else "Receive Nearby Files",
-                        subtitle = if (isId) "Bluetooth & Wi-Fi Direct" else "Bluetooth & Wi-Fi Direct",
-                        onClick = onOpenNearbyReceive
-                    )
+
                 }
             }
         }

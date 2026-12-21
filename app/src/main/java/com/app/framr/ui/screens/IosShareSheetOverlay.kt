@@ -1,4 +1,11 @@
 package com.app.framr.ui.screens
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Button
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.aspectRatio
 
 import android.content.Context
 import android.widget.Toast
@@ -1897,4 +1904,310 @@ private fun formatShareSize(bytes: Long): String {
     val mb = kb / 1024.0
     if (mb < 1024.0) return String.format(Locale.US, "%.1f MB", mb)
     return String.format(Locale.US, "%.2f GB", mb / 1024.0)
+}
+
+
+/**
+ * Dedicated full-screen "Berbagi" dock tab (iOS 26/27 AirDrop hub).
+ * - Default opens to Terima (reuses IosReceiveBody: 3-row readiness card + QR + waiting indicator).
+ * - Switching to Kirim opens a built-in recent photo/video selector grid (ZERO "Pilih foto dulu" dead end),
+ *   launching the pure Send Nearby flow directly once >= 1 item is selected.
+ */
+@Composable
+fun FramrShareTabScreen(
+    mediaItems: List<MediaItem>,
+    onSendSelected: (List<MediaItem>) -> Unit,
+    onFilesReceived: () -> Unit = {}
+) {
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val strings = LocalStrings.current
+    val isId = strings.language == AppLanguage.INDONESIAN
+
+    val bg = MaterialTheme.colorScheme.background
+    val groupBg = if (isDark) Color(0xFF1C1C1E) else Color.White
+    val subtleBg = if (isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.06f)
+    val dividerCol = if (isDark) Color.White.copy(alpha = 0.11f) else Color.Black.copy(alpha = 0.08f)
+    val onBg = if (isDark) Color.White else Color(0xFF111113)
+    val muted = if (isDark) Color(0xFFAEAEB2) else Color(0xFF6E6E73)
+
+    var subTab by remember { mutableStateOf(0) } // 0 = Terima, 1 = Kirim
+    var pickedPaths by remember { mutableStateOf(setOf<String>()) }
+    var readiness by remember { mutableStateOf(FramrNearbyEngine.checkReadiness(context)) }
+    val nearbyState by FramrNearbyEngine.state.collectAsState()
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val obs = LifecycleEventObserver { _, ev ->
+            if (ev == Lifecycle.Event.ON_RESUME) {
+                readiness = FramrNearbyEngine.checkReadiness(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(obs)
+        }
+    }
+
+    val permLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        readiness = FramrNearbyEngine.checkReadiness(context)
+        if (!readiness.hasPermissions) return@rememberLauncherForActivityResult
+        if (readiness.needsLocation && !readiness.isLocationOn) {
+            runCatching { context.startActivity(FramrNearbyEngine.buildLocationSettingsIntent()) }
+        }
+    }
+
+    val btLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        readiness = FramrNearbyEngine.checkReadiness(context)
+    }
+
+    LaunchedEffect(subTab, readiness.isReady) {
+        if (subTab == 0 && readiness.isReady) {
+            FramrNearbyEngine.startReceiving(context, onFilesReceived)
+        } else if (subTab != 0) {
+            FramrNearbyEngine.stopAll(context)
+        }
+    }
+
+    val isInTransferRoom = nearbyState.phase == NearbyTransferPhase.CONNECTING ||
+        nearbyState.phase == NearbyTransferPhase.WAITING_APPROVAL ||
+        nearbyState.phase == NearbyTransferPhase.TRANSFERRING ||
+        nearbyState.phase == NearbyTransferPhase.COMPLETED
+
+    val recentPool = remember(mediaItems) {
+        mediaItems.distinctBy { it.path }.take(90)
+    }
+    val pickedItems by remember(recentPool, pickedPaths) {
+        derivedStateOf { recentPool.filter { it.path in pickedPaths } }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(bg)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+        ) {
+            Column(modifier = Modifier.padding(horizontal = 18.dp)) {
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    text = strings.tabShare,
+                    color = onBg,
+                    fontSize = 32.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.5).sp
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = FramrNearbyEngine.deviceAlias,
+                    color = muted,
+                    fontSize = 13.sp
+                )
+                Spacer(Modifier.height(14.dp))
+
+                if (!isInTransferRoom) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(subtleBg)
+                            .padding(3.dp)
+                    ) {
+                        IosSegmentItem(
+                            modifier = Modifier.weight(1f),
+                            label = if (isId) "Terima" else "Receive",
+                            selected = subTab == 0,
+                            activeBg = groupBg,
+                            onBg = onBg,
+                            muted = muted,
+                            onClick = {
+                                if (subTab != 0) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    readiness = FramrNearbyEngine.checkReadiness(context)
+                                    subTab = 0
+                                }
+                            }
+                        )
+                        IosSegmentItem(
+                            modifier = Modifier.weight(1f),
+                            label = if (isId) "Kirim" else "Send",
+                            selected = subTab == 1,
+                            activeBg = groupBg,
+                            onBg = onBg,
+                            muted = muted,
+                            onClick = {
+                                if (subTab != 1) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    subTab = 1
+                                }
+                            }
+                        )
+                    }
+                    Spacer(Modifier.height(14.dp))
+                }
+            }
+
+            if (isInTransferRoom) {
+                AirDropTransferRoom(
+                    state = nearbyState,
+                    isId = isId,
+                    groupBg = groupBg,
+                    dividerCol = dividerCol,
+                    onBg = onBg,
+                    muted = muted,
+                    onAction = {
+                        FramrNearbyEngine.stopAll(context)
+                        if (subTab == 0 && readiness.isReady) {
+                            FramrNearbyEngine.startReceiving(context, onFilesReceived)
+                        }
+                    }
+                )
+            } else if (subTab == 0) {
+                Box(modifier = Modifier.fillMaxWidth().weight(1f).padding(bottom = 104.dp)) {
+                    IosReceiveBody(
+                        readiness = readiness,
+                        state = nearbyState,
+                        isId = isId,
+                        groupBg = groupBg,
+                        dividerCol = dividerCol,
+                        onBg = onBg,
+                        muted = muted,
+                        onTapAccess = {
+                            if (!readiness.hasPermissions) {
+                                permLauncher.launch(FramrNearbyEngine.requiredPermissions())
+                            } else if (readiness.needsLocation && !readiness.isLocationOn) {
+                                runCatching { context.startActivity(FramrNearbyEngine.buildLocationSettingsIntent()) }
+                            }
+                        },
+                        onTapBluetooth = {
+                            runCatching { btLauncher.launch(FramrNearbyEngine.buildBluetoothEnableIntent()) }
+                                .onFailure { runCatching { context.startActivity(FramrNearbyEngine.buildBluetoothSettingsIntent()) } }
+                        },
+                        onTapWifi = {
+                            runCatching { context.startActivity(FramrNearbyEngine.buildWifiEnableIntent()) }
+                                .onFailure { runCatching { context.startActivity(FramrNearbyEngine.buildWifiSettingsIntent()) } }
+                        },
+                        onRetry = {
+                            FramrNearbyEngine.startReceiving(context, onFilesReceived)
+                        }
+                    )
+                }
+            } else {
+                // Built-in recent photo/video selector grid (zero "Pilih foto dulu" dead end)
+                Box(modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 14.dp)) {
+                    if (recentPool.isEmpty()) {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text(
+                                text = if (isId) "Belum ada foto atau video" else "No photos or videos yet",
+                                color = muted,
+                                fontSize = 14.sp
+                            )
+                        }
+                    } else {
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(3),
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(bottom = 168.dp),
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            items(recentPool, key = { "sharetab_${it.id}_${it.path}" }) { item ->
+                                val selected = item.path in pickedPaths
+                                Box(
+                                    modifier = Modifier
+                                        .aspectRatio(1f)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            pickedPaths = if (selected) pickedPaths - item.path else pickedPaths + item.path
+                                        }
+                                ) {
+                                    AsyncImage(
+                                        model = ImageRequest.Builder(context)
+                                            .data(item.uri)
+                                            .size(280)
+                                            .crossfade(false)
+                                            .build(),
+                                        contentDescription = item.displayName,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                    if (selected) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .background(ShareBlue.copy(alpha = 0.24f))
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(6.dp)
+                                            .size(22.dp)
+                                            .clip(CircleShape)
+                                            .background(if (selected) ShareBlue else Color.Black.copy(alpha = 0.35f))
+                                            .border(1.5.dp, Color.White, CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (selected) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Check,
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = pickedItems.isNotEmpty(),
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 104.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSendSelected(pickedItems)
+                            },
+                            shape = RoundedCornerShape(percent = 50),
+                            colors = ButtonDefaults.buttonColors(containerColor = ShareBlue),
+                            contentPadding = PaddingValues(horizontal = 26.dp, vertical = 12.dp)
+                        ) {
+                            Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(18.dp), tint = Color.White)
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = if (isId) "Kirim (${pickedItems.size})" else "Send (${pickedItems.size})",
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        nearbyState.incomingPrompt?.let { prompt ->
+            AirDropApprovalPopup(
+                prompt = prompt,
+                isDark = isDark,
+                isId = isId,
+                onReject = { FramrNearbyEngine.rejectIncomingConnection(context) },
+                onAccept = { FramrNearbyEngine.acceptIncomingConnection(context) }
+            )
+        }
+    }
 }

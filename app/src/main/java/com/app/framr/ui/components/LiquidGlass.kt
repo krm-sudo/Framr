@@ -62,6 +62,7 @@ import com.app.framr.data.AlbumFolder
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.WifiTethering
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Search
@@ -1212,7 +1213,7 @@ fun LiquidGlassMoveFolderOverlay(
                                     Text(
                                         text = "Saat ini",
                                         color = Color.White,
-                                        fontSize = 10.5.sp,
+                                        fontSize = 10.sp,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                 }
@@ -1371,12 +1372,14 @@ private fun SelectionActionItem(
 enum class MainTab(val label: String) {
     LIBRARY("Library"),
     ALBUMS("Collections"),
+    SHARE("Share"),
     SETTINGS("Setelan");
 
     val icon: ImageVector
         get() = when (this) {
             LIBRARY -> IosIcons.Photos
             ALBUMS -> IosIcons.Albums
+            SHARE -> Icons.Rounded.WifiTethering
             SETTINGS -> IosIcons.Settings
         }
 }
@@ -1389,7 +1392,7 @@ enum class MainTab(val label: String) {
  * - Authentic semi-implicit Euler physics (GlassPillMotion) with acceleration squash & handover.
  * - Pure black/white adaptive contrast tint on glass (0.65 alpha unselected).
  */
-private val DOCK_WIDTH = 274.dp
+private val DOCK_WIDTH = 300.dp
 private val DOCK_PILL_INSET = 4.dp
 private val DOCK_NAV_LIFT = 12.dp
 private val DOCK_TAB_VERTICAL_PADDING = 6.dp
@@ -1842,6 +1845,7 @@ fun FloatingGlassDock(
                                 text = when (tab) {
                                                 MainTab.LIBRARY -> LocalStrings.current.tabLibrary
                                                 MainTab.ALBUMS -> LocalStrings.current.tabCollections
+                                                MainTab.SHARE -> LocalStrings.current.tabShare
                                                 MainTab.SETTINGS -> LocalStrings.current.tabSettings
                                             },
                                 color = tint,

@@ -98,6 +98,8 @@ internal class GlassPillMotion(
     var isPressing: Boolean = false
         private set
     private var dragging = false
+    private var stillHoldTime = 0.0
+    private var lastDragTargetSeen = 0.0
     private var dragTarget = 0.0
     private var dragFollow = 0.0
     private var prevPos = initialIndex.toDouble()
@@ -119,10 +121,12 @@ internal class GlassPillMotion(
         velSpringPos = 0.0; velSpringVel = 0.0
         overdragTarget = 0.0; overdragPos = 0.0; overdragVel = 0.0
         handover = 1.0
+        stillHoldTime = 0.0
     }
 
     fun startPress() {
         isPressing = true
+        stillHoldTime = 0.0
         if (reduceMotion) return
         lifted = true
         isGlassActive = true
@@ -179,6 +183,8 @@ internal class GlassPillMotion(
         isGlassActive = !reduceMotion
         dragFollow = travelPos
         dragTarget = travelPos
+        lastDragTargetSeen = travelPos
+        stillHoldTime = 0.0
         prevPos = travelPos
         travelVel = 0.0
         overdragTarget = 0.0
@@ -187,7 +193,14 @@ internal class GlassPillMotion(
     }
 
     fun dragTo(position: Float) {
-        if (dragging) dragTarget = position.toDouble()
+        if (dragging) {
+            val next = position.toDouble()
+            if (abs(next - lastDragTargetSeen) > 0.004) {
+                stillHoldTime = 0.0
+                lastDragTargetSeen = next
+            }
+            dragTarget = next
+        }
     }
 
     fun setOverdrag(excessTabs: Float) {
@@ -282,7 +295,18 @@ internal class GlassPillMotion(
             velSpringVel = 0.0
         }
 
-        val activelyHeld = (dragging || isPressing || tapTransit) && !reduceMotion
+        val isMoving = if (dragging) {
+            abs(dragTarget - dragFollow) > 0.012 || abs(instVel) > 0.15 || abs(velSpringPos) > 0.15
+        } else {
+            abs(velSpringPos) > 0.12
+        }
+        if ((dragging || isPressing) && !tapTransit && !isMoving) {
+            stillHoldTime += dt
+        } else if (isMoving || tapTransit) {
+            stillHoldTime = 0.0
+        }
+        val relaxedStillHold = stillHoldTime > 0.18 && !tapTransit && abs(overdragPos) < 0.15
+        val activelyHeld = (dragging || isPressing || tapTransit) && !relaxedStillHold && !reduceMotion
         lifted = activelyHeld
         val liftTarget = if (lifted) 1.0 else 0.0
 

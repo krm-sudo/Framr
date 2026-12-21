@@ -201,34 +201,64 @@ object HdTaskManager {
                 }
                 if (activeRunId != myRunId) return@launch
 
-                val computed = HdUpscaler.process(
-                    context = appCtx,
-                    item = item,
-                    scale = scale,
-                    preset = preset,
-                    format = format,
-                    engineMode = engineMode,
-                    onProgress = { pct, status ->
-                        if (activeRunId != myRunId) return@process
-                        val cur = _state.value
-                        if (cur.status == HdTaskStatus.RUNNING) {
-                            val updated = cur.copy(
-                                percent = pct,
-                                statusText = status,
-                                updatedAtMs = System.currentTimeMillis()
-                            )
-                            _state.value = updated
-                            persist(appCtx, updated)
-                            HdNotificationHelper.showProgress(
-                                context = appCtx,
-                                percent = pct,
-                                status = status,
-                                previewThumb = previewThumb,
-                                isEnglish = isEnglish
-                            )
+                val targetCeiling = java.util.concurrent.atomic.AtomicInteger(12)
+                val lastRealPct = java.util.concurrent.atomic.AtomicInteger(0)
+                val lastEmitMs = java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis())
+                val smoothTicker = launch {
+                    var displayed = 0
+                    while (activeRunId == myRunId && _state.value.status == HdTaskStatus.RUNNING) {
+                        kotlinx.coroutines.delay(140L)
+                        val real = lastRealPct.get()
+                        val ceiling = targetCeiling.get().coerceIn(real, 99)
+                        val nextVal = when {
+                            displayed < real -> (displayed + ((real - displayed + 2) / 3).coerceAtLeast(1)).coerceAtMost(99)
+                            displayed < ceiling -> (displayed + 1).coerceAtMost(ceiling)
+                            else -> displayed
+                        }.coerceIn(displayed, 99)
+                        if (nextVal > displayed) {
+                            displayed = nextVal
+                            val cur = _state.value
+                            if (cur.status == HdTaskStatus.RUNNING && nextVal > cur.percent) {
+                                val updated = cur.copy(
+                                    percent = nextVal,
+                                    statusText = "",
+                                    updatedAtMs = System.currentTimeMillis()
+                                )
+                                _state.value = updated
+                                HdNotificationHelper.showProgress(
+                                    context = appCtx,
+                                    percent = nextVal,
+                                    status = "",
+                                    previewThumb = previewThumb,
+                                    isEnglish = isEnglish
+                                )
+                            }
                         }
                     }
-                )
+                }
+                val computed = try {
+                    HdUpscaler.process(
+                        context = appCtx,
+                        item = item,
+                        scale = scale,
+                        preset = preset,
+                        format = format,
+                        engineMode = engineMode,
+                        onProgress = { pct, _ ->
+                            if (activeRunId != myRunId) return@process
+                            val clamped = pct.coerceIn(0, 99)
+                            val prevReal = lastRealPct.get()
+                            if (clamped > prevReal) {
+                                val stepDelta = (clamped - prevReal).coerceAtLeast(8)
+                                lastRealPct.set(clamped)
+                                targetCeiling.set((clamped + stepDelta).coerceAtMost(98))
+                                lastEmitMs.set(System.currentTimeMillis())
+                            }
+                        }
+                    )
+                } finally {
+                    smoothTicker.cancel()
+                }
                 if (activeRunId != myRunId) return@launch
                 if (computed == null) {
                     throw IllegalStateException("HD upscale returned null")

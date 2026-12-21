@@ -16,6 +16,7 @@ data class FramrStrings(
     // Bottom Dock Tabs
     val tabLibrary: String,
     val tabCollections: String,
+    val tabShare: String,
     val tabSettings: String,
     val search: String,
     // Common
@@ -185,6 +186,7 @@ val IndonesianStrings = FramrStrings(
     language = AppLanguage.INDONESIAN,
     tabLibrary = "Pustaka",
     tabCollections = "Koleksi",
+    tabShare = "Berbagi",
     tabSettings = "Setelan",
     search = "Cari",
     back = "Kembali",
@@ -302,6 +304,7 @@ val EnglishStrings = FramrStrings(
     language = AppLanguage.ENGLISH,
     tabLibrary = "Library",
     tabCollections = "Collections",
+    tabShare = "Share",
     tabSettings = "Settings",
     search = "Search",
     back = "Back",

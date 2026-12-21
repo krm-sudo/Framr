@@ -93,6 +93,8 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CloseFullscreen
+import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.ArrowBackIosNew
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -1845,7 +1847,7 @@ fun ViewerScreen(
             (isViewerLandscape || sensorWantsLandscape)
 
         AnimatedVisibility(
-            visible = showRotateOrb,
+            visible = false && showRotateOrb,
             enter = fadeIn(tween(180)) + scaleIn(
                 initialScale = 0.80f,
                 animationSpec = spring(dampingRatio = 0.68f, stiffness = 420f)
@@ -2961,8 +2963,35 @@ private fun CustomGlassVideoPlayer(
                                 imageVector = if (isMuted) IosIcons.VolumeOff else IosIcons.VolumeOn,
                                 contentDescription = "Suara",
                                 tint = barFg,
-                                modifier = Modifier.size(26.dp)
+                                modifier = Modifier.size(24.dp)
                             )
+                        }
+                        // Contextual iOS-style Fullscreen / Landscape toggle (matching Volume weight)
+                        val cfg = androidx.compose.ui.platform.LocalConfiguration.current
+                        val isLandNow = cfg.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                        val isLandVideo = item.width > 0 && item.height > 0 && item.width > item.height
+                        if (isLandVideo || isLandNow) {
+                            val act = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .bouncyClickable(pressedScale = 0.84f) {
+                                        act?.requestedOrientation = if (isLandNow) {
+                                            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                                        } else {
+                                            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (isLandNow) Icons.Rounded.CloseFullscreen else Icons.Rounded.OpenInFull,
+                                    contentDescription = if (isLandNow) "Portrait" else "Fullscreen",
+                                    tint = barFg,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
                     }
                 }

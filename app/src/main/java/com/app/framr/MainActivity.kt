@@ -127,6 +127,7 @@ import com.app.framr.ui.screens.PinSetupModalOverlay
 import com.app.framr.ui.screens.LanguageScreen
 import com.app.framr.ui.screens.LibraryGrid
 import com.app.framr.ui.screens.SearchOverlay
+import com.app.framr.ui.screens.FramrShareTabScreen
 import com.app.framr.ui.screens.IosShareSheetOverlay
 import com.app.framr.ui.screens.SettingsScreen
 import com.app.framr.ui.screens.SwipeFilter
@@ -687,9 +688,11 @@ private fun FramrRoot(
             }
 
             var albumsTabMounted by remember { mutableStateOf(false) }
+            var shareTabMounted by remember { mutableStateOf(false) }
             var settingsTabMounted by remember { mutableStateOf(false) }
             LaunchedEffect(selectedTab) {
                 if (selectedTab == MainTab.ALBUMS) albumsTabMounted = true
+                if (selectedTab == MainTab.SHARE) shareTabMounted = true
                 if (selectedTab == MainTab.SETTINGS) settingsTabMounted = true
             }
 
@@ -721,6 +724,11 @@ private fun FramrRoot(
                             targetValue = if (selectedTab == MainTab.ALBUMS) 1f else 0f,
                             animationSpec = tween(130, easing = FastOutSlowInEasing),
                             label = "tabAlbAlpha"
+                        )
+                        val shareAlpha by animateFloatAsState(
+                            targetValue = if (selectedTab == MainTab.SHARE) 1f else 0f,
+                            animationSpec = tween(130, easing = FastOutSlowInEasing),
+                            label = "tabShareAlpha"
                         )
                         val setAlpha by animateFloatAsState(
                             targetValue = if (selectedTab == MainTab.SETTINGS) 1f else 0f,
@@ -857,6 +865,31 @@ private fun FramrRoot(
                             }
                         )
 
+                                }
+                            }
+                            if (shareTabMounted || selectedTab == MainTab.SHARE) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .zIndex(if (selectedTab == MainTab.SHARE) 1f else 0f)
+                                        .graphicsLayer {
+                                            alpha = shareAlpha
+                                            scaleX = 0.985f + 0.015f * shareAlpha
+                                            scaleY = 0.985f + 0.015f * shareAlpha
+                                        }
+                                ) {
+                                    FramrShareTabScreen(
+                                        mediaItems = mediaItems,
+                                        onSendSelected = { picked ->
+                                            shareSheetInitialItems = picked
+                                            shareSheetPool = mediaItems
+                                            shareSheetStartReceive = false
+                                            showShareSheet = true
+                                        },
+                                        onFilesReceived = {
+                                            scope.launch { reloadAll() }
+                                        }
+                                    )
                                 }
                             }
                             if (settingsTabMounted || selectedTab == MainTab.SETTINGS) {
