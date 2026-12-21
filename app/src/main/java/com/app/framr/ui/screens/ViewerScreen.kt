@@ -35,6 +35,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -295,8 +296,52 @@ fun ViewerScreen(
         }
     }
 
-    // Reset speed when switching pages
-    LaunchedEffect(pagerState.currentPage) {
+    // Smooth iOS Photos Delete/Move-to-Next transition state (stays in Viewer, glides to next item!)
+    var removingItemPath by remember { mutableStateOf<String?>(null) }
+    val removeExitProgress = remember { Animatable(0f) }
+    val incomingRevealProgress = remember { Animatable(1f) }
+    val latestItems by rememberUpdatedState(items)
+
+    LaunchedEffect(items) {
+        val rem = removingItemPath
+        if (rem != null && items.none { it.path == rem }) {
+            removingItemPath = null
+            removeExitProgress.snapTo(0f)
+            if (items.isNotEmpty() && pagerState.currentPage > items.lastIndex) {
+                pagerState.scrollToPage(items.lastIndex)
+            }
+            incomingRevealProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(dampingRatio = 0.88f, stiffness = 420f)
+            )
+        } else if (items.isNotEmpty() && pagerState.currentPage > items.lastIndex) {
+            pagerState.scrollToPage(items.lastIndex)
+        }
+    }
+
+    fun triggerSmoothRemoval(target: MediaItem, action: (MediaItem) -> Unit) {
+        if (removingItemPath != null) return
+        removingItemPath = target.path
+        scope.launch {
+            removeExitProgress.snapTo(0f)
+            removeExitProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(165, easing = FastOutLinearInEasing)
+            )
+            incomingRevealProgress.snapTo(0f)
+            action(target)
+            // Defense-in-depth: if removal failed and item is still present, restore cleanly
+            kotlinx.coroutines.delay(750L)
+            if (removingItemPath == target.path && latestItems.any { it.path == target.path }) {
+                removingItemPath = null
+                removeExitProgress.snapTo(0f)
+                incomingRevealProgress.snapTo(1f)
+            }
+        }
+    }
+
+    // Reset speed & page chrome state whenever the displayed media item changes (including in-place deletion!)
+    LaunchedEffect(currentItem.path) {
         playbackSpeed = 1f
         showSpeedPicker = false
         showMoreMenu = false
@@ -355,9 +400,9 @@ fun ViewerScreen(
         }
     }
 
-    var activeVideoHasPlayed by remember(pagerState.currentPage) { mutableStateOf(false) }
-    var activeVideoIsPlaying by remember(pagerState.currentPage) { mutableStateOf(false) }
-    val activeVideoPositionMsRef = remember(pagerState.currentPage) { LongArray(1) }
+    var activeVideoHasPlayed by remember(currentItem.path) { mutableStateOf(false) }
+    var activeVideoIsPlaying by remember(currentItem.path) { mutableStateOf(false) }
+    val activeVideoPositionMsRef = remember(currentItem.path) { LongArray(1) }
     var isCapturingFrame by remember { mutableStateOf(false) }
     val aiScanProgress = remember { Animatable(1f) }
     var isAiScanning by remember { mutableStateOf(false) }
@@ -442,7 +487,8 @@ fun ViewerScreen(
         // HorizontalPager for seamless swipe left/right between photos & videos!
         HorizontalPager(
             state = pagerState,
-            userScrollEnabled = !isCurrentZoomed && !liveTextActive && !isVideoScrubbing,
+            key = { page -> items.getOrNull(page)?.path ?: "idx_$page" },
+            userScrollEnabled = !isCurrentZoomed && !liveTextActive && !isVideoScrubbing && removingItemPath == null,
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
@@ -467,13 +513,32 @@ fun ViewerScreen(
                     }
                 }
         ) { page ->
-            CompositionLocalProvider(LocalLiquidBackdrop provides null) {
-            val media = items[page]
+            val media = items.getOrNull(page) ?: return@HorizontalPager
             val isActivePage = page == pagerState.currentPage
+            val isRemovingThis = media.path == removingItemPath
+            CompositionLocalProvider(LocalLiquidBackdrop provides null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        if (isRemovingThis) {
+                            val p = removeExitProgress.value
+                            scaleX = 1f - 0.14f * p
+                            scaleY = 1f - 0.14f * p
+                            translationY = 26.dp.toPx() * p
+                            alpha = (1f - p).coerceIn(0f, 1f)
+                        } else if (isActivePage && incomingRevealProgress.value < 0.999f) {
+                            val r = incomingRevealProgress.value
+                            scaleX = 0.95f + 0.05f * r
+                            scaleY = 0.95f + 0.05f * r
+                            alpha = (0.25f + 0.75f * r).coerceIn(0f, 1f)
+                        }
+                    }
+            ) {
             if (media.isVideo) {
                 CustomGlassVideoPlayer(
                     item = media,
-                    isActivePage = isActivePage && !isPausedByOverlay,
+                    isActivePage = isActivePage && !isPausedByOverlay && !isRemovingThis,
                     playbackSpeed = if (isActivePage) playbackSpeed else 1f,
                     videoSeekSeconds = videoSeekSeconds,
                     chromeVisible = showNormalChrome,
@@ -528,6 +593,7 @@ fun ViewerScreen(
                     },
                     onSwipeDownDismiss = onClose
                 )
+            }
             }
             }
         }
@@ -738,7 +804,7 @@ fun ViewerScreen(
                     }
 
                     // Main photo -> Filmstrip continuous pixel-accurate sync (identical smoothness left AND right!)
-                    LaunchedEffect(pagerState, slotStridePx) {
+                    LaunchedEffect(pagerState, slotStridePx, items.size) {
                         snapshotFlow { pagerState.currentPage to pagerState.currentPageOffsetFraction }
                             .collect { (page, offsetFrac) ->
                                 if (!isUserDraggingStrip) {
@@ -774,7 +840,7 @@ fun ViewerScreen(
                         ) {
                         itemsIndexed(
                             items = items,
-                            key = { _, m -> m.id * 2 + if (m.isVideo) 1 else 0 }
+                            key = { _, m -> m.path }
                         ) { idx, thumb ->
                             val isCurrent = idx == pagerState.currentPage
                             val scaleXAnim by animateFloatAsState(
@@ -905,7 +971,7 @@ fun ViewerScreen(
                                     slotSize = slotWidth,
                                     iconSize = slotIconSize
                                 ) {
-                                    onUnhideFromVault(currentItem)
+                                    triggerSmoothRemoval(currentItem, onUnhideFromVault)
                                 }
                             } else {
                                 ViewerDockIcon(
@@ -1134,7 +1200,7 @@ fun ViewerScreen(
                             tint = chromeFg,
                             onClick = {
                                 showMoreMenu = false
-                                onUnhideFromVault(currentItem)
+                                triggerSmoothRemoval(currentItem, onUnhideFromVault)
                             }
                         )
                     } else {
@@ -1144,7 +1210,7 @@ fun ViewerScreen(
                             tint = chromeFg,
                             onClick = {
                                 showMoreMenu = false
-                                onHideToVault(currentItem)
+                                triggerSmoothRemoval(currentItem, onHideToVault)
                             }
                         )
                     }
@@ -1259,7 +1325,7 @@ fun ViewerScreen(
             reduceDynamicBlur = reduceDynamicBlur,
             darkOverride = true,
             onDismiss = { showMoveDialog = false },
-            onSelectFolder = { dir -> onMoveToFolder(currentItem, dir) }
+            onSelectFolder = { dir -> showMoveDialog = false; triggerSmoothRemoval(currentItem) { onMoveToFolder(it, dir) } }
         )
 
         // Liquid Glass Confirm Trash / Vault Permanent Delete Modal
@@ -1279,7 +1345,7 @@ fun ViewerScreen(
             reduceDynamicBlur = reduceDynamicBlur,
             darkOverride = true,
             onDismiss = { showTrashConfirm = false },
-            onConfirm = { onMoveToTrash(currentItem) }
+            onConfirm = { showTrashConfirm = false; triggerSmoothRemoval(currentItem, onMoveToTrash) }
         )
 
         // Liquid Glass Wallpaper Modal

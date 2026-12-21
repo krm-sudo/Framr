@@ -1445,6 +1445,21 @@ private fun FramrRoot(
             }
         }
 
+        fun removeFromViewerInPlace(removedPaths: Set<String>) {
+            val currentList = viewerItems ?: return
+            val remaining = currentList.filterNot { it.path in removedPaths }
+            if (remaining.isEmpty()) {
+                viewerItems = null
+                viewerIsVault = false
+                if (launchedFromExternal) {
+                    launchedFromExternal = false
+                    activity.finish()
+                }
+            } else {
+                viewerItems = remaining
+            }
+        }
+
         // Fullscreen Viewer with HorizontalPager swipe left/right!
         viewerItems?.let { list ->
             ViewerScreen(
@@ -1474,8 +1489,8 @@ private fun FramrRoot(
                             Toast.LENGTH_SHORT
                         ).show()
                         if (ok) {
-                            viewerItems = null
-                            reloadAll()
+                            removeFromViewerInPlace(setOf(item.path))
+                            reloadAll(includeDeepScan = false)
                         }
                     }
                 },
@@ -1490,9 +1505,8 @@ private fun FramrRoot(
                                 Toast.LENGTH_SHORT
                             ).show()
                             if (ok) {
-                                viewerItems = null
-                                viewerIsVault = false
-                                reloadAll()
+                                removeFromViewerInPlace(setOf(item.path))
+                                reloadAll(includeDeepScan = false)
                             }
                         } else {
                             val ok = TrashManager.moveToTrash(activity, item)
@@ -1502,9 +1516,8 @@ private fun FramrRoot(
                                 Toast.LENGTH_SHORT
                             ).show()
                             if (ok) {
-                                viewerItems = null
-                                viewerIsVault = false
-                                reloadAll()
+                                removeFromViewerInPlace(setOf(item.path))
+                                reloadAll(includeDeepScan = false)
                             }
                         }
                     }
@@ -1518,9 +1531,8 @@ private fun FramrRoot(
                             Toast.LENGTH_SHORT
                         ).show()
                         if (ok) {
-                            viewerItems = null
-                            viewerIsVault = false
-                            reloadAll()
+                            removeFromViewerInPlace(setOf(item.path))
+                            reloadAll(includeDeepScan = false)
                         }
                     }
                 },
@@ -1535,9 +1547,8 @@ private fun FramrRoot(
                             Toast.LENGTH_SHORT
                         ).show()
                         if (ok) {
-                            viewerItems = null
-                            viewerIsVault = false
-                            reloadAll()
+                            removeFromViewerInPlace(setOf(item.path))
+                            reloadAll(includeDeepScan = false)
                         }
                     }
                 },
@@ -1625,8 +1636,7 @@ private fun FramrRoot(
                         itemsToHide.forEach { if (VaultManager.hideItem(activity, it)) okCount++ }
                         selectedPaths = emptySet()
                         forceSelectionMode = false
-                        viewerItems = null
-                        viewerIsVault = false
+                        removeFromViewerInPlace(itemsToHide.map { it.path }.toSet())
                         Toast.makeText(
                             activity,
                             if (isId) "$okCount item dipindah ke Brankas Privat" else "$okCount items hidden in Private Vault",
