@@ -127,6 +127,7 @@ import com.app.framr.ui.screens.PinSetupModalOverlay
 import com.app.framr.ui.screens.LanguageScreen
 import com.app.framr.ui.screens.LibraryGrid
 import com.app.framr.ui.screens.SearchOverlay
+import com.app.framr.ui.screens.IosShareSheetOverlay
 import com.app.framr.ui.screens.SettingsScreen
 import com.app.framr.ui.screens.SwipeFilter
 import com.app.framr.ui.screens.SwipeCleanerScreen
@@ -589,8 +590,18 @@ private fun FramrRoot(
         activity.startActivity(Intent.createChooser(intent, "${strings.share} ${strings.itemsCount(uris.size)}"))
     }
 
+    var showShareSheet by remember { mutableStateOf(false) }
+    var shareSheetInitialItems by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
+    var shareSheetPool by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
+    var shareSheetStartReceive by remember { mutableStateOf(false) }
+
     val batchShareAction: () -> Unit = {
-        shareMultiple(selectedMediaItems)
+        if (selectedMediaItems.isNotEmpty()) {
+            shareSheetInitialItems = selectedMediaItems
+            shareSheetPool = allMedia
+            shareSheetStartReceive = false
+            showShareSheet = true
+        }
     }
     val batchToggleFavoriteAction: () -> Unit = {
         val batchPaths = selectedMediaItems.map { it.path }
@@ -879,6 +890,12 @@ private fun FramrRoot(
                             onHighRefreshRateChange = { enabled -> scope.launch { prefs.setHighRefreshRate(enabled) } },
                             onOpenTrash = { showTrash = true },
                             onOpenAppLock = { showAppLockSheet = true },
+                            onOpenNearbyReceive = {
+                                shareSheetInitialItems = emptyList()
+                                shareSheetPool = allMedia
+                                shareSheetStartReceive = true
+                                showShareSheet = true
+                            },
                             onResetDefaults = { showResetSettingsConfirm = true }
                         )
                                 }
@@ -1437,7 +1454,7 @@ private fun FramrRoot(
                 liquidGlassEnabled = settings.liquidGlassEnabled,
                 reduceDynamicBlur = settings.reduceDynamicBlur,
                 videoSeekSeconds = settings.videoSeekSeconds,
-                isPausedByOverlay = editingItem != null,
+                isPausedByOverlay = editingItem != null || showShareSheet,
                 albums = albums,
                 onClose = {
                     viewerItems = null
@@ -1525,7 +1542,13 @@ private fun FramrRoot(
                     }
                 },
                 onEditItem = { item -> editingItem = item },
-                onMediaCreated = { scope.launch { reloadAll() } }
+                onMediaCreated = { scope.launch { reloadAll() } },
+                onCustomShare = { media ->
+                    shareSheetInitialItems = listOf(media)
+                    shareSheetPool = list
+                    shareSheetStartReceive = false
+                    showShareSheet = true
+                }
             )
         }
 
@@ -1557,6 +1580,67 @@ private fun FramrRoot(
                 )
             }
         }
+
+        // iOS 26 Photos Share Sheet + LocalSend v2 (Nearby, QR & Wi-Fi Link, Receive)
+        IosShareSheetOverlay(
+            visible = showShareSheet,
+            initialItems = shareSheetInitialItems,
+            carouselPool = shareSheetPool,
+            startInReceiveMode = shareSheetStartReceive,
+            onSystemShare = { itemsToShare ->
+                showShareSheet = false
+                if (itemsToShare.isNotEmpty()) {
+                    shareMultiple(itemsToShare)
+                }
+            },
+            onQuickFavorite = { itemsToFav ->
+                val paths = itemsToFav.map { it.path }
+                if (paths.isNotEmpty()) {
+                    scope.launch {
+                        val added = prefs.toggleFavoritesBatch(paths)
+                        Toast.makeText(
+                            activity,
+                            if (added) {
+                                if (isId) "${paths.size} item ditambahkan ke Favorit" else "${paths.size} items added to Favorites"
+                            } else {
+                                if (isId) "${paths.size} item dihapus dari Favorit" else "${paths.size} items removed from Favorites"
+                            },
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            },
+            onQuickMoveAlbum = { itemsToMove ->
+                if (itemsToMove.isNotEmpty()) {
+                    showShareSheet = false
+                    selectedPaths = itemsToMove.map { it.path }.toSet()
+                    showBatchMoveDialog = true
+                }
+            },
+            onQuickHideVault = { itemsToHide ->
+                if (itemsToHide.isNotEmpty()) {
+                    showShareSheet = false
+                    scope.launch {
+                        var okCount = 0
+                        itemsToHide.forEach { if (VaultManager.hideItem(activity, it)) okCount++ }
+                        selectedPaths = emptySet()
+                        forceSelectionMode = false
+                        viewerItems = null
+                        viewerIsVault = false
+                        Toast.makeText(
+                            activity,
+                            if (isId) "$okCount item dipindah ke Brankas Privat" else "$okCount items hidden in Private Vault",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        reloadAll()
+                    }
+                }
+            },
+            onFilesReceived = {
+                scope.launch { reloadAll(includeDeepScan = false) }
+            },
+            onDismiss = { showShareSheet = false }
+        )
 
         // App Lock Settings Liquid Glass Modal
         LiquidGlassModalOverlay(

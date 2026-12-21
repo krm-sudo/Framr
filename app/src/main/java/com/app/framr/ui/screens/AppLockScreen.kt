@@ -61,12 +61,13 @@ import com.app.framr.data.AppLockType
 import com.app.framr.ui.components.LiquidGlassModalOverlay
 import com.app.framr.ui.components.bouncyClickable
 import com.app.framr.ui.i18n.LocalStrings
-import com.app.framr.ui.theme.AccentBlue
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private val LockAccentBlue = Color(0xFF0A84FF)
 
 /**
  * Full-screen iOS 26 style App Lock / Vault PIN overlay.
@@ -189,7 +190,7 @@ fun AppLockOverlay(
                 Icon(
                     imageVector = Icons.Rounded.Lock,
                     contentDescription = null,
-                    tint = AccentBlue,
+                    tint = LockAccentBlue,
                     modifier = Modifier.size(28.dp)
                 )
             }
@@ -227,7 +228,7 @@ fun AppLockOverlay(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(AccentBlue)
+                        .background(LockAccentBlue)
                         .bouncyClickable { triggerDeviceUnlock() }
                         .padding(horizontal = 28.dp, vertical = 14.dp),
                     contentAlignment = Alignment.Center
@@ -277,11 +278,11 @@ fun AppLockOverlay(
                                 .size(15.dp)
                                 .clip(CircleShape)
                                 .background(
-                                    if (filled) AccentBlue else Color.Transparent
+                                    if (filled) LockAccentBlue else Color.Transparent
                                 )
                                 .border(
                                     width = 1.5.dp,
-                                    color = if (filled) AccentBlue else onBg.copy(alpha = 0.35f),
+                                    color = if (filled) LockAccentBlue else onBg.copy(alpha = 0.35f),
                                     shape = CircleShape
                                 )
                         )
@@ -432,10 +433,10 @@ fun PinSetupModalOverlay(
                         modifier = Modifier
                             .size(14.dp)
                             .clip(CircleShape)
-                            .background(if (filled) AccentBlue else Color.Transparent)
+                            .background(if (filled) LockAccentBlue else Color.Transparent)
                             .border(
                                 width = 1.5.dp,
-                                color = if (filled) AccentBlue else onBg.copy(alpha = 0.35f),
+                                color = if (filled) LockAccentBlue else onBg.copy(alpha = 0.35f),
                                 shape = CircleShape
                             )
                     )
@@ -564,7 +565,7 @@ private fun PinKeypad(
                     Icon(
                         imageVector = Icons.Rounded.Fingerprint,
                         contentDescription = "Biometric",
-                        tint = AccentBlue,
+                        tint = LockAccentBlue,
                         modifier = Modifier.size(26.dp)
                     )
                 }

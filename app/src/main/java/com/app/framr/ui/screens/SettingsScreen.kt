@@ -48,6 +48,7 @@ import androidx.compose.material.icons.rounded.ArrowBackIosNew
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Animation
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.WifiTethering
 import androidx.compose.material.icons.outlined.BlurOff
 import androidx.compose.material.icons.outlined.Brush
 import androidx.compose.material.icons.outlined.Contrast
@@ -145,6 +146,7 @@ fun SettingsScreen(
     onHighRefreshRateChange: (Boolean) -> Unit = {},
     onOpenTrash: () -> Unit,
     onOpenAppLock: () -> Unit = {},
+    onOpenNearbyReceive: () -> Unit = {},
     onResetDefaults: () -> Unit
 ) {
     val strings = LocalStrings.current
@@ -204,12 +206,19 @@ fun SettingsScreen(
                         subtitle = if (isId) "${strings.itemsCount(trashCount)} · hapus otomatis 15 hari" else "${strings.itemsCount(trashCount)} · auto-delete in 15 days",
                         onClick = onOpenTrash
                     )
-                    SettingsDivider()
+                    HorizontalDivider(modifier = Modifier.padding(start = 52.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
                     SettingsNavRow(
                         icon = IosIcons.Lock,
                         title = if (isId) "Kunci Aplikasi" else "App Lock",
                         subtitle = lockSub,
                         onClick = onOpenAppLock
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(start = 52.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+                    SettingsNavRow(
+                        icon = Icons.Outlined.WifiTethering,
+                        title = if (isId) "Terima File Terdekat" else "Receive Nearby Files",
+                        subtitle = if (isId) "LocalSend Wi-Fi · simpan ke Pictures/Framr Received" else "LocalSend Wi-Fi · saves to Pictures/Framr Received",
+                        onClick = onOpenNearbyReceive
                     )
                 }
             }

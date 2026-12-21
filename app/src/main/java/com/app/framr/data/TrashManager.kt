@@ -1,6 +1,7 @@
 package com.app.framr.data
 
 import android.content.Context
+import android.os.Build
 import android.os.Environment
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -8,26 +9,141 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
+/**
+ * Uninstall-safe, hidden Trash manager:
+ * - Stores trashed photos/videos & metadata inside `/storage/emulated/0/.Framr/.trash/`
+ *   with `.nomedia` markers so:
+ *   1. File Managers hide it by default (only visible when "Show hidden files" is enabled).
+ *   2. Android MediaStore & other gallery apps never scan or display trashed media.
+ *   3. Uninstalling Framr NEVER deletes Trash photos — reinstalling Framr automatically
+ *      reloads every item & metadata (plus auto-recovers any orphaned files).
+ * - Automatically migrates legacy `getExternalFilesDir/.framr_trash` files on first run.
+ */
 object TrashManager {
     const val RETENTION_DAYS = 15
-    private const val TRASH_DIR_NAME = ".framr_trash"
-    private const val META_FILE = "framr_trash_meta.json"
+    private const val LEGACY_TRASH_DIR_NAME = ".framr_trash"
+    private const val LEGACY_META_FILE = "framr_trash_meta.json"
+    private const val ROOT_HIDDEN_DIR = ".Framr"
+    private const val TRASH_HIDDEN_DIR = ".trash"
+    private const val META_HIDDEN_FILE = ".trash_meta.json"
 
-    fun getTrashDir(context: Context): File {
-        // Store trash inside app-private external storage so Android MediaStore, Google Gallery,
-        // WhatsApp, and every other gallery app cannot scan or detect trashed photos/videos.
-        val base = context.getExternalFilesDir(null) ?: context.filesDir
-        val dir = File(base, TRASH_DIR_NAME)
+    private val VIDEO_EXTS = setOf("mp4", "mkv", "webm", "mov", "3gp", "avi", "m4v")
+    private val MEDIA_EXTS = VIDEO_EXTS + setOf("jpg", "jpeg", "png", "webp", "gif", "heic", "heif", "bmp", "avif")
+
+    private fun canUsePersistentHiddenStorage(): Boolean {
+        return try {
+            val stateOk = Environment.getExternalStorageState() == Environment.MEDIA_MOUNTED
+            val permOk = Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager()
+            stateOk && permOk
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun ensureNomedia(dir: File) {
         if (!dir.exists()) dir.mkdirs()
         val nomedia = File(dir, ".nomedia")
         if (!nomedia.exists()) runCatching { nomedia.createNewFile() }
+    }
+
+    fun getTrashDir(context: Context): File {
+        if (canUsePersistentHiddenStorage()) {
+            val root = File(Environment.getExternalStorageDirectory(), ROOT_HIDDEN_DIR)
+            ensureNomedia(root)
+            val dir = File(root, TRASH_HIDDEN_DIR)
+            ensureNomedia(dir)
+            return dir
+        }
+        val base = context.getExternalFilesDir(null) ?: context.filesDir
+        val dir = File(base, LEGACY_TRASH_DIR_NAME)
+        ensureNomedia(dir)
         return dir
     }
 
-    private fun metaFile(context: Context): File = File(context.filesDir, META_FILE)
+    private fun metaFile(context: Context): File {
+        return if (canUsePersistentHiddenStorage()) {
+            File(getTrashDir(context), META_HIDDEN_FILE)
+        } else {
+            File(context.filesDir, LEGACY_META_FILE)
+        }
+    }
 
-    fun loadTrashedItems(context: Context): List<TrashedItem> {
-        val file = metaFile(context)
+    private fun migrateLegacyIfNeeded(context: Context) {
+        if (!canUsePersistentHiddenStorage()) return
+        val legacyBase = context.getExternalFilesDir(null) ?: context.filesDir
+        val legacyDir = File(legacyBase, LEGACY_TRASH_DIR_NAME)
+        val legacyMeta = File(context.filesDir, LEGACY_META_FILE)
+        if (!legacyDir.exists() && !legacyMeta.exists()) return
+
+        val targetDir = getTrashDir(context)
+        val targetMetaFile = File(targetDir, META_HIDDEN_FILE)
+
+        val existingPersistent = parseMetaFile(targetMetaFile).toMutableList()
+        val existingPaths = existingPersistent.map { it.trashPath }.toMutableSet()
+
+        val legacyItems = parseMetaFile(legacyMeta)
+        var migratedAny = false
+
+        for (item in legacyItems) {
+            val src = File(item.trashPath)
+            if (!src.exists() || !src.isFile) continue
+            var dest = File(targetDir, src.name)
+            if (dest.exists() && dest.absolutePath != src.absolutePath) {
+                dest = File(targetDir, "${System.currentTimeMillis()}_${src.name}")
+            }
+            if (src.absolutePath == dest.absolutePath || moveFileSafely(src, dest)) {
+                if (existingPaths.add(dest.absolutePath)) {
+                    existingPersistent.add(item.copy(trashPath = dest.absolutePath))
+                }
+                migratedAny = true
+            }
+        }
+
+        legacyDir.listFiles()?.forEach { f ->
+            if (f.isFile && !f.name.startsWith(".")) {
+                var dest = File(targetDir, f.name)
+                if (dest.exists()) dest = File(targetDir, "${System.currentTimeMillis()}_${f.name}")
+                if (moveFileSafely(f, dest)) {
+                    if (existingPaths.add(dest.absolutePath)) {
+                        existingPersistent.add(buildRecoveredTrashItem(dest))
+                    }
+                    migratedAny = true
+                }
+            }
+        }
+
+        if (migratedAny) {
+            writeMetaFile(targetMetaFile, existingPersistent)
+        }
+        runCatching { legacyMeta.delete() }
+        runCatching {
+            if (legacyDir.listFiles().orEmpty().none { !it.name.startsWith(".") }) {
+                legacyDir.deleteRecursively()
+            }
+        }
+    }
+
+    private fun buildRecoveredTrashItem(file: File): TrashedItem {
+        val cleaned = file.name
+            .replaceFirst(Regex("^\\d{10,}_"), "")
+            .replace(Regex("_trash(?=\\.[^.]+$|$)"), "")
+            .ifBlank { file.name }
+        val ext = file.extension.lowercase()
+        val isVid = ext in VIDEO_EXTS
+        val defaultRestoreDir = File(
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
+            "Framr Restored"
+        )
+        return TrashedItem(
+            trashPath = file.absolutePath,
+            originalPath = File(defaultRestoreDir, cleaned).absolutePath,
+            displayName = cleaned,
+            isVideo = isVid,
+            deletedAtMillis = file.lastModified().takeIf { it > 0L } ?: System.currentTimeMillis()
+        )
+    }
+
+    private fun parseMetaFile(file: File): List<TrashedItem> {
         if (!file.exists()) return emptyList()
         return runCatching {
             val arr = JSONArray(file.readText())
@@ -47,11 +163,11 @@ object TrashManager {
                     )
                 }
             }
-            list.sortedByDescending { it.deletedAtMillis }
+            list
         }.getOrDefault(emptyList())
     }
 
-    private fun saveMeta(context: Context, items: List<TrashedItem>) {
+    private fun writeMetaFile(file: File, items: List<TrashedItem>) {
         val arr = JSONArray()
         items.forEach { item ->
             arr.put(
@@ -64,7 +180,34 @@ object TrashManager {
                 }
             )
         }
-        metaFile(context).writeText(arr.toString())
+        runCatching { file.writeText(arr.toString()) }
+    }
+
+    fun loadTrashedItems(context: Context): List<TrashedItem> {
+        migrateLegacyIfNeeded(context)
+        val dir = getTrashDir(context)
+        val mFile = metaFile(context)
+        val fromMeta = parseMetaFile(mFile).toMutableList()
+        val knownPaths = fromMeta.map { it.trashPath }.toMutableSet()
+
+        // Self-healing scan: recover any orphaned media files inside .Framr/.trash (e.g. after reinstall)
+        var recoveredAny = false
+        dir.listFiles()?.forEach { f ->
+            if (f.isFile && !f.name.startsWith(".") && f.extension.lowercase() in MEDIA_EXTS) {
+                if (knownPaths.add(f.absolutePath)) {
+                    fromMeta.add(buildRecoveredTrashItem(f))
+                    recoveredAny = true
+                }
+            }
+        }
+        if (recoveredAny) {
+            writeMetaFile(mFile, fromMeta)
+        }
+        return fromMeta.sortedByDescending { it.deletedAtMillis }
+    }
+
+    private fun saveMeta(context: Context, items: List<TrashedItem>) {
+        writeMetaFile(metaFile(context), items)
     }
 
     suspend fun moveToTrash(context: Context, item: MediaItem): Boolean = withContext(Dispatchers.IO) {

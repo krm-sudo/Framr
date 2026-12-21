@@ -246,7 +246,8 @@ fun ViewerScreen(
     isVaultMode: Boolean = false,
     onUnhideFromVault: (MediaItem) -> Unit = {},
     onEditItem: (MediaItem) -> Unit = {},
-    onMediaCreated: () -> Unit = {}
+    onMediaCreated: () -> Unit = {},
+    onCustomShare: ((MediaItem) -> Unit)? = null
 ) {
     if (items.isEmpty()) {
         LaunchedEffect(Unit) { onClose() }
@@ -338,6 +339,10 @@ fun ViewerScreen(
     }
 
     fun shareItem(media: MediaItem) {
+        if (onCustomShare != null) {
+            onCustomShare(media)
+            return
+        }
         val file = File(media.path)
         if (file.exists()) {
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
