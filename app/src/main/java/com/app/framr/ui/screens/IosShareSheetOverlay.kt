@@ -205,7 +205,7 @@ fun IosShareSheetOverlay(
                 slideAnim.snapTo(1f)
             }
             launch {
-                slideAnim.animateTo(0f, spring(dampingRatio = 0.58f, stiffness = 310f))
+                slideAnim.animateTo(0f, spring(dampingRatio = 0.80f, stiffness = 210f))
             }
             launch {
                 alphaAnim.animateTo(1f, tween(150, easing = FastOutSlowInEasing))
@@ -521,7 +521,7 @@ fun IosShareSheetOverlay(
                                         scope.launch {
                                             dragOffsetY.animateTo(
                                                 0f,
-                                                spring(dampingRatio = 0.68f, stiffness = 380f)
+                                                spring(dampingRatio = 0.78f, stiffness = 250f)
                                             )
                                         }
                                     }
@@ -530,7 +530,7 @@ fun IosShareSheetOverlay(
                                     scope.launch {
                                         dragOffsetY.animateTo(
                                             0f,
-                                            spring(dampingRatio = 0.68f, stiffness = 380f)
+                                            spring(dampingRatio = 0.78f, stiffness = 250f)
                                         )
                                     }
                                 }
@@ -641,7 +641,7 @@ fun IosShareSheetOverlay(
                                             .liquidGlass(
                                                 hazeState = null,
                                                 liquidGlassEnabled = true,
-                                                reduceDynamicBlur = false,
+                                                reduceDynamicBlur = true,
                                                 shape = CircleShape
                                             )
                                             .padding(horizontal = 10.dp, vertical = 4.dp),
@@ -685,7 +685,7 @@ fun IosShareSheetOverlay(
                             contentDescription = if (showBackInHeader) "Kembali" else "Tutup",
                             hazeState = null,
                             liquidGlassEnabled = true,
-                            reduceDynamicBlur = false,
+                            reduceDynamicBlur = true,
                             onClick = {
                                 when {
                                     isInTransferRoom -> FramrNearbyEngine.stopAll(context)
@@ -739,8 +739,7 @@ fun IosShareSheetOverlay(
                     targetState = contentKey,
                     transitionSpec = {
                         (fadeIn(tween(160)) +
-                            slideInVertically(spring(dampingRatio = 0.62f, stiffness = 360f)) { it / 14 } +
-                            scaleIn(initialScale = 0.96f, animationSpec = spring(dampingRatio = 0.62f, stiffness = 360f))) togetherWith
+                            slideInVertically(spring(dampingRatio = 0.84f, stiffness = 240f)) { it / 18 }) togetherWith
                             fadeOut(tween(110))
                     },
                     label = "shareBody"
@@ -2409,8 +2408,7 @@ fun FramrShareTabScreen(
                     targetState = subTab,
                     transitionSpec = {
                         (fadeIn(tween(180)) +
-                            slideInVertically(spring(dampingRatio = 0.62f, stiffness = 340f)) { it / 14 } +
-                            scaleIn(initialScale = 0.96f, animationSpec = spring(dampingRatio = 0.62f, stiffness = 360f))) togetherWith
+                            slideInVertically(spring(dampingRatio = 0.84f, stiffness = 240f)) { it / 18 }) togetherWith
                             (fadeOut(tween(130)) +
                                 slideOutVertically(tween(130)) { -it / 22 })
                     },
@@ -2536,7 +2534,7 @@ fun FramrShareTabScreen(
                                         .liquidGlass(
                                             hazeState = null,
                                             liquidGlassEnabled = true,
-                                            reduceDynamicBlur = false,
+                                            reduceDynamicBlur = true,
                                             shape = CircleShape
                                         )
                                         .padding(horizontal = 14.dp, vertical = 6.dp)

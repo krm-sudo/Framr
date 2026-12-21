@@ -11,6 +11,11 @@ import android.os.Environment
 import android.os.StatFs
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import com.app.framr.ui.components.LocalLiquidBackdrop
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
@@ -163,11 +168,14 @@ fun FramrProfileAvatar(
         }
     }
     val initials = remember(name) {
-        val parts = name.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+        val cleanWords = name.trim()
+            .split(Regex("\\s+"))
+            .map { w -> w.filter { it.isLetter() } }
+            .filter { it.isNotBlank() }
         when {
-            parts.size >= 2 -> "${parts[0].first().uppercaseChar()}${parts[1].first().uppercaseChar()}"
-            parts.size == 1 -> parts[0].take(2).uppercase(Locale.getDefault())
-            else -> ""
+            cleanWords.size >= 2 -> "${cleanWords[0].first().uppercaseChar()}${cleanWords[1].first().uppercaseChar()}"
+            cleanWords.size == 1 -> cleanWords[0].take(2).uppercase(Locale.getDefault())
+            else -> name.filter { it.isLetterOrDigit() }.take(2).uppercase(Locale.getDefault())
         }
     }
 
@@ -370,7 +378,7 @@ fun IosProfileSheetOverlay(
     }
 
     fun openEditProfile() {
-        nameDraft = settings.profileName
+        nameDraft = settings.profileName.ifBlank { FramrNearbyEngine.deviceAlias }
         step = ProfileSheetStep.EDIT_PROFILE
     }
 
@@ -465,6 +473,7 @@ fun IosProfileSheetOverlay(
         }
     }
 
+    CompositionLocalProvider(LocalLiquidBackdrop provides null) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -472,8 +481,8 @@ fun IosProfileSheetOverlay(
     ) {
         AnimatedVisibility(
             visible = visible,
-            enter = fadeIn(tween(180)),
-            exit = fadeOut(tween(150)),
+            enter = fadeIn(tween(240)),
+            exit = fadeOut(tween(190)),
             modifier = Modifier.fillMaxSize()
         ) {
             Box(
@@ -487,28 +496,33 @@ fun IosProfileSheetOverlay(
             )
         }
 
-        // Real iOS 26 jelly bouncy entrance (dampingRatio = 0.60f, scale pop + slide)
+        // Silky, weighted iOS 26 liquid sheet presentation (gentle settle, zero jittery wobble)
         AnimatedVisibility(
             visible = visible,
             enter = slideInVertically(
-                initialOffsetY = { (it * 0.85f).toInt() },
-                animationSpec = spring(dampingRatio = 0.60f, stiffness = 310f)
-            ) + scaleIn(
-                initialScale = 0.94f,
-                animationSpec = spring(dampingRatio = 0.58f, stiffness = 340f)
-            ) + fadeIn(tween(140)),
+                initialOffsetY = { it },
+                animationSpec = spring(dampingRatio = 0.80f, stiffness = 210f)
+            ) + fadeIn(tween(220)),
             exit = slideOutVertically(
                 targetOffsetY = { it },
-                animationSpec = tween(190, easing = FastOutLinearInEasing)
-            ) + fadeOut(tween(140)),
+                animationSpec = tween(240, easing = FastOutSlowInEasing)
+            ) + fadeOut(tween(180)),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .fillMaxHeight(0.90f)
+                .wrapContentHeight()
         ) {
+            val isExpandedStep = step == ProfileSheetStep.PICKER || step == ProfileSheetStep.ADJUST
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillMaxWidth()
+                    .then(
+                        if (isExpandedStep) Modifier.fillMaxHeight(0.84f)
+                        else Modifier.wrapContentHeight().heightIn(max = 760.dp)
+                    )
+                    .animateContentSize(
+                        animationSpec = spring(dampingRatio = 0.84f, stiffness = 220f)
+                    )
                     .graphicsLayer {
                         translationY = dragOffsetY.value.coerceAtLeast(0f)
                     }
@@ -539,7 +553,7 @@ fun IosProfileSheetOverlay(
                                         scope.launch {
                                             dragOffsetY.animateTo(
                                                 0f,
-                                                spring(dampingRatio = 0.54f, stiffness = 360f)
+                                                spring(dampingRatio = 0.78f, stiffness = 250f)
                                             )
                                         }
                                     }
@@ -548,7 +562,7 @@ fun IosProfileSheetOverlay(
                                     scope.launch {
                                         dragOffsetY.animateTo(
                                             0f,
-                                            spring(dampingRatio = 0.54f, stiffness = 360f)
+                                            spring(dampingRatio = 0.78f, stiffness = 250f)
                                         )
                                     }
                                 }
@@ -616,19 +630,18 @@ fun IosProfileSheetOverlay(
                     transitionSpec = {
                         val goingForward = targetState.ordinal >= initialState.ordinal
                         val enterSlide = slideInHorizontally(
-                            animationSpec = spring(dampingRatio = 0.68f, stiffness = 360f)
-                        ) { fullWidth -> if (goingForward) (fullWidth * 0.24f).toInt() else -(fullWidth * 0.24f).toInt() }
+                            animationSpec = spring(dampingRatio = 0.84f, stiffness = 240f)
+                        ) { fullWidth -> if (goingForward) (fullWidth * 0.18f).toInt() else -(fullWidth * 0.18f).toInt() }
                         val exitSlide = slideOutHorizontally(
-                            animationSpec = tween(160, easing = FastOutSlowInEasing)
-                        ) { fullWidth -> if (goingForward) -(fullWidth * 0.14f).toInt() else (fullWidth * 0.14f).toInt() }
-                        (fadeIn(tween(160)) + enterSlide +
-                            scaleIn(initialScale = 0.96f, animationSpec = spring(dampingRatio = 0.66f, stiffness = 380f))) togetherWith
-                            (fadeOut(tween(120, easing = FastOutLinearInEasing)) + exitSlide)
+                            animationSpec = tween(200, easing = FastOutSlowInEasing)
+                        ) { fullWidth -> if (goingForward) -(fullWidth * 0.10f).toInt() else (fullWidth * 0.10f).toInt() }
+                        (fadeIn(tween(200)) + enterSlide) togetherWith
+                            (fadeOut(tween(150, easing = FastOutSlowInEasing)) + exitSlide)
                     },
                     label = "profileSheetBody",
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f)
+                        .then(if (isExpandedStep) Modifier.weight(1f) else Modifier.wrapContentHeight())
                 ) { activeStep ->
                     when (activeStep) {
                         ProfileSheetStep.ADJUST -> {
@@ -762,17 +775,17 @@ fun IosProfileSheetOverlay(
                             val badgeBorder = if (isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.10f)
                             Column(
                                 modifier = Modifier
-                                    .fillMaxSize()
+                                    .fillMaxWidth()
+                                    .wrapContentHeight()
                                     .verticalScroll(rememberScrollState())
-                                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                                    .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 18.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Spacer(Modifier.height(8.dp))
-                                // Large Avatar with clean dark pencil badge -> opens photo picker & cropper
+                                // Compact Hero Avatar with dark pencil badge -> opens photo picker & cropper
                                 Box(
                                     modifier = Modifier
-                                        .size(104.dp)
-                                        .liquidElasticInteractive(maxDragDp = 6.dp) {
+                                        .size(96.dp)
+                                        .liquidElasticInteractive(maxDragDp = 5.dp) {
                                             step = ProfileSheetStep.PICKER
                                         },
                                     contentAlignment = Alignment.Center
@@ -781,13 +794,13 @@ fun IosProfileSheetOverlay(
                                         name = nameDraft.ifBlank { effectiveName },
                                         avatarPath = settings.profileAvatarPath,
                                         avatarVersion = settings.profileAvatarVersion,
-                                        size = 98.dp,
+                                        size = 90.dp,
                                         borderColor = if (isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.08f)
                                     )
                                     Box(
                                         modifier = Modifier
                                             .align(Alignment.BottomEnd)
-                                            .size(30.dp)
+                                            .size(28.dp)
                                             .clip(CircleShape)
                                             .background(badgeFill)
                                             .border(1.2.dp, badgeBorder, CircleShape),
@@ -797,21 +810,79 @@ fun IosProfileSheetOverlay(
                                             imageVector = Icons.Rounded.Edit,
                                             contentDescription = if (isId) "Ubah Foto" else "Change Photo",
                                             tint = onBg,
-                                            modifier = Modifier.size(15.dp)
+                                            modifier = Modifier.size(14.dp)
                                         )
                                     }
                                 }
 
-                                Spacer(Modifier.height(24.dp))
+                                Spacer(Modifier.height(12.dp))
 
-                                // Clean borderless filled iOS 26 rounded input
+                                // Compact photo action pills (dense iOS 26 style)
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .liquidElasticInteractive(maxDragDp = 4.dp) {
+                                                step = ProfileSheetStep.PICKER
+                                            }
+                                            .liquidGlass(
+                                                hazeState = null,
+                                                liquidGlassEnabled = settings.liquidGlassEnabled,
+                                                reduceDynamicBlur = true,
+                                                shape = CircleShape
+                                            )
+                                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = if (isId) "Pilih Foto" else "Choose Photo",
+                                            color = ProfileIosBlue,
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                    if (hasCustomAvatar) {
+                                        Box(
+                                            modifier = Modifier
+                                                .liquidElasticInteractive(maxDragDp = 4.dp) {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    val oldPath = settings.profileAvatarPath
+                                                    scope.launch(Dispatchers.IO) {
+                                                        runCatching { File(oldPath).delete() }
+                                                    }
+                                                    onClearProfileAvatar()
+                                                }
+                                                .liquidGlass(
+                                                    hazeState = null,
+                                                    liquidGlassEnabled = settings.liquidGlassEnabled,
+                                                    reduceDynamicBlur = true,
+                                                    shape = CircleShape
+                                                )
+                                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = if (isId) "Pakai Inisial" else "Use Initials",
+                                                color = Color(0xFFFF453A),
+                                                fontSize = 13.5.sp,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Spacer(Modifier.height(18.dp))
+
+                                // Clean iOS 26 grouped input field (compact & crisp)
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(52.dp)
-                                        .clip(RoundedCornerShape(15.dp))
+                                        .height(50.dp)
+                                        .clip(RoundedCornerShape(14.dp))
                                         .background(inputFill)
-                                        .padding(horizontal = 18.dp),
+                                        .padding(horizontal = 16.dp),
                                     contentAlignment = Alignment.CenterStart
                                 ) {
                                     if (nameDraft.isEmpty()) {
@@ -828,7 +899,7 @@ fun IosProfileSheetOverlay(
                                         singleLine = true,
                                         textStyle = TextStyle(
                                             color = onBg,
-                                            fontSize = 16.5.sp,
+                                            fontSize = 16.sp,
                                             fontWeight = FontWeight.SemiBold
                                         ),
                                         cursorBrush = SolidColor(ProfileIosBlue),
@@ -844,35 +915,14 @@ fun IosProfileSheetOverlay(
                                     )
                                 }
 
-                                if (hasCustomAvatar) {
-                                    Spacer(Modifier.height(14.dp))
-                                    Text(
-                                        text = if (isId) "Pakai foto awal" else "Use default photo",
-                                        color = Color(0xFFFF453A),
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .bouncyClickable(pressedScale = 0.94f) {
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                val oldPath = settings.profileAvatarPath
-                                                scope.launch(Dispatchers.IO) {
-                                                    runCatching { File(oldPath).delete() }
-                                                }
-                                                onClearProfileAvatar()
-                                            }
-                                            .padding(horizontal = 14.dp, vertical = 6.dp)
-                                    )
-                                }
+                                Spacer(Modifier.height(16.dp))
 
-                                Spacer(Modifier.height(22.dp))
-
-                                // Full-width rounded pill Simpan button with liquidElasticInteractive bounce
+                                // Full-width rounded pill Simpan button
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(52.dp)
-                                        .liquidElasticInteractive(maxDragDp = 6.dp) {
+                                        .height(50.dp)
+                                        .liquidElasticInteractive(maxDragDp = 5.dp) {
                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                             onSaveProfileName(nameDraft.trim())
                                             step = ProfileSheetStep.MAIN
@@ -884,7 +934,7 @@ fun IosProfileSheetOverlay(
                                     Text(
                                         text = if (isId) "Simpan" else "Save",
                                         color = Color.White,
-                                        fontSize = 16.5.sp,
+                                        fontSize = 16.sp,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                 }
@@ -896,9 +946,10 @@ fun IosProfileSheetOverlay(
                             val badgeBorder = if (isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.10f)
                             Column(
                                 modifier = Modifier
-                                    .fillMaxSize()
+                                    .fillMaxWidth()
+                                    .wrapContentHeight()
                                     .verticalScroll(rememberScrollState())
-                                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                                    .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 14.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 // Hero Avatar (tap opens clean Edit Profil view)
@@ -1151,6 +1202,7 @@ fun IosProfileSheetOverlay(
                 }
             }
         }
+    }
     }
 }
 

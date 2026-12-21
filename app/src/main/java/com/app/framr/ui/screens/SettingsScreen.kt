@@ -1354,7 +1354,7 @@ internal fun <T> BouncySegmentedRow(
 
     val animatedIndex by animateFloatAsState(
         targetValue = selectedIndex,
-        animationSpec = spring(dampingRatio = 0.58f, stiffness = 360f),
+        animationSpec = spring(dampingRatio = 0.74f, stiffness = 260f),
         label = "segmentSpring"
     )
 
