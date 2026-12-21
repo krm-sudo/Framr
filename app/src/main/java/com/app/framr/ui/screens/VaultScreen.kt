@@ -141,6 +141,7 @@ fun VaultScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
+        val uniqueVaultItems = remember(items) { items.distinctBy { it.vaultPath } }
         LazyVerticalGrid(
             columns = GridCells.Fixed(3),
             modifier = Modifier
@@ -186,7 +187,7 @@ fun VaultScreen(
                     }
                 }
             } else {
-                itemsIndexed(items.distinctBy { it.vaultPath }, key = { _, it -> it.vaultPath }) { index, item ->
+                itemsIndexed(uniqueVaultItems, key = { _, it -> it.vaultPath }, contentType = { _, _ -> "vault_tile" }) { index, item ->
                     val isSelected = item.vaultPath in selectedPaths
                     val scale by animateFloatAsState(
                         targetValue = if (isSelected) 0.90f else 1f,

@@ -149,6 +149,7 @@ fun TrashScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
+        val uniqueTrashItems = remember(items) { items.distinctBy { it.trashPath } }
         LazyVerticalGrid(
             columns = GridCells.Fixed(3),
             modifier = Modifier
@@ -194,7 +195,7 @@ fun TrashScreen(
                     }
                 }
             } else {
-                items(items.distinctBy { it.trashPath }, key = { it.trashPath }) { item ->
+                items(uniqueTrashItems, key = { it.trashPath }, contentType = { "trash_tile" }) { item ->
                     val isSelected = item.trashPath in selectedPaths
                     val scale by animateFloatAsState(
                         targetValue = if (isSelected) 0.90f else 1f,

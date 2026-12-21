@@ -703,8 +703,7 @@ fun IosShareSheetOverlay(
                                 }
                             },
                             size = 44.dp,
-                            iconSize = if (showBackInHeader) 22.dp else 21.dp,
-                            iconTintOverride = if (showBackInHeader) ShareBlue else null
+                            iconSize = if (showBackInHeader) 22.dp else 21.dp
                         )
                     }
                 }
@@ -998,15 +997,17 @@ private fun IosMainShareBody(
             .animateContentSize(spring(dampingRatio = 0.84f, stiffness = 360f))
             .verticalScroll(rememberScrollState())
     ) {
-        if (displayCarousel.isNotEmpty()) {
+        val uniqueCarousel = remember(displayCarousel) { displayCarousel.distinctBy { it.path } }
+        if (uniqueCarousel.isNotEmpty()) {
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 18.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 items(
-                    items = displayCarousel.distinctBy { it.path },
-                    key = { it.path }
+                    items = uniqueCarousel,
+                    key = { it.path },
+                    contentType = { "share_carousel_card" }
                 ) { item ->
                     val isChecked = item.path in selectedPaths
                     val cardScale by animateFloatAsState(
@@ -2351,18 +2352,6 @@ fun FramrShareTabScreen(
         derivedStateOf { recentPool.filter { it.path in pickedPaths } }
     }
 
-    // Gentle AirDrop breathing pulse animation
-    val pulseAnim = rememberInfiniteTransition(label = "airdropHeroPulse")
-    val pulsePhaseState = pulseAnim.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(2200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "pulsePhase"
-    )
-
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -2448,6 +2437,17 @@ fun FramrShareTabScreen(
                     modifier = Modifier.fillMaxWidth().weight(1f)
                 ) { activeSub ->
                     if (activeSub == 0) {
+                        // Scoped to Terima tab only — zero wasted frame ticks on Kirim grid or transfer room
+                        val pulseAnim = rememberInfiniteTransition(label = "airdropHeroPulse")
+                        val pulsePhaseState = pulseAnim.animateFloat(
+                            initialValue = 0f,
+                            targetValue = 1f,
+                            animationSpec = infiniteRepeatable(
+                                animation = tween(2200, easing = FastOutSlowInEasing),
+                                repeatMode = RepeatMode.Restart
+                            ),
+                            label = "pulsePhase"
+                        )
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
