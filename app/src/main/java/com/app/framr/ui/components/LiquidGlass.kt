@@ -286,17 +286,17 @@ fun Modifier.bouncyClickable(
     val targetY = if (pressed && enabled) (pressedScale - 0.025f).coerceAtLeast(0.78f) else 1f
     val scaleXAnim by animateFloatAsState(
         targetValue = targetX,
-        animationSpec = spring(dampingRatio = 0.40f, stiffness = 330f),
+        animationSpec = spring(dampingRatio = 0.56f, stiffness = 420f),
         label = "liquidBounceX"
     )
     val scaleYAnim by animateFloatAsState(
         targetValue = targetY,
-        animationSpec = spring(dampingRatio = 0.38f, stiffness = 310f),
+        animationSpec = spring(dampingRatio = 0.54f, stiffness = 390f),
         label = "liquidBounceY"
     )
     val pressAlpha by animateFloatAsState(
-        targetValue = if (pressed && enabled) 0.90f else 1f,
-        animationSpec = tween(durationMillis = if (pressed) 80 else 200),
+        targetValue = if (pressed && enabled) 0.88f else 1f,
+        animationSpec = spring(dampingRatio = 0.88f, stiffness = 620f),
         label = "bouncyAlpha"
     )
     this
@@ -1589,7 +1589,7 @@ fun FloatingGlassDock(
 
     val collapseProgress by animateFloatAsState(
         targetValue = if (isCollapsed) 1f else 0f,
-        animationSpec = if (reduceAnimation) tween(180) else spring(dampingRatio = 0.76f, stiffness = 130f),
+        animationSpec = if (reduceAnimation) tween(180) else spring(dampingRatio = 0.66f, stiffness = 220f),
         label = "dockCenterMorph"
     )
     val collapsedOrbSize = 68.dp
@@ -1617,7 +1617,7 @@ fun FloatingGlassDock(
                 .width(currentDockWidth)
                 .graphicsLayer {
                     if (!reduceAnimation && collapseProgress < 0.15f) {
-                        val s = 1f + 0.018f * pill.material
+                        val s = 1f + 0.032f * pill.material
                         scaleX = s
                         scaleY = s
                         translationX = pill.overdragDp * density.density
@@ -1899,7 +1899,7 @@ fun FloatingGlassDock(
                     }
                     .bouncyClickable(
                         enabled = !isCollapsed,
-                        pressedScale = 0.86f
+                        pressedScale = 0.84f
                     ) {
                         onSearchClick()
                     }

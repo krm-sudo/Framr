@@ -38,7 +38,7 @@ import kotlin.math.exp
 import kotlin.math.sign
 
 /** Shared spring for active icon pop. */
-internal val GlassSpring = spring<Float>(dampingRatio = 0.72f, stiffness = 320f)
+internal val GlassSpring = spring<Float>(dampingRatio = 0.58f, stiffness = 390f)
 
 /**
  * Locked-120fps physics engine for the iOS 26 Liquid Glass dock capsule:
@@ -229,7 +229,7 @@ internal class GlassPillMotion(
         }
         travelActive = true
         travelPos = from
-        travelVel = velSpringPos.coerceIn(-7.0, 7.0) * 0.25
+        travelVel = velSpringPos.coerceIn(-10.0, 10.0) * 0.55
         travelFrom = from
         travelTarget = next.toDouble()
         tapTransit = abs(travelTarget - from) > 0.14
@@ -385,41 +385,41 @@ internal class GlassPillMotion(
 
     fun computeScaleX(): Float {
         if (reduceMotion) return 1f
-        val base = 1f + 0.14f * liftX
-        val stretch = (abs(velocitySmooth) * 0.022f).coerceIn(0f, 0.14f)
-        return (base / (1f - stretch)).coerceIn(0.88f, 1.32f)
+        val base = 1f + 0.19f * liftX
+        val stretch = (abs(velocitySmooth) * 0.028f).coerceIn(0f, 0.20f)
+        return (base / (1f - stretch)).coerceIn(0.86f, 1.40f)
     }
 
     fun computeScaleY(): Float {
         if (reduceMotion) return 1f
-        val base = 1f + 0.13f * liftY
-        val squash = (abs(velocitySmooth) * 0.011f).coerceIn(0f, 0.068f)
-        return (base * (1f - squash)).coerceIn(0.86f, 1.24f)
+        val base = 1f + 0.17f * liftY
+        val squash = (abs(velocitySmooth) * 0.014f).coerceIn(0f, 0.095f)
+        return (base * (1f - squash)).coerceIn(0.83f, 1.28f)
     }
 
     private companion object {
-        // Critically-damped horizontal slide (dampingRatio = 1.0 -> snappy, zero overshoot)
-        const val TRAVEL_STIFFNESS = 820.0
-        const val TRAVEL_DAMPING = 57.27
+        // iOS 26 under-damped horizontal slide (dampingRatio ~0.67 -> juicy single overshoot)
+        const val TRAVEL_STIFFNESS = 420.0
+        const val TRAVEL_DAMPING = 27.5
 
-        // Under-damped velocity spring (dampingRatio ~0.55 -> silky elastic drag deformation)
-        const val VEL_SPRING_STIFFNESS = 320.0
-        const val VEL_SPRING_DAMPING = 19.7
+        // Under-damped velocity spring (dampingRatio ~0.57 -> silky elastic drag deformation)
+        const val VEL_SPRING_STIFFNESS = 360.0
+        const val VEL_SPRING_DAMPING = 21.8
 
-        // Subtly under-damped dual-axis lift/return (X ~0.66, Y ~0.75 -> 1 clean rebound back to dock)
-        const val LIFT_STIFFNESS = 320.0
-        const val LIFT_DAMPING_X = 23.6
-        const val LIFT_DAMPING_Y = 26.8
+        // Subtly under-damped dual-axis lift/return (X ~0.60, Y ~0.68 -> 1 crisp jelly rebound)
+        const val LIFT_STIFFNESS = 370.0
+        const val LIFT_DAMPING_X = 23.2
+        const val LIFT_DAMPING_Y = 26.0
 
         // Fast critically-damped optical glass material fade
-        const val MATERIAL_STIFFNESS = 1100.0
-        const val MATERIAL_DAMPING = 66.33
+        const val MATERIAL_STIFFNESS = 1050.0
+        const val MATERIAL_DAMPING = 64.8
 
-        const val TAP_HANDOVER_PROGRESS = 0.78
-        const val HANDOVER_TAU = 0.020
-        const val GLASS_RETURN_TAU = 0.040
-        const val FOLLOW_TAU = 0.024
-        const val MAX_OVERDRAG_DP = 4.0
+        const val TAP_HANDOVER_PROGRESS = 0.72
+        const val HANDOVER_TAU = 0.018
+        const val GLASS_RETURN_TAU = 0.045
+        const val FOLLOW_TAU = 0.022
+        const val MAX_OVERDRAG_DP = 7.5
 
         fun springStep(
             x: Double,

@@ -2229,7 +2229,7 @@ fun FramrShareTabScreen(
 
                             Spacer(Modifier.height(14.dp))
 
-                            AnimatedVisibility(
+                            androidx.compose.animation.AnimatedVisibility(
                                 visible = !readiness.isReady,
                                 enter = fadeIn(tween(200)) + slideInVertically(spring(dampingRatio = 0.85f, stiffness = 360f)) { it / 6 },
                                 exit = fadeOut(tween(150)) + slideOutVertically(tween(150)) { -it / 6 }
@@ -2360,7 +2360,7 @@ fun FramrShareTabScreen(
                                 }
                             }
 
-                            AnimatedVisibility(
+                            androidx.compose.animation.AnimatedVisibility(
                                 visible = pickedItems.isNotEmpty(),
                                 enter = fadeIn(tween(180)) + slideInVertically(spring(dampingRatio = 0.78f, stiffness = 420f)) { it / 2 },
                                 exit = fadeOut(tween(140)) + slideOutVertically(tween(140)) { it / 2 },
