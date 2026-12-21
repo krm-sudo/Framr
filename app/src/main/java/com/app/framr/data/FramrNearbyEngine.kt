@@ -142,8 +142,13 @@ object FramrNearbyEngine {
     private val _state = MutableStateFlow(FramrNearbyState())
     val state: StateFlow<FramrNearbyState> = _state.asStateFlow()
 
+    @Volatile
+    var customDeviceName: String? = null
+
     val deviceAlias: String
         get() {
+            val custom = customDeviceName?.trim().orEmpty()
+            if (custom.isNotEmpty()) return custom
             val model = Build.MODEL?.trim().orEmpty()
             return if (model.isNotEmpty()) "Framr ($model)" else "Framr Android"
         }

@@ -374,7 +374,7 @@ internal class GlassPillMotion(
         velocitySmooth = if (reduceMotion) 0f else velSpringPos.toFloat()
         glassPresence = (1.0 - handover).coerceIn(0.0, 1.0).toFloat()
         overdragDp = if (reduceMotion) 0f else overdragPos.toFloat()
-        isGlassActive = (dragging || isPressing || tapTransit || (glassPresence > 0.04f && material > 0.04f)) && !reduceMotion
+        isGlassActive = (lifted || tapTransit || (glassPresence > 0.04f && material > 0.04f)) && !reduceMotion
     }
 
     private fun travelProgress(): Double {

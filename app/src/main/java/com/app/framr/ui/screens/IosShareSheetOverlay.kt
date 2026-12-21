@@ -1973,6 +1973,10 @@ private fun formatShareSize(bytes: Long): String {
 @Composable
 fun FramrShareTabScreen(
     mediaItems: List<MediaItem>,
+    profileName: String = "",
+    profileAvatarPath: String = "",
+    profileAvatarVersion: Long = 0L,
+    onOpenProfile: () -> Unit = {},
     onSendSelected: (List<MediaItem>) -> Unit,
     onFilesReceived: () -> Unit = {}
 ) {
@@ -2021,9 +2025,15 @@ fun FramrShareTabScreen(
         readiness = FramrNearbyEngine.checkReadiness(context)
     }
 
-    LaunchedEffect(subTab, readiness.isReady) {
+    LaunchedEffect(subTab, readiness.isReady, profileName) {
+        FramrNearbyEngine.customDeviceName = profileName.trim().ifEmpty { null }
         if (subTab == 0 && readiness.isReady) {
-            FramrNearbyEngine.startReceiving(context, onFilesReceived)
+            val activeTransfer = nearbyState.phase == NearbyTransferPhase.CONNECTING ||
+                nearbyState.phase == NearbyTransferPhase.WAITING_APPROVAL ||
+                nearbyState.phase == NearbyTransferPhase.TRANSFERRING
+            if (!activeTransfer) {
+                FramrNearbyEngine.startReceiving(context, onFilesReceived)
+            }
         } else if (subTab != 0) {
             FramrNearbyEngine.stopAll(context)
         }
@@ -2065,13 +2075,29 @@ fun FramrShareTabScreen(
         ) {
             Column(modifier = Modifier.padding(horizontal = 18.dp)) {
                 Spacer(Modifier.height(14.dp))
-                Text(
-                    text = strings.tabShare,
-                    color = onBg,
-                    fontSize = 34.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.6).sp
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = strings.tabShare,
+                        color = onBg,
+                        fontSize = 34.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.6).sp
+                    )
+                    FramrProfileAvatar(
+                        name = profileName,
+                        avatarPath = profileAvatarPath,
+                        avatarVersion = profileAvatarVersion,
+                        size = 36.dp,
+                        borderColor = if (isDark) Color.White.copy(alpha = 0.20f) else Color.Black.copy(alpha = 0.10f),
+                        modifier = Modifier.bouncyClickable(pressedScale = 0.88f) {
+                            onOpenProfile()
+                        }
+                    )
+                }
                 Spacer(Modifier.height(12.dp))
 
                 if (!isInTransferRoom) {
@@ -2152,14 +2178,17 @@ fun FramrShareTabScreen(
                                 .padding(bottom = 118.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            // Apple iOS 26 AirDrop Hero Identity Card (keeps screen alive even before permissions are enabled!)
+                            // Apple iOS 26 AirDrop Hero Identity Card connected to user Profile
                             val heroTint = if (readiness.isReady) ShareGreen else ShareBlue
+                            val effectiveAlias = profileName.trim().ifEmpty { FramrNearbyEngine.deviceAlias }
+                            val hasCustomIdentity = profileName.isNotBlank() || profileAvatarPath.isNotBlank()
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(24.dp))
                                     .background(groupBg)
-                                    .padding(vertical = 26.dp, horizontal = 18.dp),
+                                    .bouncyClickable(pressedScale = 0.985f) { onOpenProfile() }
+                                    .padding(vertical = 24.dp, horizontal = 18.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Box(
@@ -2185,32 +2214,42 @@ fun FramrShareTabScreen(
                                             .clip(CircleShape)
                                             .background(heroTint.copy(alpha = 0.10f))
                                     )
-                                    Box(
-                                        modifier = Modifier
-                                            .size(56.dp)
-                                            .clip(CircleShape)
-                                            .background(
-                                                Brush.verticalGradient(
-                                                    if (readiness.isReady) {
-                                                        listOf(Color(0xFF4CD964), Color(0xFF28CD41))
-                                                    } else {
-                                                        listOf(Color(0xFF38B6FF), Color(0xFF007AFF))
-                                                    }
-                                                )
-                                            ),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.WifiTethering,
-                                            contentDescription = null,
-                                            tint = Color.White,
-                                            modifier = Modifier.size(28.dp)
+                                    if (hasCustomIdentity) {
+                                        FramrProfileAvatar(
+                                            name = effectiveAlias,
+                                            avatarPath = profileAvatarPath,
+                                            avatarVersion = profileAvatarVersion,
+                                            size = 62.dp,
+                                            borderColor = heroTint
                                         )
+                                    } else {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(56.dp)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    Brush.verticalGradient(
+                                                        if (readiness.isReady) {
+                                                            listOf(Color(0xFF4CD964), Color(0xFF28CD41))
+                                                        } else {
+                                                            listOf(Color(0xFF38B6FF), Color(0xFF007AFF))
+                                                        }
+                                                    )
+                                                ),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.WifiTethering,
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(28.dp)
+                                            )
+                                        }
                                     }
                                 }
                                 Spacer(Modifier.height(14.dp))
                                 Text(
-                                    text = FramrNearbyEngine.deviceAlias,
+                                    text = effectiveAlias,
                                     color = onBg,
                                     fontSize = 18.sp,
                                     fontWeight = FontWeight.Bold
@@ -2225,6 +2264,20 @@ fun FramrShareTabScreen(
                                     color = muted,
                                     fontSize = 13.sp
                                 )
+                                Spacer(Modifier.height(10.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(subtleBg)
+                                        .padding(horizontal = 12.dp, vertical = 5.dp)
+                                ) {
+                                    Text(
+                                        text = if (isId) "Ubah Profil" else "Edit Profile",
+                                        color = ShareBlue,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
                             }
 
                             Spacer(Modifier.height(14.dp))

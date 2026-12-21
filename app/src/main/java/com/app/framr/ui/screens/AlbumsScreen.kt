@@ -77,6 +77,10 @@ fun AlbumsScreen(
     albums: List<AlbumFolder>,
     smartCategories: List<SmartCategory> = emptyList(),
     pinnedAlbums: Set<String> = emptySet(),
+    profileName: String = "",
+    profileAvatarPath: String = "",
+    profileAvatarVersion: Long = 0L,
+    onOpenProfile: () -> Unit = {},
     onAlbumClick: (AlbumFolder) -> Unit,
     onSmartCategoryClick: (SmartCategory) -> Unit = {},
     onTogglePinAlbum: (AlbumFolder) -> Unit = {},
@@ -108,12 +112,15 @@ fun AlbumsScreen(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // iOS 26 Collections Large Title Header
+        // iOS 26 Collections Large Title Header + Top-Right Profile Avatar
         item(span = { GridItemSpan(2) }, contentType = "header") {
-            Column(
+            Row(
                 modifier = Modifier
+                    .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(top = 14.dp, bottom = 2.dp)
+                    .padding(top = 14.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
                     text = strings.collectionsTitle,
@@ -121,6 +128,16 @@ fun AlbumsScreen(
                     fontWeight = FontWeight.Bold,
                     letterSpacing = (-0.7).sp,
                     color = MaterialTheme.colorScheme.onBackground
+                )
+                FramrProfileAvatar(
+                    name = profileName,
+                    avatarPath = profileAvatarPath,
+                    avatarVersion = profileAvatarVersion,
+                    size = 36.dp,
+                    borderColor = if (isDark) Color.White.copy(alpha = 0.20f) else Color.Black.copy(alpha = 0.10f),
+                    modifier = Modifier.bouncyClickable(pressedScale = 0.88f) {
+                        onOpenProfile()
+                    }
                 )
             }
         }

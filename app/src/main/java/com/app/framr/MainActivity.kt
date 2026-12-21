@@ -128,6 +128,8 @@ import com.app.framr.ui.screens.LanguageScreen
 import com.app.framr.ui.screens.LibraryGrid
 import com.app.framr.ui.screens.SearchOverlay
 import com.app.framr.ui.screens.FramrShareTabScreen
+import com.app.framr.data.FramrNearbyEngine
+import com.app.framr.ui.screens.IosProfileSheetOverlay
 import com.app.framr.ui.screens.IosShareSheetOverlay
 import com.app.framr.ui.screens.SettingsScreen
 import com.app.framr.ui.screens.SwipeFilter
@@ -593,6 +595,10 @@ private fun FramrRoot(
     }
 
     var showShareSheet by remember { mutableStateOf(false) }
+    var showProfileSheet by remember { mutableStateOf(false) }
+    LaunchedEffect(settings.profileName) {
+        FramrNearbyEngine.customDeviceName = settings.profileName.ifBlank { null }
+    }
     var shareSheetInitialItems by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
     var shareSheetPool by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
     var shareSheetStartReceive by remember { mutableStateOf(false) }
@@ -843,6 +849,10 @@ private fun FramrRoot(
                             albums = albums,
                             smartCategories = smartCategories,
                             pinnedAlbums = settings.pinnedAlbums,
+                            profileName = settings.profileName,
+                            profileAvatarPath = settings.profileAvatarPath,
+                            profileAvatarVersion = settings.profileAvatarVersion,
+                            onOpenProfile = { showProfileSheet = true },
                             onAlbumClick = { album ->
                                 selectedPaths = emptySet()
                                 forceSelectionMode = false
@@ -880,6 +890,10 @@ private fun FramrRoot(
                                 ) {
                                     FramrShareTabScreen(
                                         mediaItems = mediaItems,
+                                        profileName = settings.profileName,
+                                        profileAvatarPath = settings.profileAvatarPath,
+                                        profileAvatarVersion = settings.profileAvatarVersion,
+                                        onOpenProfile = { showProfileSheet = true },
                                         onSendSelected = { picked ->
                                             shareSheetInitialItems = picked
                                             shareSheetPool = mediaItems
@@ -1186,7 +1200,7 @@ private fun FramrRoot(
         }
 
         // Bottom Floating Bar: Hidden in selection mode (all selection actions live in top-right '...' menu)
-        val showBottomDock = !showTrash && !showVault && !showHdManager && !showSwipeCleaner && !showSearch && !showShareSheet && viewerItems == null && editingItem == null && selectedPaths.isEmpty() && !forceSelectionMode
+        val showBottomDock = !showTrash && !showVault && !showHdManager && !showSwipeCleaner && !showSearch && !showShareSheet && !showProfileSheet && viewerItems == null && editingItem == null && selectedPaths.isEmpty() && !forceSelectionMode
 
         AnimatedVisibility(
             visible = showBottomDock,
@@ -1684,6 +1698,37 @@ private fun FramrRoot(
                 scope.launch { reloadAll(includeDeepScan = false) }
             },
             onDismiss = { showShareSheet = false }
+        )
+
+        IosProfileSheetOverlay(
+            visible = showProfileSheet,
+            settings = settings,
+            mediaItems = mediaItems,
+            trashCount = trashItems.size,
+            onSaveProfileName = { newName ->
+                scope.launch { prefs.setProfileName(newName) }
+            },
+            onSaveProfileAvatar = { path, version ->
+                scope.launch { prefs.setProfileAvatar(path, version) }
+            },
+            onClearProfileAvatar = {
+                scope.launch { prefs.setProfileAvatar("", 0L) }
+            },
+            onToggleLiquidGlass = { enabled ->
+                scope.launch { prefs.setLiquidGlassEnabled(enabled) }
+            },
+            onToggleReduceAnimation = { enabled ->
+                scope.launch { prefs.setReduceAnimation(enabled) }
+            },
+            onOpenVault = {
+                if (settings.appLockType == AppLockType.CUSTOM_PIN && settings.appLockPinHash.isNotBlank()) {
+                    showVaultPinOverlay = true
+                } else {
+                    activity.authenticateVault { showVault = true }
+                }
+            },
+            onOpenTrash = { showTrash = true },
+            onDismiss = { showProfileSheet = false }
         )
 
         // App Lock Settings Liquid Glass Modal

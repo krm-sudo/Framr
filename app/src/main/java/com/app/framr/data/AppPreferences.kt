@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -60,7 +61,10 @@ data class FramrSettings(
     val pinnedAlbums: Set<String> = emptySet(),
     val appLockType: AppLockType = AppLockType.NONE,
     val appLockPinHash: String = "",
-    val appLockBiometricForPin: Boolean = true
+    val appLockBiometricForPin: Boolean = true,
+    val profileName: String = "",
+    val profileAvatarPath: String = "",
+    val profileAvatarVersion: Long = 0L
 )
 
 class AppPreferences(private val context: Context) {
@@ -81,6 +85,9 @@ class AppPreferences(private val context: Context) {
         val APP_LOCK_TYPE = stringPreferencesKey("app_lock_type")
         val APP_LOCK_PIN_HASH = stringPreferencesKey("app_lock_pin_hash")
         val APP_LOCK_BIOMETRIC_FOR_PIN = booleanPreferencesKey("app_lock_biometric_for_pin")
+        val PROFILE_NAME = stringPreferencesKey("profile_name")
+        val PROFILE_AVATAR_PATH = stringPreferencesKey("profile_avatar_path")
+        val PROFILE_AVATAR_VERSION = longPreferencesKey("profile_avatar_version")
     }
 
     val settingsFlow: Flow<FramrSettings> = context.dataStore.data.map { prefs ->
@@ -100,7 +107,10 @@ class AppPreferences(private val context: Context) {
             pinnedAlbums = prefs[Keys.PINNED_ALBUMS] ?: emptySet(),
             appLockType = prefs[Keys.APP_LOCK_TYPE]?.let { runCatching { AppLockType.valueOf(it) }.getOrNull() } ?: AppLockType.NONE,
             appLockPinHash = prefs[Keys.APP_LOCK_PIN_HASH] ?: "",
-            appLockBiometricForPin = prefs[Keys.APP_LOCK_BIOMETRIC_FOR_PIN] ?: true
+            appLockBiometricForPin = prefs[Keys.APP_LOCK_BIOMETRIC_FOR_PIN] ?: true,
+            profileName = prefs[Keys.PROFILE_NAME] ?: "",
+            profileAvatarPath = prefs[Keys.PROFILE_AVATAR_PATH] ?: "",
+            profileAvatarVersion = prefs[Keys.PROFILE_AVATAR_VERSION] ?: 0L
         )
     }
 
@@ -212,5 +222,16 @@ class AppPreferences(private val context: Context) {
 
     suspend fun setAppLockBiometricForPin(enabled: Boolean) {
         context.dataStore.edit { it[Keys.APP_LOCK_BIOMETRIC_FOR_PIN] = enabled }
+    }
+
+    suspend fun setProfileName(name: String) {
+        context.dataStore.edit { it[Keys.PROFILE_NAME] = name.trim() }
+    }
+
+    suspend fun setProfileAvatar(path: String, version: Long) {
+        context.dataStore.edit {
+            it[Keys.PROFILE_AVATAR_PATH] = path
+            it[Keys.PROFILE_AVATAR_VERSION] = version
+        }
     }
 }
