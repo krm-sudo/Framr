@@ -3,6 +3,7 @@ package com.app.framr.data
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Process
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -66,7 +67,8 @@ object HdTaskManager {
 
     fun initOnAppStart(context: Context) {
         val appCtx = context.applicationContext
-        // Clear any stale progress notification & obsolete 68 MB AI Pro model if present
+        // Clear any stale progress notification, foreground service & obsolete 68 MB AI Pro model if present
+        HdUpscaleForegroundService.stop(appCtx)
         HdNotificationHelper.cancelProgress(appCtx)
         AiSrModelManager.cleanupObsoleteModels(appCtx)
 
@@ -176,6 +178,9 @@ object HdTaskManager {
         _state.value = startState
         persist(appCtx, startState)
 
+        // Elevate process to foreground dataSync service + bounded PARTIAL_WAKE_LOCK
+        // so Android keeps full performance CPU cores even when user switches apps or locks screen.
+        HdUpscaleForegroundService.start(appCtx, initialText, isEnglish)
         HdNotificationHelper.showProgress(
             context = appCtx,
             percent = 0,
@@ -186,6 +191,8 @@ object HdTaskManager {
         )
 
         activeJob = appScope.launch {
+            val prevPriority = runCatching { Process.getThreadPriority(Process.myTid()) }.getOrNull()
+            runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT) }
             try {
                 // Wait for any cancelled native ONNX tile from a previous run to exit cleanly
                 // so the shared OrtSession never contends and old cancellation never races this run.
@@ -275,6 +282,13 @@ object HdTaskManager {
                     persist(appCtx, failedState)
                     onFailed?.invoke()
                 }
+            } finally {
+                if (prevPriority != null) {
+                    runCatching { Process.setThreadPriority(prevPriority) }
+                }
+                if (activeRunId == myRunId) {
+                    HdUpscaleForegroundService.stop(appCtx)
+                }
             }
         }
     }
@@ -285,6 +299,7 @@ object HdTaskManager {
         activeRunId = runSeq.incrementAndGet()
         activeJob?.cancel()
         // Keep activeJob referenced until next startTask() joins it cleanly so native ONNX tiles never overlap
+        HdUpscaleForegroundService.stop(appCtx)
         HdNotificationHelper.cancelProgress(appCtx)
         val cur = _state.value
         if (cur.status == HdTaskStatus.RUNNING) {

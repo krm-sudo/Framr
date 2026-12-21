@@ -186,7 +186,7 @@ fun VaultScreen(
                     }
                 }
             } else {
-                itemsIndexed(items, key = { _, it -> it.vaultPath }) { index, item ->
+                itemsIndexed(items.distinctBy { it.vaultPath }, key = { _, it -> it.vaultPath }) { index, item ->
                     val isSelected = item.vaultPath in selectedPaths
                     val scale by animateFloatAsState(
                         targetValue = if (isSelected) 0.90f else 1f,
@@ -206,7 +206,6 @@ fun VaultScreen(
                         modifier = Modifier
                             .aspectRatio(1f)
                             .clip(RoundedCornerShape(if (isSelected) 10.dp else 3.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
                             .combinedClickable(
                                 onClick = {
                                     if (!selectionMode) {

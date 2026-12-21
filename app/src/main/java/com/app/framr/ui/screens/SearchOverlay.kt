@@ -354,7 +354,6 @@ fun SearchOverlay(
                         Box(
                             modifier = Modifier
                                 .aspectRatio(1f)
-                                .background(if (isDark) Color(0xFF18181A) else Color(0xFFEAEAEF))
                                 .clickable { onSelectItem(item, results) }
                         ) {
                             AsyncImage(

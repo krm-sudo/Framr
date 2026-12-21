@@ -78,10 +78,10 @@ object TrashManager {
         val targetDir = getTrashDir(context)
         val targetMetaFile = File(targetDir, META_HIDDEN_FILE)
 
-        val existingPersistent = parseMetaFile(targetMetaFile).toMutableList()
+        val existingPersistent = parseMetaFile(targetMetaFile).first.toMutableList()
         val existingPaths = existingPersistent.map { it.trashPath }.toMutableSet()
 
-        val legacyItems = parseMetaFile(legacyMeta)
+        val legacyItems = parseMetaFile(legacyMeta).first
         var migratedAny = false
 
         for (item in legacyItems) {
@@ -143,16 +143,33 @@ object TrashManager {
         )
     }
 
-    private fun parseMetaFile(file: File): List<TrashedItem> {
-        if (!file.exists()) return emptyList()
+    private fun dedupeItems(items: List<TrashedItem>): List<TrashedItem> {
+        val byPath = LinkedHashMap<String, TrashedItem>()
+        for (item in items) {
+            val prev = byPath[item.trashPath]
+            if (prev == null) {
+                byPath[item.trashPath] = item
+            } else {
+                val prevRecovered = prev.originalPath.contains("/Framr Restored/")
+                val curRecovered = item.originalPath.contains("/Framr Restored/")
+                if (prevRecovered && !curRecovered) {
+                    byPath[item.trashPath] = item
+                }
+            }
+        }
+        return byPath.values.toList()
+    }
+
+    private fun parseMetaFile(file: File): Pair<List<TrashedItem>, Boolean> {
+        if (!file.exists()) return emptyList<TrashedItem>() to false
         return runCatching {
             val arr = JSONArray(file.readText())
-            val list = mutableListOf<TrashedItem>()
+            val raw = mutableListOf<TrashedItem>()
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
                 val tPath = o.getString("trashPath")
                 if (File(tPath).exists()) {
-                    list.add(
+                    raw.add(
                         TrashedItem(
                             trashPath = tPath,
                             originalPath = o.getString("originalPath"),
@@ -163,13 +180,16 @@ object TrashManager {
                     )
                 }
             }
-            list
-        }.getOrDefault(emptyList())
+            val cleaned = dedupeItems(raw)
+            val neededHeal = cleaned.size != arr.length()
+            cleaned to neededHeal
+        }.getOrDefault(emptyList<TrashedItem>() to false)
     }
 
     private fun writeMetaFile(file: File, items: List<TrashedItem>) {
+        val unique = dedupeItems(items)
         val arr = JSONArray()
-        items.forEach { item ->
+        unique.forEach { item ->
             arr.put(
                 JSONObject().apply {
                     put("trashPath", item.trashPath)
@@ -187,7 +207,8 @@ object TrashManager {
         migrateLegacyIfNeeded(context)
         val dir = getTrashDir(context)
         val mFile = metaFile(context)
-        val fromMeta = parseMetaFile(mFile).toMutableList()
+        val (parsed, neededHeal) = parseMetaFile(mFile)
+        val fromMeta = parsed.toMutableList()
         val knownPaths = fromMeta.map { it.trashPath }.toMutableSet()
 
         // Self-healing scan: recover any orphaned media files inside .Framr/.trash (e.g. after reinstall)
@@ -200,10 +221,11 @@ object TrashManager {
                 }
             }
         }
-        if (recoveredAny) {
-            writeMetaFile(mFile, fromMeta)
+        val finalList = dedupeItems(fromMeta)
+        if (recoveredAny || neededHeal) {
+            writeMetaFile(mFile, finalList)
         }
-        return fromMeta.sortedByDescending { it.deletedAtMillis }
+        return finalList.sortedByDescending { it.deletedAtMillis }
     }
 
     private fun saveMeta(context: Context, items: List<TrashedItem>) {
@@ -225,6 +247,7 @@ object TrashManager {
         if (!moveFileSafely(src, dest)) return@withContext false
 
         val current = loadTrashedItems(context).toMutableList()
+        current.removeAll { it.trashPath == dest.absolutePath }
         current.add(
             TrashedItem(
                 trashPath = dest.absolutePath,

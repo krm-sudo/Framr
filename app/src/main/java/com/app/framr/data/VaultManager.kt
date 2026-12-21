@@ -80,10 +80,10 @@ object VaultManager {
         val targetDir = vaultDir(context)
         val targetMetaFile = File(targetDir, META_HIDDEN_FILE)
 
-        val existingPersistent = parseMetaFile(targetMetaFile).toMutableList()
+        val existingPersistent = parseMetaFile(targetMetaFile).first.toMutableList()
         val existingPaths = existingPersistent.map { it.vaultPath }.toMutableSet()
 
-        val legacyItems = parseMetaFile(legacyMeta)
+        val legacyItems = parseMetaFile(legacyMeta).first
         var migratedAny = false
 
         for (item in legacyItems) {
@@ -143,16 +143,33 @@ object VaultManager {
         )
     }
 
-    private fun parseMetaFile(file: File): List<VaultItem> {
-        if (!file.exists()) return emptyList()
+    private fun dedupeItems(items: List<VaultItem>): List<VaultItem> {
+        val byPath = LinkedHashMap<String, VaultItem>()
+        for (item in items) {
+            val prev = byPath[item.vaultPath]
+            if (prev == null) {
+                byPath[item.vaultPath] = item
+            } else {
+                val prevRecovered = prev.originalPath.contains("/Framr Restored/")
+                val curRecovered = item.originalPath.contains("/Framr Restored/")
+                if (prevRecovered && !curRecovered) {
+                    byPath[item.vaultPath] = item
+                }
+            }
+        }
+        return byPath.values.toList()
+    }
+
+    private fun parseMetaFile(file: File): Pair<List<VaultItem>, Boolean> {
+        if (!file.exists()) return emptyList<VaultItem>() to false
         return runCatching {
             val arr = JSONArray(file.readText())
-            val list = mutableListOf<VaultItem>()
+            val raw = mutableListOf<VaultItem>()
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
                 val vPath = o.getString("vaultPath")
                 if (File(vPath).exists()) {
-                    list.add(
+                    raw.add(
                         VaultItem(
                             vaultPath = vPath,
                             originalPath = o.getString("originalPath"),
@@ -163,13 +180,16 @@ object VaultManager {
                     )
                 }
             }
-            list
-        }.getOrDefault(emptyList())
+            val cleaned = dedupeItems(raw)
+            val neededHeal = cleaned.size != arr.length()
+            cleaned to neededHeal
+        }.getOrDefault(emptyList<VaultItem>() to false)
     }
 
     private fun writeMetaFile(file: File, items: List<VaultItem>) {
+        val unique = dedupeItems(items)
         val arr = JSONArray()
-        items.forEach { item ->
+        unique.forEach { item ->
             arr.put(
                 JSONObject().apply {
                     put("vaultPath", item.vaultPath)
@@ -187,7 +207,8 @@ object VaultManager {
         migrateLegacyIfNeeded(context)
         val dir = vaultDir(context)
         val mFile = metaFile(context)
-        val fromMeta = parseMetaFile(mFile).toMutableList()
+        val (parsed, neededHeal) = parseMetaFile(mFile)
+        val fromMeta = parsed.toMutableList()
         val knownPaths = fromMeta.map { it.vaultPath }.toMutableSet()
 
         // Self-healing scan: recover any orphaned media files inside .Framr/.vault (e.g. after reinstall)
@@ -200,10 +221,11 @@ object VaultManager {
                 }
             }
         }
-        if (recoveredAny) {
-            writeMetaFile(mFile, fromMeta)
+        val finalList = dedupeItems(fromMeta)
+        if (recoveredAny || neededHeal) {
+            writeMetaFile(mFile, finalList)
         }
-        return fromMeta.sortedByDescending { it.hiddenAtMillis }
+        return finalList.sortedByDescending { it.hiddenAtMillis }
     }
 
     private fun saveMeta(context: Context, items: List<VaultItem>) {
@@ -217,6 +239,7 @@ object VaultManager {
         if (!TrashManager.moveFileSafely(src, dest)) return@withContext false
 
         val current = loadVaultItems(context).toMutableList()
+        current.removeAll { it.vaultPath == dest.absolutePath }
         current.add(
             VaultItem(
                 vaultPath = dest.absolutePath,

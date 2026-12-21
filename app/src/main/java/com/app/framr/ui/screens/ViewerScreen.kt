@@ -487,7 +487,7 @@ fun ViewerScreen(
         // HorizontalPager for seamless swipe left/right between photos & videos!
         HorizontalPager(
             state = pagerState,
-            key = { page -> items.getOrNull(page)?.path ?: "idx_$page" },
+            key = { page -> "${items.getOrNull(page)?.path ?: "idx"}#$page" },
             userScrollEnabled = !isCurrentZoomed && !liveTextActive && !isVideoScrubbing && removingItemPath == null,
             modifier = Modifier
                 .fillMaxSize()
@@ -840,7 +840,7 @@ fun ViewerScreen(
                         ) {
                         itemsIndexed(
                             items = items,
-                            key = { _, m -> m.path }
+                            key = { idx, m -> "${m.path}#$idx" }
                         ) { idx, thumb ->
                             val isCurrent = idx == pagerState.currentPage
                             val scaleXAnim by animateFloatAsState(
@@ -885,7 +885,6 @@ fun ViewerScreen(
                                             alpha = if (isCurrent) 1f else 0.80f
                                         }
                                         .clip(shape)
-                                        .background(if (isDarkTheme) Color(0xFF1E1E22) else Color(0xFFE5E5EA))
                                 ) {
                                     AsyncImage(
                                         model = req,

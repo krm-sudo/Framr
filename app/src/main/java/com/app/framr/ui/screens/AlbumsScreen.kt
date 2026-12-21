@@ -165,7 +165,6 @@ fun AlbumsScreen(
                                             onSmartCategoryClick(cat)
                                         }
                                         .clip(RoundedCornerShape(24.dp))
-                                        .background(MaterialTheme.colorScheme.surfaceVariant)
                                 ) {
                                     AsyncImage(
                                         model = req,
@@ -251,7 +250,6 @@ fun AlbumsScreen(
                                     modifier = Modifier
                                         .size(110.dp)
                                         .clip(RoundedCornerShape(18.dp))
-                                        .background(MaterialTheme.colorScheme.surfaceVariant)
                                         .combinedClickable(
                                             onClick = { onAlbumClick(album) },
                                             onLongClick = {
@@ -306,7 +304,6 @@ fun AlbumsScreen(
                                         .size(110.dp)
                                         .bouncyClickable(pressedScale = 0.94f) { onSmartCategoryClick(cat) }
                                         .clip(RoundedCornerShape(18.dp))
-                                        .background(MaterialTheme.colorScheme.surfaceVariant)
                                 ) {
                                     AsyncImage(
                                         model = req,
@@ -358,7 +355,7 @@ fun AlbumsScreen(
         }
 
         if (albumsExpanded) {
-            items(albums, key = { it.name }, contentType = { "album" }) { album ->
+            items(albums.distinctBy { it.name }, key = { it.name }, contentType = { "album" }) { album ->
                 val req = remember(album.coverItem.uri) {
                     ImageRequest.Builder(context)
                         .data(album.coverItem.uri)
@@ -374,7 +371,6 @@ fun AlbumsScreen(
                         .fillMaxWidth()
                         .aspectRatio(1f)
                         .clip(RoundedCornerShape(20.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
                         .combinedClickable(
                             onClick = { onAlbumClick(album) },
                             onLongClick = {

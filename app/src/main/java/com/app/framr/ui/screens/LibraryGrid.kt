@@ -1409,7 +1409,6 @@ fun MediaThumbTile(
         modifier = Modifier
             .aspectRatio(1f)
             .clip(if (isSelected) TileCornerSelected else TileCornerRest)
-            .background(MaterialTheme.colorScheme.surfaceVariant)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -1699,7 +1698,6 @@ private fun SmartCategoryStrip(
                     modifier = Modifier
                         .size(66.dp)
                         .clip(RoundedCornerShape(16.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
                 ) {
                     AsyncImage(
                         model = request,

@@ -194,7 +194,7 @@ fun TrashScreen(
                     }
                 }
             } else {
-                items(items, key = { it.trashPath }) { item ->
+                items(items.distinctBy { it.trashPath }, key = { it.trashPath }) { item ->
                     val isSelected = item.trashPath in selectedPaths
                     val scale by animateFloatAsState(
                         targetValue = if (isSelected) 0.90f else 1f,
@@ -205,7 +205,6 @@ fun TrashScreen(
                         modifier = Modifier
                             .aspectRatio(1f)
                             .clip(RoundedCornerShape(if (isSelected) 10.dp else 3.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
                             .combinedClickable(
                                 onClick = {
                                     if (!selectionMode) {

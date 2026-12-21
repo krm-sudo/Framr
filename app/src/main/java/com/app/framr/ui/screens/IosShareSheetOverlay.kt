@@ -355,7 +355,6 @@ fun IosShareSheetOverlay(
                         modifier = Modifier
                             .size(50.dp)
                             .clip(RoundedCornerShape(13.dp))
-                            .background(cardBg)
                     )
                 } else {
                     Box(
@@ -445,7 +444,7 @@ fun IosShareSheetOverlay(
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     items(
-                                        items = displayCarousel,
+                                        items = displayCarousel.distinctBy { it.path },
                                         key = { it.path }
                                     ) { item ->
                                         val isChecked = item.path in selectedPaths
@@ -462,7 +461,6 @@ fun IosShareSheetOverlay(
                                                 .width(112.dp)
                                                 .height(146.dp)
                                                 .clip(RoundedCornerShape(18.dp))
-                                                .background(cardBg)
                                                 .border(
                                                     width = if (isChecked) 2.dp else 0.6.dp,
                                                     color = if (isChecked) ShareBlue else borderCol,

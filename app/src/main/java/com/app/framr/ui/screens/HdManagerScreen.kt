@@ -379,7 +379,6 @@ fun HdManagerScreen(
                                         modifier = Modifier
                                             .size(48.dp)
                                             .clip(RoundedCornerShape(12.dp))
-                                            .background(if (isDark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA))
                                     )
                                 } else {
                                     Icon(
@@ -597,7 +596,6 @@ fun HdManagerScreen(
                                     .weight(1f)
                                     .aspectRatio(0.88f)
                                     .clip(RoundedCornerShape(18.dp))
-                                    .background(if (isDark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA))
                                     .border(
                                         width = if (isSelected) 2.2.dp else 0.5.dp,
                                         color = if (isSelected) iosBlue else onBg.copy(alpha = if (isDark) 0.12f else 0.08f),

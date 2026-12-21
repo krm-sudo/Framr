@@ -1,6 +1,7 @@
 package com.app.framr.data
 
 import android.Manifest
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -24,7 +25,7 @@ object HdNotificationHelper {
 
     private const val CHANNEL_PROGRESS = "framr_hd_progress"
     private const val CHANNEL_COMPLETE = "framr_hd_complete"
-    private const val NOTIF_ID_PROGRESS = 7401
+    internal const val NOTIF_ID_PROGRESS = 7401
     private const val NOTIF_ID_COMPLETE = 7402
     private const val APPLE_BLUE = 0xFF0A84FF.toInt()
 
@@ -82,6 +83,40 @@ object HdNotificationHelper {
         return PendingIntent.getActivity(context, 7400, intent, flags)
     }
 
+    fun buildProgressNotification(
+        context: Context,
+        percent: Int,
+        status: String,
+        previewThumb: Bitmap? = null,
+        isEnglish: Boolean = false,
+        ongoing: Boolean = true
+    ): Notification {
+        ensureChannels(context)
+        val clamped = percent.coerceIn(0, 100)
+        val title = if (isEnglish) "Framr · Enhancing HD" else "Framr · Tingkatkan HD"
+        val sub = if (clamped > 0) "$clamped%" else if (isEnglish) "Starting" else "Memulai"
+
+        val builder = NotificationCompat.Builder(context, CHANNEL_PROGRESS)
+            .setSmallIcon(R.drawable.ic_notif_hd)
+            .setColor(APPLE_BLUE)
+            .setContentTitle(title)
+            .setContentText(status.ifBlank { if (isEnglish) "Processing AI Super-Resolution…" else "Memproses AI Super-Resolution…" })
+            .setSubText(sub)
+            .setOngoing(ongoing)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setProgress(100, clamped, clamped <= 0)
+            .setContentIntent(openAppIntent(context))
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+
+        if (previewThumb != null && !previewThumb.isRecycled) {
+            builder.setLargeIcon(previewThumb)
+        }
+        return builder.build()
+    }
+
     fun showProgress(
         context: Context,
         percent: Int,
@@ -95,32 +130,17 @@ object HdNotificationHelper {
         if (!force && percent in 1..99 && now - lastUpdateMs < 260L) return
         lastUpdateMs = now
 
-        ensureChannels(context)
-        val clamped = percent.coerceIn(0, 100)
-        val title = if (isEnglish) "Framr · Enhancing HD" else "Framr · Tingkatkan HD"
-        val sub = if (clamped > 0) "$clamped%" else if (isEnglish) "Starting" else "Memulai"
-
-        val builder = NotificationCompat.Builder(context, CHANNEL_PROGRESS)
-            .setSmallIcon(R.drawable.ic_notif_hd)
-            .setColor(APPLE_BLUE)
-            .setContentTitle(title)
-            .setContentText(status.ifBlank { if (isEnglish) "Processing AI Super-Resolution…" else "Memproses AI Super-Resolution…" })
-            .setSubText(sub)
-            .setOngoing(false)
-            .setTimeoutAfter(45_000L)
-            .setOnlyAlertOnce(true)
-            .setSilent(true)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-            .setProgress(100, clamped, clamped <= 0)
-            .setContentIntent(openAppIntent(context))
-
-        if (previewThumb != null && !previewThumb.isRecycled) {
-            builder.setLargeIcon(previewThumb)
-        }
+        val notif = buildProgressNotification(
+            context = context,
+            percent = percent,
+            status = status,
+            previewThumb = previewThumb,
+            isEnglish = isEnglish,
+            ongoing = true
+        )
 
         try {
-            NotificationManagerCompat.from(context).notify(NOTIF_ID_PROGRESS, builder.build())
+            NotificationManagerCompat.from(context).notify(NOTIF_ID_PROGRESS, notif)
         } catch (_: SecurityException) {
             // Ignored safely if permission revoked at runtime
         }
