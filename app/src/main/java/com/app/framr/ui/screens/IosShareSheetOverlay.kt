@@ -45,6 +45,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -70,6 +72,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.QrCodeScanner
@@ -83,6 +86,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -109,7 +114,9 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -132,9 +139,11 @@ import com.app.framr.data.NearbyPeer
 import com.app.framr.data.NearbyReadiness
 import com.app.framr.data.NearbyRole
 import com.app.framr.data.NearbyTransferPhase
+import com.app.framr.data.PrivacyShareHelper
 import com.app.framr.data.QrCodeGenerator
 import com.app.framr.data.TransferFileItem
 import com.app.framr.data.TransferItemStatus
+import com.app.framr.ui.components.IosIcons
 import com.app.framr.ui.components.bouncyClickable
 import com.app.framr.ui.i18n.LocalStrings
 import kotlinx.coroutines.Dispatchers
@@ -145,6 +154,7 @@ import java.util.Locale
 
 private enum class ShareSheetMode {
     MAIN,
+    OPTIONS,
     SEND_NEARBY,
     RECEIVE_NEARBY
 }
@@ -181,26 +191,30 @@ fun IosShareSheetOverlay(
     val strings = LocalStrings.current
     val isId = strings.language == AppLanguage.INDONESIAN
 
+    val density = LocalDensity.current
     val slideAnim = remember { Animatable(1f) }
     val alphaAnim = remember { Animatable(0f) }
+    val dragOffsetY = remember { Animatable(0f) }
+    val dismissThresholdPx = with(density) { 120.dp.toPx() }
 
     LaunchedEffect(visible) {
+        dragOffsetY.snapTo(0f)
         if (visible) {
             if (alphaAnim.value < 0.02f) {
                 slideAnim.snapTo(1f)
             }
             launch {
-                slideAnim.animateTo(0f, spring(dampingRatio = 0.88f, stiffness = 380f))
+                slideAnim.animateTo(0f, spring(dampingRatio = 0.74f, stiffness = 340f))
             }
             launch {
                 alphaAnim.animateTo(1f, tween(150, easing = FastOutSlowInEasing))
             }
         } else {
             launch {
-                slideAnim.animateTo(1f, tween(145, easing = FastOutLinearInEasing))
+                slideAnim.animateTo(1f, tween(160, easing = FastOutLinearInEasing))
             }
             launch {
-                alphaAnim.animateTo(0f, tween(120, easing = FastOutLinearInEasing))
+                alphaAnim.animateTo(0f, tween(130, easing = FastOutLinearInEasing))
             }
         }
     }
@@ -242,6 +256,9 @@ fun IosShareSheetOverlay(
         mutableStateOf(if (startInReceiveMode) ShareSheetMode.RECEIVE_NEARBY else ShareSheetMode.MAIN)
     }
     var showQrScanner by remember(visible) { mutableStateOf(false) }
+    var includeLocation by remember(visible) { mutableStateOf(true) }
+    var includeAllPhotosData by remember(visible) { mutableStateOf(false) }
+    var shareFormat by remember(visible) { mutableStateOf(0) } // 0 = Auto, 1 = Current, 2 = Most Compatible
 
     // Live Nearby state & hardware readiness
     val nearbyState by FramrNearbyEngine.state.collectAsState()
@@ -386,7 +403,7 @@ fun IosShareSheetOverlay(
         if (busy) return@LaunchedEffect
 
         when (mode) {
-            ShareSheetMode.MAIN -> FramrNearbyEngine.stopAll(context)
+            ShareSheetMode.MAIN, ShareSheetMode.OPTIONS -> FramrNearbyEngine.stopAll(context)
             ShareSheetMode.SEND_NEARBY -> {
                 if (readiness.isReady && selectedItems.isNotEmpty() && nearbyState.role != NearbyRole.SENDER) {
                     FramrNearbyEngine.startSendingDiscovery(context, selectedItems)
@@ -454,15 +471,17 @@ fun IosShareSheetOverlay(
                 }
         )
 
-        // Single clean iOS 26/27 Sheet
-        val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        // Full-height iOS 26 Photos Share Sheet with bouncy spring & swipe-down dismiss
+        val sheetShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+        val glassBtnBg = if (isDark) Color.White.copy(alpha = 0.13f) else Color.Black.copy(alpha = 0.06f)
+        val glassBtnBorder = if (isDark) Color.White.copy(alpha = 0.20f) else Color.Black.copy(alpha = 0.09f)
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .heightIn(max = 640.dp)
+                .fillMaxHeight(0.92f)
                 .graphicsLayer {
-                    translationY = slideAnim.value * 920f
+                    translationY = slideAnim.value * 1100f + dragOffsetY.value.coerceAtLeast(0f)
                     alpha = alphaAnim.value.coerceIn(0f, 1f)
                 }
                 .clip(sheetShape)
@@ -476,127 +495,227 @@ fun IosShareSheetOverlay(
         ) {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .fillMaxSize()
                     .navigationBarsPadding()
-                    .padding(top = 9.dp, bottom = 14.dp)
+                    .padding(top = 10.dp, bottom = 14.dp)
             ) {
-                // Handle
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .width(36.dp)
-                        .height(4.dp)
-                        .clip(CircleShape)
-                        .background(onBg.copy(alpha = 0.22f))
-                )
-
-                Spacer(Modifier.height(10.dp))
-
-                // Fixed single header (never duplicates or ghosts during transitions)
-                Row(
+                // Swipe-down draggable handle & Apple iOS 26 Share Header
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    if (mode == ShareSheetMode.MAIN && selectedItems.isNotEmpty()) {
-                        val firstThumb = selectedItems.first()
-                        val thumbReq = remember(firstThumb.path) {
-                            ImageRequest.Builder(context)
-                                .data(File(firstThumb.path))
-                                .size(160)
-                                .allowRgb565(true)
-                                .crossfade(false)
-                                .build()
-                        }
-                        AsyncImage(
-                            model = thumbReq,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    (if (mode == ShareSheetMode.RECEIVE_NEARBY && !isInTransferRoom) ShareGreen else ShareBlue)
-                                        .copy(alpha = 0.16f)
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = when {
-                                    isInTransferRoom -> Icons.Rounded.WifiTethering
-                                    mode == ShareSheetMode.RECEIVE_NEARBY -> Icons.Rounded.Download
-                                    else -> Icons.Rounded.Upload
-                                },
-                                contentDescription = null,
-                                tint = if (mode == ShareSheetMode.RECEIVE_NEARBY && !isInTransferRoom) ShareGreen else ShareBlue,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = when {
-                                isInTransferRoom -> if (isId) "Berbagi" else "Sharing"
-                                mode == ShareSheetMode.RECEIVE_NEARBY -> if (isId) "Terima" else "Receive"
-                                mode == ShareSheetMode.SEND_NEARBY -> if (isId) "Kirim" else "Send"
-                                else -> if (isId) "${selectedItems.size} Item" else "${selectedItems.size} Selected"
-                            },
-                            color = onBg,
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = when {
-                                isInTransferRoom -> nearbyState.connectedPeerName ?: "Framr"
-                                mode == ShareSheetMode.RECEIVE_NEARBY -> FramrNearbyEngine.deviceAlias
-                                mode == ShareSheetMode.SEND_NEARBY -> formatShareSize(totalBytes)
-                                else -> formatShareSize(totalBytes)
-                            },
-                            color = muted,
-                            fontSize = 12.5.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .background(subtleBg)
-                            .bouncyClickable(pressedScale = 0.88f) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                when {
-                                    isInTransferRoom -> FramrNearbyEngine.stopAll(context)
-                                    mode != ShareSheetMode.MAIN && !startInReceiveMode -> {
-                                        FramrNearbyEngine.stopAll(context)
-                                        mode = ShareSheetMode.MAIN
+                        .pointerInput(isInTransferRoom, showQrScanner) {
+                            detectVerticalDragGestures(
+                                onVerticalDrag = { _, dragAmount ->
+                                    if (!isInTransferRoom && !showQrScanner) {
+                                        val next = (dragOffsetY.value + dragAmount).coerceAtLeast(0f)
+                                        scope.launch { dragOffsetY.snapTo(next) }
                                     }
-                                    else -> {
+                                },
+                                onDragEnd = {
+                                    if (!isInTransferRoom && !showQrScanner && dragOffsetY.value > dismissThresholdPx) {
                                         FramrNearbyEngine.stopAll(context)
                                         onDismiss()
+                                    } else {
+                                        scope.launch {
+                                            dragOffsetY.animateTo(
+                                                0f,
+                                                spring(dampingRatio = 0.68f, stiffness = 380f)
+                                            )
+                                        }
+                                    }
+                                },
+                                onDragCancel = {
+                                    scope.launch {
+                                        dragOffsetY.animateTo(
+                                            0f,
+                                            spring(dampingRatio = 0.68f, stiffness = 380f)
+                                        )
                                     }
                                 }
-                            },
-                        contentAlignment = Alignment.Center
+                            )
+                        }
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .width(40.dp)
+                            .height(5.dp)
+                            .clip(CircleShape)
+                            .background(onBg.copy(alpha = 0.24f))
+                    )
+
+                    Spacer(Modifier.height(14.dp))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "Tutup",
-                            tint = onBg,
-                            modifier = Modifier.size(17.dp)
-                        )
+                        if (mode == ShareSheetMode.MAIN && selectedItems.isNotEmpty()) {
+                            val firstThumb = selectedItems.first()
+                            val thumbReq = remember(firstThumb.path) {
+                                ImageRequest.Builder(context)
+                                    .data(File(firstThumb.path))
+                                    .size(200)
+                                    .allowRgb565(true)
+                                    .crossfade(false)
+                                    .build()
+                            }
+                            AsyncImage(
+                                model = thumbReq,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(58.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .border(0.5.dp, borderCol, RoundedCornerShape(14.dp))
+                            )
+                        } else if (mode != ShareSheetMode.OPTIONS) {
+                            Box(
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        (if (mode == ShareSheetMode.RECEIVE_NEARBY && !isInTransferRoom) ShareGreen else ShareBlue)
+                                            .copy(alpha = 0.16f)
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = when {
+                                        isInTransferRoom -> Icons.Rounded.WifiTethering
+                                        mode == ShareSheetMode.RECEIVE_NEARBY -> Icons.Rounded.Download
+                                        else -> Icons.Rounded.Upload
+                                    },
+                                    contentDescription = null,
+                                    tint = if (mode == ShareSheetMode.RECEIVE_NEARBY && !isInTransferRoom) ShareGreen else ShareBlue,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                            }
+                        }
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            val allPhotos = selectedItems.isNotEmpty() && selectedItems.none { it.isVideo }
+                            val mainTitle = when {
+                                isInTransferRoom -> if (isId) "Berbagi" else "Sharing"
+                                mode == ShareSheetMode.OPTIONS -> if (isId) "Opsi" else "Options"
+                                mode == ShareSheetMode.RECEIVE_NEARBY -> if (isId) "Terima" else "Receive"
+                                mode == ShareSheetMode.SEND_NEARBY -> if (isId) "Kirim Terdekat" else "Send Nearby"
+                                allPhotos -> if (isId) "${selectedItems.size} Foto Dipilih" else "${selectedItems.size} Photo${if (selectedItems.size > 1) "s" else ""} Selected"
+                                else -> if (isId) "${selectedItems.size} Item Dipilih" else "${selectedItems.size} Selected"
+                            }
+                            Text(
+                                text = mainTitle,
+                                color = onBg,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            if (mode == ShareSheetMode.MAIN) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = if (includeLocation) {
+                                            formatShareSize(totalBytes)
+                                        } else {
+                                            if (isId) "Tanpa lokasi" else "Location Not Included"
+                                        },
+                                        color = muted,
+                                        fontSize = 12.5.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(glassBtnBg)
+                                            .border(0.6.dp, glassBtnBorder, CircleShape)
+                                            .bouncyClickable(pressedScale = 0.90f) {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                mode = ShareSheetMode.OPTIONS
+                                            }
+                                            .padding(horizontal = 9.dp, vertical = 3.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(1.dp)
+                                    ) {
+                                        Text(
+                                            text = if (isId) "Opsi" else "Options",
+                                            color = onBg,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Icon(
+                                            imageVector = Icons.Rounded.KeyboardArrowRight,
+                                            contentDescription = null,
+                                            tint = muted,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
+                                }
+                            } else {
+                                Text(
+                                    text = when {
+                                        isInTransferRoom -> nearbyState.connectedPeerName ?: "Framr"
+                                        mode == ShareSheetMode.OPTIONS -> if (isId) "Privasi & format" else "Privacy & format"
+                                        mode == ShareSheetMode.RECEIVE_NEARBY -> FramrNearbyEngine.deviceAlias
+                                        else -> formatShareSize(totalBytes)
+                                    },
+                                    color = muted,
+                                    fontSize = 12.5.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        // Larger 42.dp Liquid Glass Close button that morphs into consistent iOS Back chevron in sub-modes
+                        val showBackInHeader = !isInTransferRoom && mode != ShareSheetMode.MAIN && !startInReceiveMode
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(CircleShape)
+                                .background(glassBtnBg)
+                                .border(0.8.dp, glassBtnBorder, CircleShape)
+                                .bouncyClickable(pressedScale = 0.86f) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    when {
+                                        isInTransferRoom -> FramrNearbyEngine.stopAll(context)
+                                        showBackInHeader -> {
+                                            FramrNearbyEngine.stopAll(context)
+                                            mode = ShareSheetMode.MAIN
+                                        }
+                                        else -> {
+                                            FramrNearbyEngine.stopAll(context)
+                                            onDismiss()
+                                        }
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            AnimatedContent(
+                                targetState = showBackInHeader,
+                                transitionSpec = {
+                                    (fadeIn(tween(150)) + scaleIn(
+                                        initialScale = 0.72f,
+                                        animationSpec = spring(dampingRatio = 0.68f, stiffness = 460f)
+                                    )) togetherWith (fadeOut(tween(100)) + scaleOut(targetScale = 0.72f))
+                                },
+                                label = "shareCloseBackMorph"
+                            ) { isBack ->
+                                Icon(
+                                    imageVector = if (isBack) IosIcons.ChevronLeft else Icons.Rounded.Close,
+                                    contentDescription = if (isBack) "Kembali" else "Tutup",
+                                    tint = if (isBack) ShareBlue else onBg,
+                                    modifier = Modifier.size(if (isBack) 22.dp else 20.dp)
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -674,6 +793,20 @@ fun IosShareSheetOverlay(
                             }
                         )
 
+                        ShareSheetMode.OPTIONS.name -> IosShareOptionsBody(
+                            includeLocation = includeLocation,
+                            includeAllPhotosData = includeAllPhotosData,
+                            shareFormat = shareFormat,
+                            isId = isId,
+                            groupBg = groupBg,
+                            dividerCol = dividerCol,
+                            onBg = onBg,
+                            muted = muted,
+                            onToggleLocation = { includeLocation = it },
+                            onToggleAllData = { includeAllPhotosData = it },
+                            onSelectFormat = { shareFormat = it }
+                        )
+
                         ShareSheetMode.MAIN.name -> IosMainShareBody(
                             context = context,
                             displayCarousel = displayCarousel,
@@ -704,7 +837,16 @@ fun IosShareSheetOverlay(
                                 mode = ShareSheetMode.RECEIVE_NEARBY
                             },
                             onSystemShare = {
-                                if (selectedItems.isNotEmpty()) onSystemShare(selectedItems)
+                                if (selectedItems.isNotEmpty()) {
+                                    if (!includeLocation) {
+                                        scope.launch {
+                                            PrivacyShareHelper.shareMultipleWithoutMetadata(context, selectedItems)
+                                            onDismiss()
+                                        }
+                                    } else {
+                                        onSystemShare(selectedItems)
+                                    }
+                                }
                             },
                             onQuickFavorite = onQuickFavorite,
                             onQuickMoveAlbum = onQuickMoveAlbum,
@@ -913,17 +1055,17 @@ private fun IosMainShareBody(
                     }
                     Box(
                         modifier = Modifier
-                            .width(122.dp)
-                            .height(162.dp)
+                            .width(166.dp)
+                            .height(228.dp)
                             .graphicsLayer {
                                 scaleX = cardScale
                                 scaleY = cardScale
                             }
-                            .clip(RoundedCornerShape(18.dp))
+                            .clip(RoundedCornerShape(20.dp))
                             .border(
-                                width = if (isChecked) 2.2.dp else 0.5.dp,
+                                width = if (isChecked) 2.4.dp else 0.6.dp,
                                 color = if (isChecked) ShareBlue else borderCol,
-                                shape = RoundedCornerShape(18.dp)
+                                shape = RoundedCornerShape(20.dp)
                             )
                             .clickable { onTogglePath(item.path) }
                     ) {
@@ -936,11 +1078,11 @@ private fun IosMainShareBody(
                         Box(
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
-                                .padding(8.dp)
-                                .size(24.dp)
+                                .padding(10.dp)
+                                .size(26.dp)
                                 .clip(CircleShape)
-                                .background(if (isChecked) ShareBlue else Color.Black.copy(alpha = 0.38f))
-                                .border(1.5.dp, Color.White, CircleShape),
+                                .background(if (isChecked) ShareBlue else Color.Black.copy(alpha = 0.42f))
+                                .border(1.6.dp, Color.White, CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
                             if (isChecked) {
@@ -948,7 +1090,7 @@ private fun IosMainShareBody(
                                     imageVector = Icons.Rounded.Check,
                                     contentDescription = null,
                                     tint = Color.White,
-                                    modifier = Modifier.size(14.dp)
+                                    modifier = Modifier.size(15.dp)
                                 )
                             }
                         }
@@ -1059,8 +1201,8 @@ private fun IosSquircleShareIcon(
     ) {
         Box(
             modifier = Modifier
-                .size(58.dp)
-                .clip(RoundedCornerShape(15.dp))
+                .size(62.dp)
+                .clip(RoundedCornerShape(16.dp))
                 .background(brush),
             contentAlignment = Alignment.Center
         ) {
@@ -1068,7 +1210,7 @@ private fun IosSquircleShareIcon(
                 imageVector = icon,
                 contentDescription = label,
                 tint = iconTint,
-                modifier = Modifier.size(28.dp)
+                modifier = Modifier.size(30.dp)
             )
         }
         Spacer(Modifier.height(6.dp))
@@ -1081,6 +1223,149 @@ private fun IosSquircleShareIcon(
             softWrap = false,
             overflow = TextOverflow.Ellipsis
         )
+    }
+}
+
+@Composable
+private fun IosShareOptionsBody(
+    includeLocation: Boolean,
+    includeAllPhotosData: Boolean,
+    shareFormat: Int,
+    isId: Boolean,
+    groupBg: Color,
+    dividerCol: Color,
+    onBg: Color,
+    muted: Color,
+    onToggleLocation: (Boolean) -> Unit,
+    onToggleAllData: (Boolean) -> Unit,
+    onSelectFormat: (Int) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 18.dp)
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Column {
+            Text(
+                text = if (isId) "SERTAKAN" else "INCLUDE",
+                color = muted,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.5.sp,
+                modifier = Modifier.padding(start = 12.dp, bottom = 7.dp)
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(groupBg)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = if (isId) "Lokasi" else "Location",
+                        color = onBg,
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Switch(
+                        checked = includeLocation,
+                        onCheckedChange = onToggleLocation,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = ShareGreen,
+                            uncheckedThumbColor = Color.White,
+                            uncheckedTrackColor = onBg.copy(alpha = 0.16f),
+                            uncheckedBorderColor = Color.Transparent
+                        )
+                    )
+                }
+                HorizontalDivider(thickness = 0.5.dp, color = dividerCol, modifier = Modifier.padding(start = 16.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = if (isId) "Semua Data Foto" else "All Photos Data",
+                        color = onBg,
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Switch(
+                        checked = includeAllPhotosData,
+                        onCheckedChange = onToggleAllData,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = ShareGreen,
+                            uncheckedThumbColor = Color.White,
+                            uncheckedTrackColor = onBg.copy(alpha = 0.16f),
+                            uncheckedBorderColor = Color.Transparent
+                        )
+                    )
+                }
+            }
+        }
+
+        Column {
+            Text(
+                text = "FORMAT",
+                color = muted,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.5.sp,
+                modifier = Modifier.padding(start = 12.dp, bottom = 7.dp)
+            )
+            val formats = if (isId) {
+                listOf("Otomatis", "Saat Ini", "Paling Kompatibel")
+            } else {
+                listOf("Automatic", "Current", "Most Compatible")
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(groupBg)
+            ) {
+                formats.forEachIndexed { idx, label ->
+                    if (idx > 0) {
+                        HorizontalDivider(thickness = 0.5.dp, color = dividerCol, modifier = Modifier.padding(start = 16.dp))
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .bouncyClickable(pressedScale = 0.985f) { onSelectFormat(idx) }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = label,
+                            color = onBg,
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        if (shareFormat == idx) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = null,
+                                tint = ShareBlue,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1153,53 +1438,78 @@ private fun IosSendBody(
                     )
                 }
             } else {
+                // Apple AirDrop "People / Devices" circular avatar bubbles
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
+                        .clip(RoundedCornerShape(22.dp))
                         .background(groupBg)
+                        .padding(vertical = 18.dp, horizontal = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    state.discoveredPeers.forEachIndexed { idx, peer ->
-                        if (idx > 0) {
-                            HorizontalDivider(thickness = 0.5.dp, color = dividerCol, modifier = Modifier.padding(start = 60.dp))
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .bouncyClickable(pressedScale = 0.98f) { onSelectPeer(peer) }
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Box(
+                    Text(
+                        text = if (isId) "Perangkat Terdekat" else "People Nearby",
+                        color = muted,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(start = 4.dp)
+                    )
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        contentPadding = PaddingValues(horizontal = 4.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        items(state.discoveredPeers, key = { it.endpointId }) { peer ->
+                            val peerInitials = remember(peer.alias) {
+                                val parts = peer.alias.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+                                when {
+                                    parts.size >= 2 -> "${parts[0].first().uppercaseChar()}${parts[1].first().uppercaseChar()}"
+                                    parts.size == 1 -> parts[0].take(2).uppercase(Locale.getDefault())
+                                    else -> "FR"
+                                }
+                            }
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(ShareBlue.copy(alpha = 0.16f)),
-                                contentAlignment = Alignment.Center
+                                    .width(78.dp)
+                                    .bouncyClickable(pressedScale = 0.90f) { onSelectPeer(peer) }
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Devices,
-                                    contentDescription = null,
-                                    tint = ShareBlue,
-                                    modifier = Modifier.size(19.dp)
+                                Box(
+                                    modifier = Modifier
+                                        .size(66.dp)
+                                        .clip(CircleShape)
+                                        .border(2.dp, ShareBlue.copy(alpha = 0.85f), CircleShape)
+                                        .padding(4.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            Brush.linearGradient(listOf(Color(0xFF5AC8FA), Color(0xFF007AFF)))
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = peerInitials,
+                                        color = Color.White,
+                                        fontSize = 20.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                Spacer(Modifier.height(7.dp))
+                                Text(
+                                    text = peer.alias,
+                                    color = onBg,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center
+                                )
+                                Text(
+                                    text = if (isId) "Ketuk" else "Tap",
+                                    color = ShareBlue,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Medium
                                 )
                             }
-                            Text(
-                                text = peer.alias,
-                                color = onBg,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text(
-                                text = if (isId) "Kirim" else "Send",
-                                color = ShareBlue,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
                         }
                     }
                 }
@@ -1426,7 +1736,7 @@ private fun IosReadinessRow(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = if (ready) ShareGreen else ShareBlue,
+            tint = if (ready) ShareGreen else onBg,
             modifier = Modifier.size(22.dp)
         )
         Text(
@@ -1796,47 +2106,51 @@ private fun AirDropApprovalPopup(
 @Composable
 private fun AirDropRadar(color: Color) {
     val infinite = rememberInfiniteTransition(label = "airDropRadar")
-    val p1 by infinite.animateFloat(
+    val phase by infinite.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1800, easing = LinearEasing), RepeatMode.Restart),
-        label = "p1"
-    )
-    val p2 by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1800, delayMillis = 900, easing = LinearEasing), RepeatMode.Restart),
-        label = "p2"
+        animationSpec = infiniteRepeatable(tween(3000, easing = LinearEasing), RepeatMode.Restart),
+        label = "radarPhase"
     )
     Box(
-        modifier = Modifier.size(92.dp),
+        modifier = Modifier.size(128.dp),
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val maxR = size.minDimension / 2f
+            // Soft ambient glow behind AirDrop beacon
             drawCircle(
-                color = color.copy(alpha = (1f - p1) * 0.38f),
-                radius = maxR * (0.28f + 0.72f * p1),
-                style = Stroke(width = 2.5f)
+                brush = Brush.radialGradient(
+                    colors = listOf(color.copy(alpha = 0.22f), Color.Transparent),
+                    radius = maxR * 0.92f
+                ),
+                radius = maxR * 0.92f
             )
-            drawCircle(
-                color = color.copy(alpha = (1f - p2) * 0.38f),
-                radius = maxR * (0.28f + 0.72f * p2),
-                style = Stroke(width = 2.5f)
-            )
+            // 3 staggered concentric AirDrop ripple rings
+            for (i in 0 until 3) {
+                val p = (phase + i / 3f) % 1f
+                val alpha = ((1f - p) * (1f - p) * 0.55f).coerceIn(0f, 1f)
+                drawCircle(
+                    color = color.copy(alpha = alpha),
+                    radius = maxR * (0.30f + 0.70f * p),
+                    style = Stroke(width = 2.2.dp.toPx())
+                )
+            }
         }
         Box(
             modifier = Modifier
-                .size(44.dp)
+                .size(54.dp)
                 .clip(CircleShape)
-                .background(color.copy(alpha = 0.16f)),
+                .background(
+                    Brush.verticalGradient(listOf(color.copy(alpha = 0.92f), color))
+                ),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = Icons.Rounded.WifiTethering,
                 contentDescription = null,
-                tint = color,
-                modifier = Modifier.size(22.dp)
+                tint = Color.White,
+                modifier = Modifier.size(27.dp)
             )
         }
     }
@@ -1931,7 +2245,7 @@ private fun IosCircleAction(
     ) {
         Box(
             modifier = Modifier
-                .size(50.dp)
+                .size(56.dp)
                 .clip(CircleShape)
                 .background(bg),
             contentAlignment = Alignment.Center
@@ -1940,7 +2254,7 @@ private fun IosCircleAction(
                 imageVector = icon,
                 contentDescription = label,
                 tint = tint,
-                modifier = Modifier.size(22.dp)
+                modifier = Modifier.size(24.dp)
             )
         }
         Text(
@@ -2091,7 +2405,7 @@ fun FramrShareTabScreen(
                         name = profileName,
                         avatarPath = profileAvatarPath,
                         avatarVersion = profileAvatarVersion,
-                        size = 36.dp,
+                        size = 44.dp,
                         borderColor = if (isDark) Color.White.copy(alpha = 0.20f) else Color.Black.copy(alpha = 0.10f),
                         modifier = Modifier.bouncyClickable(pressedScale = 0.88f) {
                             onOpenProfile()
@@ -2192,40 +2506,45 @@ fun FramrShareTabScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Box(
-                                    modifier = Modifier.size(116.dp),
+                                    modifier = Modifier.size(134.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    val ringAlpha = if (readiness.isReady) (1f - pulsePhase) * 0.45f else 0.16f
-                                    val ringScale = if (readiness.isReady) 0.58f + pulsePhase * 0.62f else 0.92f
-                                    Box(
-                                        modifier = Modifier
-                                            .size(112.dp)
-                                            .graphicsLayer {
-                                                scaleX = ringScale
-                                                scaleY = ringScale
-                                                alpha = ringAlpha
+                                    Canvas(modifier = Modifier.fillMaxSize()) {
+                                        val maxR = size.minDimension / 2f
+                                        drawCircle(
+                                            brush = Brush.radialGradient(
+                                                colors = listOf(heroTint.copy(alpha = if (readiness.isReady) 0.22f else 0.10f), Color.Transparent),
+                                                radius = maxR
+                                            ),
+                                            radius = maxR
+                                        )
+                                        val rings = if (readiness.isReady) 3 else 2
+                                        for (i in 0 until rings) {
+                                            val p = if (readiness.isReady) {
+                                                (pulsePhase + i / rings.toFloat()) % 1f
+                                            } else {
+                                                0.45f + i * 0.35f
                                             }
-                                            .clip(CircleShape)
-                                            .border(2.dp, heroTint, CircleShape)
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .size(84.dp)
-                                            .clip(CircleShape)
-                                            .background(heroTint.copy(alpha = 0.10f))
-                                    )
+                                            val a = if (readiness.isReady) ((1f - p) * (1f - p) * 0.52f) else 0.14f
+                                            drawCircle(
+                                                color = heroTint.copy(alpha = a.coerceIn(0f, 1f)),
+                                                radius = maxR * (0.42f + 0.58f * p),
+                                                style = Stroke(width = 1.8.dp.toPx())
+                                            )
+                                        }
+                                    }
                                     if (hasCustomIdentity) {
                                         FramrProfileAvatar(
                                             name = effectiveAlias,
                                             avatarPath = profileAvatarPath,
                                             avatarVersion = profileAvatarVersion,
-                                            size = 62.dp,
+                                            size = 74.dp,
                                             borderColor = heroTint
                                         )
                                     } else {
                                         Box(
                                             modifier = Modifier
-                                                .size(56.dp)
+                                                .size(66.dp)
                                                 .clip(CircleShape)
                                                 .background(
                                                     Brush.verticalGradient(
@@ -2242,28 +2561,40 @@ fun FramrShareTabScreen(
                                                 imageVector = Icons.Rounded.WifiTethering,
                                                 contentDescription = null,
                                                 tint = Color.White,
-                                                modifier = Modifier.size(28.dp)
+                                                modifier = Modifier.size(30.dp)
                                             )
                                         }
                                     }
                                 }
-                                Spacer(Modifier.height(14.dp))
+                                Spacer(Modifier.height(10.dp))
                                 Text(
                                     text = effectiveAlias,
                                     color = onBg,
-                                    fontSize = 18.sp,
+                                    fontSize = 19.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Spacer(Modifier.height(4.dp))
-                                Text(
-                                    text = if (readiness.isReady) {
-                                        if (isId) "Terlihat oleh perangkat terdekat" else "Visible to nearby devices"
-                                    } else {
-                                        if (isId) "Aktifkan akses agar siap menerima" else "Enable access to receive files"
-                                    },
-                                    color = muted,
-                                    fontSize = 13.sp
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(if (readiness.isReady) ShareGreen else muted.copy(alpha = 0.6f))
+                                    )
+                                    Text(
+                                        text = if (readiness.isReady) {
+                                            if (isId) "Siap menerima" else "Ready to receive"
+                                        } else {
+                                            if (isId) "Izin diperlukan" else "Permissions needed"
+                                        },
+                                        color = if (readiness.isReady) ShareGreen else muted,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
                                 Spacer(Modifier.height(10.dp))
                                 Box(
                                     modifier = Modifier
@@ -2329,8 +2660,8 @@ fun FramrShareTabScreen(
 
                             Spacer(Modifier.height(18.dp))
                             Text(
-                                text = if (isId) "Bluetooth & Wi-Fi Direct · tanpa internet" else "Bluetooth & Wi-Fi Direct · offline",
-                                color = muted.copy(alpha = 0.72f),
+                                text = if (isId) "Offline · Bluetooth & Wi-Fi" else "Offline · Bluetooth & Wi-Fi",
+                                color = muted.copy(alpha = 0.68f),
                                 fontSize = 11.5.sp
                             )
                         }

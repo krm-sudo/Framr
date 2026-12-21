@@ -201,6 +201,10 @@ fun LibraryGrid(
     scrollDateMode: ScrollDateMode = ScrollDateMode.MONTH_YEAR,
     liquidGlassEnabled: Boolean = true,
     reduceDynamicBlur: Boolean = false,
+    profileName: String = "",
+    profileAvatarPath: String = "",
+    profileAvatarVersion: Long = 0L,
+    onOpenProfile: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val bg = MaterialTheme.colorScheme.background
@@ -1028,7 +1032,7 @@ fun LibraryGrid(
                 )
         )
 
-        // Main Gallery top-right iOS 26 Liquid Glass '...' button
+        // Main Gallery top-right iOS 26 Profile Avatar + Liquid Glass '...' button
         AnimatedVisibility(
             visible = isMainLibrary && onBack == null && !inSelectionMode && (onStartSelectMode != null || onOpenSettings != null || onOpenTrash != null || onOpenFavorites != null),
             enter = fadeIn(tween(180)) + scaleIn(
@@ -1044,17 +1048,34 @@ fun LibraryGrid(
                 .statusBarsPadding()
                 .padding(top = 8.dp, end = 16.dp)
         ) {
-            GlassCircleButton(
-                icon = IosIcons.Ellipsis,
-                contentDescription = strings.menu,
-                hazeState = gridHazeState,
-                liquidGlassEnabled = liquidGlassEnabled,
-                reduceDynamicBlur = reduceDynamicBlur,
-                onClick = { showMainMenu = !showMainMenu },
-                size = 48.dp,
-                iconSize = 25.dp,
-                modifier = Modifier.liquidMenuTriggerFeedback(expanded = showMainMenu, direction = 1f)
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (onOpenProfile != null) {
+                    FramrProfileAvatar(
+                        name = profileName,
+                        avatarPath = profileAvatarPath,
+                        avatarVersion = profileAvatarVersion,
+                        size = 46.dp,
+                        borderColor = if (isDark) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.10f),
+                        modifier = Modifier.bouncyClickable(pressedScale = 0.88f) {
+                            onOpenProfile()
+                        }
+                    )
+                }
+                GlassCircleButton(
+                    icon = IosIcons.Ellipsis,
+                    contentDescription = strings.menu,
+                    hazeState = gridHazeState,
+                    liquidGlassEnabled = liquidGlassEnabled,
+                    reduceDynamicBlur = reduceDynamicBlur,
+                    onClick = { showMainMenu = !showMainMenu },
+                    size = 48.dp,
+                    iconSize = 25.dp,
+                    modifier = Modifier.liquidMenuTriggerFeedback(expanded = showMainMenu, direction = 1f)
+                )
+            }
         }
 
         // Outside scrim to dismiss menu smoothly

@@ -133,7 +133,7 @@ fun AlbumsScreen(
                     name = profileName,
                     avatarPath = profileAvatarPath,
                     avatarVersion = profileAvatarVersion,
-                    size = 36.dp,
+                    size = 44.dp,
                     borderColor = if (isDark) Color.White.copy(alpha = 0.20f) else Color.Black.copy(alpha = 0.10f),
                     modifier = Modifier.bouncyClickable(pressedScale = 0.88f) {
                         onOpenProfile()

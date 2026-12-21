@@ -759,6 +759,10 @@ private fun FramrRoot(
                             columns = settings.gridColumns,
                             onColumnsChange = { newCols -> scope.launch { prefs.setGridColumns(newCols) } },
                             isMainLibrary = true,
+                            profileName = settings.profileName,
+                            profileAvatarPath = settings.profileAvatarPath,
+                            profileAvatarVersion = settings.profileAvatarVersion,
+                            onOpenProfile = { showProfileSheet = true },
                             isLoading = isLoading || !permissionGranted,
                             smartCategories = smartCategories,
                             onSmartCategoryClick = { cat ->
@@ -1719,6 +1723,15 @@ private fun FramrRoot(
             },
             onToggleReduceAnimation = { enabled ->
                 scope.launch { prefs.setReduceAnimation(enabled) }
+            },
+            onGridColumnsChange = { newCols ->
+                scope.launch { prefs.setGridColumns(newCols) }
+            },
+            onOpenSettings = {
+                showAppearance = false
+                showLanguage = false
+                showHdManager = false
+                selectedTab = MainTab.SETTINGS
             },
             onOpenVault = {
                 if (settings.appLockType == AppLockType.CUSTOM_PIN && settings.appLockPinHash.isNotBlank()) {
