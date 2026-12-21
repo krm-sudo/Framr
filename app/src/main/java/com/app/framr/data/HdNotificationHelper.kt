@@ -89,11 +89,13 @@ object HdNotificationHelper {
         status: String,
         previewThumb: Bitmap? = null,
         isEnglish: Boolean = false,
-        ongoing: Boolean = true
+        ongoing: Boolean = true,
+        customTitle: String? = null
     ): Notification {
         ensureChannels(context)
         val clamped = percent.coerceIn(0, 100)
-        val title = if (isEnglish) "Framr · Enhancing HD" else "Framr · Tingkatkan HD"
+        val title = customTitle?.takeIf { it.isNotBlank() }
+            ?: if (isEnglish) "Framr · Enhancing HD" else "Framr · Tingkatkan HD"
         val sub = if (clamped > 0) "$clamped%" else if (isEnglish) "Starting" else "Memulai"
 
         val builder = NotificationCompat.Builder(context, CHANNEL_PROGRESS)
@@ -123,7 +125,8 @@ object HdNotificationHelper {
         status: String,
         previewThumb: Bitmap? = null,
         isEnglish: Boolean = false,
-        force: Boolean = false
+        force: Boolean = false,
+        customTitle: String? = null
     ) {
         if (!hasPermission(context)) return
         val now = System.currentTimeMillis()
@@ -136,7 +139,8 @@ object HdNotificationHelper {
             status = status,
             previewThumb = previewThumb,
             isEnglish = isEnglish,
-            ongoing = true
+            ongoing = true,
+            customTitle = customTitle
         )
 
         try {
@@ -185,6 +189,40 @@ object HdNotificationHelper {
                     .setSummaryText(body)
             )
         }
+
+        try {
+            NotificationManagerCompat.from(context).notify(NOTIF_ID_COMPLETE, builder.build())
+        } catch (_: SecurityException) {
+            // Ignored safely
+        }
+    }
+
+    fun showModelDownloadComplete(
+        context: Context,
+        modelLabel: String,
+        isEnglish: Boolean = false
+    ) {
+        cancelProgress(context)
+        if (!hasPermission(context)) return
+        ensureChannels(context)
+
+        val title = if (isEnglish) "AI Model Ready" else "Model AI Siap"
+        val body = if (isEnglish) {
+            "$modelLabel downloaded and ready to enhance HD photos"
+        } else {
+            "$modelLabel selesai diunduh dan siap meningkatkan foto HD"
+        }
+
+        val builder = NotificationCompat.Builder(context, CHANNEL_COMPLETE)
+            .setSmallIcon(R.drawable.ic_notif_hd)
+            .setColor(APPLE_BLUE)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setSubText("Framr AI")
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setContentIntent(openAppIntent(context))
 
         try {
             NotificationManagerCompat.from(context).notify(NOTIF_ID_COMPLETE, builder.build())

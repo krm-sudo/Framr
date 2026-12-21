@@ -201,6 +201,16 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        HdTaskManager.onAppForegroundChanged(applicationContext, true)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        HdTaskManager.onAppForegroundChanged(applicationContext, false)
+    }
+
     override fun onResume() {
         super.onResume()
         applyRefreshRate(highRefreshRateEnabled)

@@ -42,6 +42,15 @@ data class HdTaskState(
     val sourceItem: MediaItem? = null
 )
 
+data class AiModelDownloadState(
+    val isDownloading: Boolean = false,
+    val modelId: String = "",
+    val modelLabel: String = "",
+    val percent: Int = 0,
+    val failed: Boolean = false,
+    val completedVersion: Long = 0L
+)
+
 /**
  * App-scoped HD Super-Resolution task manager.
  * - Survives leaving HdUpscaleOverlay so HD processing can finish cleanly in background.
@@ -64,6 +73,160 @@ object HdTaskManager {
 
     @Volatile
     private var activeJob: Job? = null
+
+    private val _modelDownloadState = MutableStateFlow(AiModelDownloadState())
+    val modelDownloadState: StateFlow<AiModelDownloadState> = _modelDownloadState.asStateFlow()
+
+    @Volatile
+    private var activeModelJob: Job? = null
+
+    @Volatile
+    private var isAppInForeground: Boolean = true
+
+    @Volatile
+    private var activeThumb: Bitmap? = null
+
+    @Volatile
+    private var activeIsEnglish: Boolean = false
+
+    fun onAppForegroundChanged(context: Context, inForeground: Boolean) {
+        val appCtx = context.applicationContext
+        isAppInForeground = inForeground
+        if (inForeground) {
+            // User is actively inside Framr: hide background progress notification & release FGS cleanly
+            // while keeping any running HD upscale or AI download coroutine alive in appScope!
+            HdUpscaleForegroundService.stop(appCtx)
+            HdNotificationHelper.cancelProgress(appCtx)
+        } else {
+            // User left Framr: if HD upscale or AI model download is active, promote to ForegroundService + show progress notification!
+            val hd = _state.value
+            val dl = _modelDownloadState.value
+            when {
+                hd.status == HdTaskStatus.RUNNING -> {
+                    val statusMsg = hd.statusText.ifBlank {
+                        if (activeIsEnglish) "Enhancing HD…" else "Meningkatkan HD…"
+                    }
+                    HdUpscaleForegroundService.start(
+                        context = appCtx,
+                        status = statusMsg,
+                        isEnglish = activeIsEnglish,
+                        percent = hd.percent
+                    )
+                    HdNotificationHelper.showProgress(
+                        context = appCtx,
+                        percent = hd.percent,
+                        status = statusMsg,
+                        previewThumb = activeThumb,
+                        isEnglish = activeIsEnglish,
+                        force = true
+                    )
+                }
+                dl.isDownloading -> {
+                    val dlTitle = if (activeIsEnglish) "Framr · Downloading AI Model" else "Framr · Mengunduh Model AI"
+                    val dlStatus = if (activeIsEnglish) "Downloading ${dl.modelLabel}…" else "Mengunduh ${dl.modelLabel}…"
+                    HdUpscaleForegroundService.start(
+                        context = appCtx,
+                        status = dlStatus,
+                        isEnglish = activeIsEnglish,
+                        customTitle = dlTitle,
+                        percent = dl.percent
+                    )
+                    HdNotificationHelper.showProgress(
+                        context = appCtx,
+                        percent = dl.percent,
+                        status = dlStatus,
+                        previewThumb = null,
+                        isEnglish = activeIsEnglish,
+                        force = true,
+                        customTitle = dlTitle
+                    )
+                }
+            }
+        }
+    }
+
+    fun startModelDownload(
+        context: Context,
+        model: AiSrModel,
+        isEnglish: Boolean
+    ) {
+        if (_modelDownloadState.value.isDownloading) return
+        val appCtx = context.applicationContext
+        activeIsEnglish = isEnglish
+        val label = if (isEnglish) model.sizeLabel else model.sizeLabel
+        val displayLabel = "Real-ESRGAN ($label)"
+        _modelDownloadState.value = AiModelDownloadState(
+            isDownloading = true,
+            modelId = model.name,
+            modelLabel = displayLabel,
+            percent = 0,
+            failed = false,
+            completedVersion = _modelDownloadState.value.completedVersion
+        )
+        val dlTitle = if (isEnglish) "Framr · Downloading AI Model" else "Framr · Mengunduh Model AI"
+        val dlStatus = if (isEnglish) "Downloading $displayLabel…" else "Mengunduh $displayLabel…"
+        if (!isAppInForeground) {
+            HdUpscaleForegroundService.start(appCtx, dlStatus, isEnglish, customTitle = dlTitle, percent = 0)
+            HdNotificationHelper.showProgress(appCtx, 0, dlStatus, isEnglish = isEnglish, force = true, customTitle = dlTitle)
+        }
+        activeModelJob = appScope.launch {
+            try {
+                val res = AiSrModelManager.downloadModel(appCtx, model) { pct, _, _ ->
+                    val cur = _modelDownloadState.value
+                    if (cur.isDownloading) {
+                        _modelDownloadState.value = cur.copy(percent = pct)
+                        if (!isAppInForeground) {
+                            HdNotificationHelper.showProgress(
+                                context = appCtx,
+                                percent = pct,
+                                status = dlStatus,
+                                isEnglish = isEnglish,
+                                customTitle = dlTitle
+                            )
+                        }
+                    }
+                }
+                if (res.isSuccess) {
+                    _modelDownloadState.value = AiModelDownloadState(
+                        isDownloading = false,
+                        modelId = model.name,
+                        modelLabel = displayLabel,
+                        percent = 100,
+                        failed = false,
+                        completedVersion = System.currentTimeMillis()
+                    )
+                    if (!isAppInForeground) {
+                        HdNotificationHelper.showModelDownloadComplete(appCtx, displayLabel, isEnglish)
+                    } else {
+                        HdNotificationHelper.cancelProgress(appCtx)
+                    }
+                } else {
+                    _modelDownloadState.value = _modelDownloadState.value.copy(
+                        isDownloading = false,
+                        failed = true
+                    )
+                    HdNotificationHelper.cancelProgress(appCtx)
+                }
+            } catch (_: Throwable) {
+                _modelDownloadState.value = _modelDownloadState.value.copy(
+                    isDownloading = false,
+                    failed = true
+                )
+                HdNotificationHelper.cancelProgress(appCtx)
+            } finally {
+                if (_state.value.status != HdTaskStatus.RUNNING) {
+                    HdUpscaleForegroundService.stop(appCtx)
+                }
+            }
+        }
+    }
+
+    fun clearModelDownloadError() {
+        val cur = _modelDownloadState.value
+        if (cur.failed) {
+            _modelDownloadState.value = cur.copy(failed = false)
+        }
+    }
 
     fun initOnAppStart(context: Context) {
         val appCtx = context.applicationContext
@@ -178,17 +341,20 @@ object HdTaskManager {
         _state.value = startState
         persist(appCtx, startState)
 
-        // Elevate process to foreground dataSync service + bounded PARTIAL_WAKE_LOCK
-        // so Android keeps full performance CPU cores even when user switches apps or locks screen.
-        HdUpscaleForegroundService.start(appCtx, initialText, isEnglish)
-        HdNotificationHelper.showProgress(
-            context = appCtx,
-            percent = 0,
-            status = initialText,
-            previewThumb = previewThumb,
-            isEnglish = isEnglish,
-            force = true
-        )
+        activeThumb = previewThumb
+        activeIsEnglish = isEnglish
+        // Only show progress notification / start ForegroundService when user leaves the app
+        if (!isAppInForeground) {
+            HdUpscaleForegroundService.start(appCtx, initialText, isEnglish, percent = 0)
+            HdNotificationHelper.showProgress(
+                context = appCtx,
+                percent = 0,
+                status = initialText,
+                previewThumb = previewThumb,
+                isEnglish = isEnglish,
+                force = true
+            )
+        }
 
         activeJob = appScope.launch {
             val prevPriority = runCatching { Process.getThreadPriority(Process.myTid()) }.getOrNull()
@@ -225,13 +391,15 @@ object HdTaskManager {
                                     updatedAtMs = System.currentTimeMillis()
                                 )
                                 _state.value = updated
-                                HdNotificationHelper.showProgress(
-                                    context = appCtx,
-                                    percent = nextVal,
-                                    status = "",
-                                    previewThumb = previewThumb,
-                                    isEnglish = isEnglish
-                                )
+                                if (!isAppInForeground) {
+                                    HdNotificationHelper.showProgress(
+                                        context = appCtx,
+                                        percent = nextVal,
+                                        status = "",
+                                        previewThumb = previewThumb,
+                                        isEnglish = isEnglish
+                                    )
+                                }
                             }
                         }
                     }
@@ -275,14 +443,18 @@ object HdTaskManager {
                 )
                 _state.value = doneState
                 persist(appCtx, doneState)
-                HdNotificationHelper.showComplete(
-                    context = appCtx,
-                    scaleLabel = scale.label,
-                    outputWidth = computed.outputWidth,
-                    outputHeight = computed.outputHeight,
-                    previewThumb = computed.enhancedPreview,
-                    isEnglish = isEnglish
-                )
+                if (!isAppInForeground) {
+                    HdNotificationHelper.showComplete(
+                        context = appCtx,
+                        scaleLabel = scale.label,
+                        outputWidth = computed.outputWidth,
+                        outputHeight = computed.outputHeight,
+                        previewThumb = computed.enhancedPreview,
+                        isEnglish = isEnglish
+                    )
+                } else {
+                    HdNotificationHelper.cancelProgress(appCtx)
+                }
                 onCompleted?.invoke(computed)
             } catch (c: CancellationException) {
                 // CRITICAL GUARD: Only update state/notification if THIS run is still the active run!
@@ -317,7 +489,10 @@ object HdTaskManager {
                     runCatching { Process.setThreadPriority(prevPriority) }
                 }
                 if (activeRunId == myRunId) {
-                    HdUpscaleForegroundService.stop(appCtx)
+                    activeThumb = null
+                    if (!_modelDownloadState.value.isDownloading) {
+                        HdUpscaleForegroundService.stop(appCtx)
+                    }
                 }
             }
         }

@@ -127,6 +127,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import coil.size.Precision
 import com.app.framr.data.AppLanguage
 import com.app.framr.data.AppLockManager
 import com.app.framr.data.FramrNearbyEngine
@@ -2060,7 +2061,7 @@ private fun AirDropApprovalPopup(
 @Composable
 private fun AirDropRadar(color: Color) {
     val infinite = rememberInfiniteTransition(label = "airDropRadar")
-    val phase by infinite.animateFloat(
+    val phaseState = infinite.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(3000, easing = LinearEasing), RepeatMode.Restart),
@@ -2071,6 +2072,7 @@ private fun AirDropRadar(color: Color) {
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
+            val phase = phaseState.value
             val maxR = size.minDimension / 2f
             // Soft ambient glow behind AirDrop beacon
             drawCircle(
@@ -2321,7 +2323,7 @@ fun FramrShareTabScreen(
 
     // Gentle AirDrop breathing pulse animation
     val pulseAnim = rememberInfiniteTransition(label = "airdropHeroPulse")
-    val pulsePhase by pulseAnim.animateFloat(
+    val pulsePhaseState = pulseAnim.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
@@ -2442,26 +2444,34 @@ fun FramrShareTabScreen(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Canvas(modifier = Modifier.fillMaxSize()) {
+                                        val pulsePhase = pulsePhaseState.value
                                         val maxR = size.minDimension / 2f
+                                        val breath = 0.5f + 0.5f * kotlin.math.sin(pulsePhase * 2.0 * Math.PI).toFloat()
+                                        val glowAlpha = if (readiness.isReady) {
+                                            0.18f + 0.08f * breath
+                                        } else {
+                                            0.11f + 0.06f * breath
+                                        }
                                         drawCircle(
                                             brush = Brush.radialGradient(
-                                                colors = listOf(heroTint.copy(alpha = if (readiness.isReady) 0.22f else 0.10f), Color.Transparent),
+                                                colors = listOf(heroTint.copy(alpha = glowAlpha), Color.Transparent),
                                                 radius = maxR
                                             ),
                                             radius = maxR
                                         )
-                                        val rings = if (readiness.isReady) 3 else 2
+                                        // Smooth 3-ring AirDrop signal waves (gentle calm ripple even before permissions!)
+                                        val rings = 3
                                         for (i in 0 until rings) {
-                                            val p = if (readiness.isReady) {
-                                                (pulsePhase + i / rings.toFloat()) % 1f
-                                            } else {
-                                                0.45f + i * 0.35f
-                                            }
-                                            val a = if (readiness.isReady) ((1f - p) * (1f - p) * 0.52f) else 0.14f
+                                            val p = (pulsePhase + i / rings.toFloat()) % 1f
+                                            val fadeInEdge = (p / 0.18f).coerceIn(0f, 1f)
+                                            val fadeOutEdge = (1f - p) * (1f - p)
+                                            val peak = if (readiness.isReady) 0.52f else 0.34f
+                                            val a = (fadeInEdge * fadeOutEdge * peak).coerceIn(0f, 1f)
+                                            val strokeDp = if (readiness.isReady) 1.8.dp else 1.5.dp
                                             drawCircle(
-                                                color = heroTint.copy(alpha = a.coerceIn(0f, 1f)),
-                                                radius = maxR * (0.42f + 0.58f * p),
-                                                style = Stroke(width = 1.8.dp.toPx())
+                                                color = heroTint.copy(alpha = a),
+                                                radius = maxR * (0.40f + 0.60f * p),
+                                                style = Stroke(width = strokeDp.toPx())
                                             )
                                         }
                                     }
@@ -2620,7 +2630,7 @@ fun FramrShareTabScreen(
                                     horizontalArrangement = Arrangement.spacedBy(3.dp),
                                     verticalArrangement = Arrangement.spacedBy(3.dp)
                                 ) {
-                                    items(recentPool, key = { "sharetab_${it.id}_${it.path}" }) { item ->
+                                    items(recentPool, key = { "sharetab_${it.id}_${it.path}" }, contentType = { "share_pick" }) { item ->
                                         val selected = item.path in pickedPaths
                                         val tileScale by animateFloatAsState(
                                             targetValue = if (selected) 0.94f else 1f,
@@ -2640,12 +2650,17 @@ fun FramrShareTabScreen(
                                                     pickedPaths = if (selected) pickedPaths - item.path else pickedPaths + item.path
                                                 }
                                         ) {
-                                            AsyncImage(
-                                                model = ImageRequest.Builder(context)
+                                            val pickReq = remember(item.uri) {
+                                                ImageRequest.Builder(context)
                                                     .data(item.uri)
-                                                    .size(280)
+                                                    .size(240)
+                                                    .precision(Precision.INEXACT)
+                                                    .allowRgb565(true)
                                                     .crossfade(false)
-                                                    .build(),
+                                                    .build()
+                                            }
+                                            AsyncImage(
+                                                model = pickReq,
                                                 contentDescription = item.displayName,
                                                 contentScale = ContentScale.Crop,
                                                 modifier = Modifier.fillMaxSize()

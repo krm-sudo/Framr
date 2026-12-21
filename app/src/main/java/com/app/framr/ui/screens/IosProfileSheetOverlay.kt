@@ -11,6 +11,7 @@ import android.os.Environment
 import android.os.StatFs
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import com.app.framr.ui.components.LocalLiquidBackdrop
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -406,15 +407,19 @@ fun IosProfileSheetOverlay(
         BackHandler { stepBackOrDismiss() }
     }
 
-    val photoStats = remember(mediaItems) {
-        var photos = 0
-        var videos = 0
-        var totalBytes = 0L
-        for (item in mediaItems) {
-            if (item.isVideo) videos++ else photos++
-            totalBytes += item.sizeBytes.coerceAtLeast(0L)
+    val photoStats = remember(visible, mediaItems) {
+        if (!visible) {
+            Triple(0, 0, 0L)
+        } else {
+            var photos = 0
+            var videos = 0
+            var totalBytes = 0L
+            for (item in mediaItems) {
+                if (item.isVideo) videos++ else photos++
+                totalBytes += item.sizeBytes.coerceAtLeast(0L)
+            }
+            Triple(photos, videos, totalBytes)
         }
-        Triple(photos, videos, totalBytes)
     }
     val storageInfo by produceState(initialValue = DeviceStorageInfo(), visible) {
         if (visible) {
@@ -432,8 +437,12 @@ fun IosProfileSheetOverlay(
             }
         }
     }
-    val photoPickerList = remember(mediaItems) {
-        mediaItems.filter { !it.isVideo }.distinctBy { it.path }.take(150)
+    val photoPickerList = remember(visible, step, mediaItems) {
+        if (!visible || step != ProfileSheetStep.PICKER) {
+            emptyList()
+        } else {
+            mediaItems.asSequence().filter { !it.isVideo }.distinctBy { it.path }.take(150).toList()
+        }
     }
 
     // Match SettingsScreen exact iOS 26 dark/light palette
@@ -519,9 +528,6 @@ fun IosProfileSheetOverlay(
                     .then(
                         if (isExpandedStep) Modifier.fillMaxHeight(0.84f)
                         else Modifier.wrapContentHeight().heightIn(max = 760.dp)
-                    )
-                    .animateContentSize(
-                        animationSpec = spring(dampingRatio = 0.84f, stiffness = 220f)
                     )
                     .graphicsLayer {
                         translationY = dragOffsetY.value.coerceAtLeast(0f)
@@ -628,15 +634,15 @@ fun IosProfileSheetOverlay(
                 AnimatedContent(
                     targetState = step,
                     transitionSpec = {
-                        val goingForward = targetState.ordinal >= initialState.ordinal
-                        val enterSlide = slideInHorizontally(
-                            animationSpec = spring(dampingRatio = 0.84f, stiffness = 240f)
-                        ) { fullWidth -> if (goingForward) (fullWidth * 0.18f).toInt() else -(fullWidth * 0.18f).toInt() }
-                        val exitSlide = slideOutHorizontally(
-                            animationSpec = tween(200, easing = FastOutSlowInEasing)
-                        ) { fullWidth -> if (goingForward) -(fullWidth * 0.10f).toInt() else (fullWidth * 0.10f).toInt() }
-                        (fadeIn(tween(200)) + enterSlide) togetherWith
-                            (fadeOut(tween(150, easing = FastOutSlowInEasing)) + exitSlide)
+                        ((fadeIn(tween(180)) +
+                            slideInVertically(spring(dampingRatio = 0.84f, stiffness = 240f)) { it / 18 }) togetherWith
+                            (fadeOut(tween(130)) +
+                                slideOutVertically(tween(130)) { -it / 22 }))
+                            .using(
+                                SizeTransform(clip = true) { _, _ ->
+                                    spring(dampingRatio = 0.86f, stiffness = 260f)
+                                }
+                            )
                     },
                     label = "profileSheetBody",
                     modifier = Modifier
@@ -735,7 +741,7 @@ fun IosProfileSheetOverlay(
                                         verticalArrangement = Arrangement.spacedBy(5.dp),
                                         modifier = Modifier.fillMaxSize()
                                     ) {
-                                        items(photoPickerList, key = { "avatar_pick_${it.path}" }) { item ->
+                                        items(photoPickerList, key = { "avatar_pick_${it.path}" }, contentType = { "avatar_pick" }) { item ->
                                             val req = remember(item.uri) {
                                                 ImageRequest.Builder(context)
                                                     .data(item.uri)

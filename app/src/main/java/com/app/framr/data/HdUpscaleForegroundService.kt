@@ -32,14 +32,17 @@ class HdUpscaleForegroundService : Service() {
 
         val status = intent?.getStringExtra(EXTRA_STATUS).orEmpty()
         val isEnglish = intent?.getBooleanExtra(EXTRA_IS_ENGLISH, false) ?: false
+        val customTitle = intent?.getStringExtra(EXTRA_TITLE)
+        val initialPercent = intent?.getIntExtra(EXTRA_PERCENT, 0) ?: 0
 
         val notif = HdNotificationHelper.buildProgressNotification(
             context = this,
-            percent = 0,
+            percent = initialPercent,
             status = status,
             previewThumb = null,
             isEnglish = isEnglish,
-            ongoing = true
+            ongoing = true,
+            customTitle = customTitle
         )
 
         val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -108,14 +111,24 @@ class HdUpscaleForegroundService : Service() {
         private const val ACTION_STOP = "com.app.framr.action.HD_FGS_STOP"
         private const val EXTRA_STATUS = "extra_status"
         private const val EXTRA_IS_ENGLISH = "extra_is_english"
+        private const val EXTRA_TITLE = "extra_title"
+        private const val EXTRA_PERCENT = "extra_percent"
         private const val WAKE_LOCK_TAG = "Framr:HdUpscaleWakeLock"
 
-        fun start(context: Context, status: String, isEnglish: Boolean) {
+        fun start(
+            context: Context,
+            status: String,
+            isEnglish: Boolean,
+            customTitle: String? = null,
+            percent: Int = 0
+        ) {
             val appCtx = context.applicationContext
             val intent = Intent(appCtx, HdUpscaleForegroundService::class.java).apply {
                 action = ACTION_START
                 putExtra(EXTRA_STATUS, status)
                 putExtra(EXTRA_IS_ENGLISH, isEnglish)
+                if (!customTitle.isNullOrBlank()) putExtra(EXTRA_TITLE, customTitle)
+                putExtra(EXTRA_PERCENT, percent)
             }
             runCatching {
                 ContextCompat.startForegroundService(appCtx, intent)

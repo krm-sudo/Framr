@@ -87,6 +87,7 @@ fun AlbumsScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val uniqueAlbums = remember(albums) { albums.distinctBy { it.name } }
     val haptic = LocalHapticFeedback.current
     val strings = LocalStrings.current
     val isId = strings.language == AppLanguage.INDONESIAN
@@ -163,7 +164,7 @@ fun AlbumsScreen(
                         LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            items(heroHighlights, key = { "hero_${it.id}" }) { cat ->
+                            items(heroHighlights, key = { "hero_${it.id}" }, contentType = { "hero" }) { cat ->
                                 val req = remember(cat.cover?.uri) {
                                     ImageRequest.Builder(context)
                                         .data(cat.cover?.uri)
@@ -252,7 +253,7 @@ fun AlbumsScreen(
                         LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            items(pinnedList, key = { "pin_${it.name}" }) { album ->
+                            items(pinnedList, key = { "pin_${it.name}" }, contentType = { "pinned" }) { album ->
                                 val req = remember(album.coverItem.uri) {
                                     ImageRequest.Builder(context)
                                         .data(album.coverItem.uri)
@@ -305,7 +306,7 @@ fun AlbumsScreen(
                                     )
                                 }
                             }
-                            items(smartCategories, key = { "smart_${it.id}" }) { cat ->
+                            items(smartCategories, key = { "smart_${it.id}" }, contentType = { "smart" }) { cat ->
                                 val req = remember(cat.cover?.uri) {
                                     ImageRequest.Builder(context)
                                         .data(cat.cover?.uri)
@@ -372,7 +373,7 @@ fun AlbumsScreen(
         }
 
         if (albumsExpanded) {
-            items(albums.distinctBy { it.name }, key = { it.name }, contentType = { "album" }) { album ->
+            items(uniqueAlbums, key = { it.name }, contentType = { "album" }) { album ->
                 val req = remember(album.coverItem.uri) {
                     ImageRequest.Builder(context)
                         .data(album.coverItem.uri)

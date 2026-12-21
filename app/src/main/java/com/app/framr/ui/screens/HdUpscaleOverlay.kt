@@ -273,9 +273,22 @@ fun HdUpscaleOverlay(
     var selectedPreset by remember { mutableStateOf(HdPreset.BALANCED) }
     var selectedFormat by remember { mutableStateOf(HdOutputFormat.JPEG_HQ) }
 
-    var downloadTrigger by remember { mutableIntStateOf(0) }
-    var isDownloadingModel by remember { mutableStateOf(false) }
-    var downloadPercent by remember { mutableIntStateOf(0) }
+    val modelDownload by HdTaskManager.modelDownloadState.collectAsState()
+    val downloadTrigger = modelDownload.completedVersion
+    val isDownloadingModel = modelDownload.isDownloading
+    val downloadPercent = modelDownload.percent
+
+    LaunchedEffect(modelDownload.failed) {
+        if (modelDownload.failed) {
+            Toast.makeText(
+                context,
+                if (isEnglish) "Download failed. Check internet connection."
+                else "Gagal mengunduh model AI. Cek koneksi internet.",
+                Toast.LENGTH_SHORT
+            ).show()
+            HdTaskManager.clearModelDownloadError()
+        }
+    }
 
     val hdTask by HdTaskManager.state.collectAsState()
     val isThisItemRunning = hdTask.status == HdTaskStatus.RUNNING && hdTask.itemUri == item.uri.toString()
@@ -867,25 +880,8 @@ fun HdUpscaleOverlay(
                             .background(if (!isDownloadingModel) Color(0xFF0A84FF) else Color(0xFF0A84FF).copy(alpha = 0.45f))
                             .bouncyClickable(pressedScale = if (isDownloadingModel) 1f else 0.97f) {
                                 if (isDownloadingModel) return@bouncyClickable
-                                isDownloadingModel = true
-                                downloadPercent = 0
-                                scope.launch {
-                                    val res = AiSrModelManager.downloadModel(context, activeAiModel) { pct, _, _ ->
-                                        downloadPercent = pct
-                                    }
-                                    isDownloadingModel = false
-                                    if (res.isSuccess) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        downloadTrigger++
-                                    } else {
-                                        Toast.makeText(
-                                            context,
-                                            if (isEnglish) "Download failed. Check internet connection."
-                                            else "Gagal mengunduh model AI. Cek koneksi internet.",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    }
-                                }
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                HdTaskManager.startModelDownload(context, activeAiModel, isEnglish)
                             },
                         contentAlignment = Alignment.Center
                     ) {
