@@ -1,4 +1,9 @@
 package com.app.framr.ui.screens
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.animateContentSize
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Button
 import androidx.compose.foundation.lazy.grid.items
@@ -879,6 +884,7 @@ private fun IosMainShareBody(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .animateContentSize(spring(dampingRatio = 0.84f, stiffness = 360f))
             .verticalScroll(rememberScrollState())
     ) {
         if (displayCarousel.isNotEmpty()) {
@@ -892,23 +898,32 @@ private fun IosMainShareBody(
                     key = { it.path }
                 ) { item ->
                     val isChecked = item.path in selectedPaths
+                    val cardScale by animateFloatAsState(
+                        targetValue = if (isChecked) 1f else 0.96f,
+                        animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
+                        label = "shareCardScale"
+                    )
                     val req = remember(item.path) {
                         ImageRequest.Builder(context)
                             .data(File(item.path))
-                            .size(340)
+                            .size(420)
                             .allowRgb565(true)
                             .crossfade(false)
                             .build()
                     }
                     Box(
                         modifier = Modifier
-                            .width(104.dp)
-                            .height(136.dp)
-                            .clip(RoundedCornerShape(16.dp))
+                            .width(122.dp)
+                            .height(162.dp)
+                            .graphicsLayer {
+                                scaleX = cardScale
+                                scaleY = cardScale
+                            }
+                            .clip(RoundedCornerShape(18.dp))
                             .border(
-                                width = if (isChecked) 2.dp else 0.5.dp,
+                                width = if (isChecked) 2.2.dp else 0.5.dp,
                                 color = if (isChecked) ShareBlue else borderCol,
-                                shape = RoundedCornerShape(16.dp)
+                                shape = RoundedCornerShape(18.dp)
                             )
                             .clickable { onTogglePath(item.path) }
                     ) {
@@ -921,10 +936,10 @@ private fun IosMainShareBody(
                         Box(
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
-                                .padding(7.dp)
-                                .size(22.dp)
+                                .padding(8.dp)
+                                .size(24.dp)
                                 .clip(CircleShape)
-                                .background(if (isChecked) ShareBlue else Color.Black.copy(alpha = 0.42f))
+                                .background(if (isChecked) ShareBlue else Color.Black.copy(alpha = 0.38f))
                                 .border(1.5.dp, Color.White, CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
@@ -933,66 +948,65 @@ private fun IosMainShareBody(
                                     imageVector = Icons.Rounded.Check,
                                     contentDescription = null,
                                     tint = Color.White,
-                                    modifier = Modifier.size(13.dp)
+                                    modifier = Modifier.size(14.dp)
                                 )
                             }
                         }
                     }
                 }
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(20.dp))
         }
 
-        // Single clean iOS grouped action card (zero nested boxes)
-        Column(
+        // Apple iOS 26 style Squircle Quick-Share Row (no duplicate Terima row inside photo share sheet!)
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp)
-                .clip(RoundedCornerShape(20.dp))
-                .background(groupBg)
+                .padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.Start),
+            verticalAlignment = Alignment.Top
         ) {
-            IosActionRow(
+            IosSquircleShareIcon(
                 icon = Icons.Rounded.WifiTethering,
-                tint = ShareBlue,
-                title = if (isId) "Kirim Terdekat" else "Nearby Share",
-                onBg = onBg,
+                label = if (isId) "Terdekat" else "Nearby",
+                brush = Brush.verticalGradient(listOf(Color(0xFF38B6FF), Color(0xFF007AFF))),
+                iconTint = Color.White,
+                textColor = onBg,
                 onClick = onOpenSend
             )
-            HorizontalDivider(thickness = 0.5.dp, color = dividerCol, modifier = Modifier.padding(start = 54.dp))
-            IosActionRow(
+            IosSquircleShareIcon(
                 icon = Icons.Rounded.QrCodeScanner,
-                tint = ShareBlue,
-                title = if (isId) "Pindai QR" else "Scan QR",
-                onBg = onBg,
+                label = if (isId) "Pindai QR" else "Scan QR",
+                brush = Brush.verticalGradient(listOf(Color(0xFF6E6BF5), Color(0xFF0A84FF))),
+                iconTint = Color.White,
+                textColor = onBg,
                 onClick = onOpenScan
             )
-            HorizontalDivider(thickness = 0.5.dp, color = dividerCol, modifier = Modifier.padding(start = 54.dp))
-            IosActionRow(
-                icon = Icons.Rounded.QrCode2,
-                tint = ShareGreen,
-                title = if (isId) "Terima" else "Receive",
-                onBg = onBg,
-                onClick = onOpenReceive
+            IosSquircleShareIcon(
+                icon = Icons.Rounded.Share,
+                label = if (isId) "Lainnya" else "More",
+                brush = Brush.verticalGradient(listOf(subtleBg, subtleBg)),
+                iconTint = onBg,
+                textColor = onBg,
+                onClick = onSystemShare
             )
         }
 
+        Spacer(Modifier.height(18.dp))
+        HorizontalDivider(
+            thickness = 0.5.dp,
+            color = dividerCol,
+            modifier = Modifier.padding(horizontal = 20.dp)
+        )
         Spacer(Modifier.height(16.dp))
 
-        // Quick action circles
+        // Apple iOS 26 style Circular Quick Actions Row
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 18.dp),
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
-            IosCircleAction(
-                icon = Icons.Rounded.Share,
-                label = if (isId) "Lainnya" else "More",
-                bg = subtleBg,
-                tint = ShareBlue,
-                textColor = onBg,
-                onClick = onSystemShare
-            )
             if (onQuickFavorite != null) {
                 IosCircleAction(
                     icon = Icons.Rounded.FavoriteBorder,
@@ -1024,6 +1038,49 @@ private fun IosMainShareBody(
                 )
             }
         }
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+private fun IosSquircleShareIcon(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    brush: Brush,
+    iconTint: Color,
+    textColor: Color,
+    onClick: () -> Unit
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .width(68.dp)
+            .bouncyClickable(pressedScale = 0.89f) { onClick() }
+    ) {
+        Box(
+            modifier = Modifier
+                .size(58.dp)
+                .clip(RoundedCornerShape(15.dp))
+                .background(brush),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = iconTint,
+                modifier = Modifier.size(28.dp)
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = label,
+            color = textColor,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -1908,10 +1965,10 @@ private fun formatShareSize(bytes: Long): String {
 
 
 /**
- * Dedicated full-screen "Berbagi" dock tab (iOS 26/27 AirDrop hub).
- * - Default opens to Terima (reuses IosReceiveBody: 3-row readiness card + QR + waiting indicator).
- * - Switching to Kirim opens a built-in recent photo/video selector grid (ZERO "Pilih foto dulu" dead end),
- *   launching the pure Send Nearby flow directly once >= 1 item is selected.
+ * Dedicated full-screen "Berbagi" dock tab (Apple iOS 26/27 AirDrop hub).
+ * - Smooth spring-animated Terima | Kirim switcher with AnimatedContent crossfade + vertical drift.
+ * - Glowing AirDrop concentric identity hero so Terima feels alive & balanced even while waiting for permissions.
+ * - Built-in 3-column recent photo/video picker grid inside Kirim with smooth selection spring scale.
  */
 @Composable
 fun FramrShareTabScreen(
@@ -1945,9 +2002,7 @@ fun FramrShareTabScreen(
             }
         }
         lifecycleOwner.lifecycle.addObserver(obs)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(obs)
-        }
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
     }
 
     val permLauncher = rememberLauncherForActivityResult(
@@ -1986,6 +2041,18 @@ fun FramrShareTabScreen(
         derivedStateOf { recentPool.filter { it.path in pickedPaths } }
     }
 
+    // Gentle AirDrop breathing pulse animation
+    val pulseAnim = rememberInfiniteTransition(label = "airdropHeroPulse")
+    val pulsePhase by pulseAnim.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(2200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "pulsePhase"
+    )
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -2001,23 +2068,17 @@ fun FramrShareTabScreen(
                 Text(
                     text = strings.tabShare,
                     color = onBg,
-                    fontSize = 32.sp,
+                    fontSize = 34.sp,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.5).sp
+                    letterSpacing = (-0.6).sp
                 )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = FramrNearbyEngine.deviceAlias,
-                    color = muted,
-                    fontSize = 13.sp
-                )
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(12.dp))
 
                 if (!isInTransferRoom) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(13.dp))
                             .background(subtleBg)
                             .padding(3.dp)
                     ) {
@@ -2051,7 +2112,7 @@ fun FramrShareTabScreen(
                             }
                         )
                     }
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(16.dp))
                 }
             }
 
@@ -2070,130 +2131,262 @@ fun FramrShareTabScreen(
                         }
                     }
                 )
-            } else if (subTab == 0) {
-                Box(modifier = Modifier.fillMaxWidth().weight(1f).padding(bottom = 104.dp)) {
-                    IosReceiveBody(
-                        readiness = readiness,
-                        state = nearbyState,
-                        isId = isId,
-                        groupBg = groupBg,
-                        dividerCol = dividerCol,
-                        onBg = onBg,
-                        muted = muted,
-                        onTapAccess = {
-                            if (!readiness.hasPermissions) {
-                                permLauncher.launch(FramrNearbyEngine.requiredPermissions())
-                            } else if (readiness.needsLocation && !readiness.isLocationOn) {
-                                runCatching { context.startActivity(FramrNearbyEngine.buildLocationSettingsIntent()) }
-                            }
-                        },
-                        onTapBluetooth = {
-                            runCatching { btLauncher.launch(FramrNearbyEngine.buildBluetoothEnableIntent()) }
-                                .onFailure { runCatching { context.startActivity(FramrNearbyEngine.buildBluetoothSettingsIntent()) } }
-                        },
-                        onTapWifi = {
-                            runCatching { context.startActivity(FramrNearbyEngine.buildWifiEnableIntent()) }
-                                .onFailure { runCatching { context.startActivity(FramrNearbyEngine.buildWifiSettingsIntent()) } }
-                        },
-                        onRetry = {
-                            FramrNearbyEngine.startReceiving(context, onFilesReceived)
-                        }
-                    )
-                }
             } else {
-                // Built-in recent photo/video selector grid (zero "Pilih foto dulu" dead end)
-                Box(modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 14.dp)) {
-                    if (recentPool.isEmpty()) {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                AnimatedContent(
+                    targetState = subTab,
+                    transitionSpec = {
+                        (fadeIn(tween(220, easing = FastOutSlowInEasing)) +
+                            slideInVertically(spring(dampingRatio = 0.86f, stiffness = 360f)) { it / 16 }) togetherWith
+                            (fadeOut(tween(150, easing = FastOutLinearInEasing)) +
+                                slideOutVertically(tween(150)) { -it / 24 })
+                    },
+                    label = "shareSubTabTransition",
+                    modifier = Modifier.fillMaxWidth().weight(1f)
+                ) { activeSub ->
+                    if (activeSub == 0) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = 18.dp)
+                                .padding(bottom = 118.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            // Apple iOS 26 AirDrop Hero Identity Card (keeps screen alive even before permissions are enabled!)
+                            val heroTint = if (readiness.isReady) ShareGreen else ShareBlue
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(24.dp))
+                                    .background(groupBg)
+                                    .padding(vertical = 26.dp, horizontal = 18.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Box(
+                                    modifier = Modifier.size(116.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    val ringAlpha = if (readiness.isReady) (1f - pulsePhase) * 0.45f else 0.16f
+                                    val ringScale = if (readiness.isReady) 0.58f + pulsePhase * 0.62f else 0.92f
+                                    Box(
+                                        modifier = Modifier
+                                            .size(112.dp)
+                                            .graphicsLayer {
+                                                scaleX = ringScale
+                                                scaleY = ringScale
+                                                alpha = ringAlpha
+                                            }
+                                            .clip(CircleShape)
+                                            .border(2.dp, heroTint, CircleShape)
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(84.dp)
+                                            .clip(CircleShape)
+                                            .background(heroTint.copy(alpha = 0.10f))
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(56.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                Brush.verticalGradient(
+                                                    if (readiness.isReady) {
+                                                        listOf(Color(0xFF4CD964), Color(0xFF28CD41))
+                                                    } else {
+                                                        listOf(Color(0xFF38B6FF), Color(0xFF007AFF))
+                                                    }
+                                                )
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.WifiTethering,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(28.dp)
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(14.dp))
+                                Text(
+                                    text = FramrNearbyEngine.deviceAlias,
+                                    color = onBg,
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = if (readiness.isReady) {
+                                        if (isId) "Terlihat oleh perangkat terdekat" else "Visible to nearby devices"
+                                    } else {
+                                        if (isId) "Aktifkan akses agar siap menerima" else "Enable access to receive files"
+                                    },
+                                    color = muted,
+                                    fontSize = 13.sp
+                                )
+                            }
+
+                            Spacer(Modifier.height(14.dp))
+
+                            AnimatedVisibility(
+                                visible = !readiness.isReady,
+                                enter = fadeIn(tween(200)) + slideInVertically(spring(dampingRatio = 0.85f, stiffness = 360f)) { it / 6 },
+                                exit = fadeOut(tween(150)) + slideOutVertically(tween(150)) { -it / 6 }
+                            ) {
+                                IosReadinessGroup(
+                                    readiness = readiness,
+                                    isId = isId,
+                                    groupBg = groupBg,
+                                    dividerCol = dividerCol,
+                                    onBg = onBg,
+                                    onTapAccess = {
+                                        if (!readiness.hasPermissions) {
+                                            permLauncher.launch(FramrNearbyEngine.requiredPermissions())
+                                        } else if (readiness.needsLocation && !readiness.isLocationOn) {
+                                            runCatching { context.startActivity(FramrNearbyEngine.buildLocationSettingsIntent()) }
+                                        }
+                                    },
+                                    onTapBluetooth = {
+                                        runCatching { btLauncher.launch(FramrNearbyEngine.buildBluetoothEnableIntent()) }
+                                            .onFailure { runCatching { context.startActivity(FramrNearbyEngine.buildBluetoothSettingsIntent()) } }
+                                    },
+                                    onTapWifi = {
+                                        runCatching { context.startActivity(FramrNearbyEngine.buildWifiEnableIntent()) }
+                                            .onFailure { runCatching { context.startActivity(FramrNearbyEngine.buildWifiSettingsIntent()) } }
+                                    }
+                                )
+                            }
+
+                            if (readiness.isReady) {
+                                IosReceiveBody(
+                                    readiness = readiness,
+                                    state = nearbyState,
+                                    isId = isId,
+                                    groupBg = groupBg,
+                                    dividerCol = dividerCol,
+                                    onBg = onBg,
+                                    muted = muted,
+                                    onTapAccess = {},
+                                    onTapBluetooth = {},
+                                    onTapWifi = {},
+                                    onRetry = { FramrNearbyEngine.startReceiving(context, onFilesReceived) }
+                                )
+                            }
+
+                            Spacer(Modifier.height(18.dp))
                             Text(
-                                text = if (isId) "Belum ada foto atau video" else "No photos or videos yet",
-                                color = muted,
-                                fontSize = 14.sp
+                                text = if (isId) "Bluetooth & Wi-Fi Direct · tanpa internet" else "Bluetooth & Wi-Fi Direct · offline",
+                                color = muted.copy(alpha = 0.72f),
+                                fontSize = 11.5.sp
                             )
                         }
                     } else {
-                        LazyVerticalGrid(
-                            columns = GridCells.Fixed(3),
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(bottom = 168.dp),
-                            horizontalArrangement = Arrangement.spacedBy(3.dp),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            items(recentPool, key = { "sharetab_${it.id}_${it.path}" }) { item ->
-                                val selected = item.path in pickedPaths
-                                Box(
-                                    modifier = Modifier
-                                        .aspectRatio(1f)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            pickedPaths = if (selected) pickedPaths - item.path else pickedPaths + item.path
-                                        }
-                                ) {
-                                    AsyncImage(
-                                        model = ImageRequest.Builder(context)
-                                            .data(item.uri)
-                                            .size(280)
-                                            .crossfade(false)
-                                            .build(),
-                                        contentDescription = item.displayName,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
+                        Box(modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
+                            if (recentPool.isEmpty()) {
+                                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = if (isId) "Belum ada foto atau video" else "No photos or videos yet",
+                                        color = muted,
+                                        fontSize = 14.sp
                                     )
-                                    if (selected) {
+                                }
+                            } else {
+                                LazyVerticalGrid(
+                                    columns = GridCells.Fixed(3),
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(bottom = 172.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    items(recentPool, key = { "sharetab_${it.id}_${it.path}" }) { item ->
+                                        val selected = item.path in pickedPaths
+                                        val tileScale by animateFloatAsState(
+                                            targetValue = if (selected) 0.94f else 1f,
+                                            animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
+                                            label = "shareTileScale"
+                                        )
                                         Box(
                                             modifier = Modifier
-                                                .fillMaxSize()
-                                                .background(ShareBlue.copy(alpha = 0.24f))
-                                        )
-                                    }
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .padding(6.dp)
-                                            .size(22.dp)
-                                            .clip(CircleShape)
-                                            .background(if (selected) ShareBlue else Color.Black.copy(alpha = 0.35f))
-                                            .border(1.5.dp, Color.White, CircleShape),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        if (selected) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Check,
-                                                contentDescription = null,
-                                                tint = Color.White,
-                                                modifier = Modifier.size(14.dp)
+                                                .aspectRatio(1f)
+                                                .graphicsLayer {
+                                                    scaleX = tileScale
+                                                    scaleY = tileScale
+                                                }
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .clickable {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    pickedPaths = if (selected) pickedPaths - item.path else pickedPaths + item.path
+                                                }
+                                        ) {
+                                            AsyncImage(
+                                                model = ImageRequest.Builder(context)
+                                                    .data(item.uri)
+                                                    .size(280)
+                                                    .crossfade(false)
+                                                    .build(),
+                                                contentDescription = item.displayName,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize()
                                             )
+                                            if (selected) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxSize()
+                                                        .background(ShareBlue.copy(alpha = 0.22f))
+                                                )
+                                            }
+                                            Box(
+                                                modifier = Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .padding(6.dp)
+                                                    .size(22.dp)
+                                                    .clip(CircleShape)
+                                                    .background(if (selected) ShareBlue else Color.Black.copy(alpha = 0.35f))
+                                                    .border(1.5.dp, Color.White, CircleShape),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                if (selected) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Check,
+                                                        contentDescription = null,
+                                                        tint = Color.White,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
                             }
-                        }
-                    }
 
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = pickedItems.isNotEmpty(),
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = 104.dp)
-                    ) {
-                        Button(
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onSendSelected(pickedItems)
-                            },
-                            shape = RoundedCornerShape(percent = 50),
-                            colors = ButtonDefaults.buttonColors(containerColor = ShareBlue),
-                            contentPadding = PaddingValues(horizontal = 26.dp, vertical = 12.dp)
-                        ) {
-                            Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(18.dp), tint = Color.White)
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = if (isId) "Kirim (${pickedItems.size})" else "Send (${pickedItems.size})",
-                                fontSize = 14.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color.White
-                            )
+                            AnimatedVisibility(
+                                visible = pickedItems.isNotEmpty(),
+                                enter = fadeIn(tween(180)) + slideInVertically(spring(dampingRatio = 0.78f, stiffness = 420f)) { it / 2 },
+                                exit = fadeOut(tween(140)) + slideOutVertically(tween(140)) { it / 2 },
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(bottom = 108.dp)
+                            ) {
+                                Button(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onSendSelected(pickedItems)
+                                    },
+                                    shape = RoundedCornerShape(percent = 50),
+                                    colors = ButtonDefaults.buttonColors(containerColor = ShareBlue),
+                                    contentPadding = PaddingValues(horizontal = 26.dp, vertical = 12.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(18.dp), tint = Color.White)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = if (isId) "Kirim (${pickedItems.size})" else "Send (${pickedItems.size})",
+                                        fontSize = 14.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color.White
+                                    )
+                                }
+                            }
                         }
                     }
                 }
