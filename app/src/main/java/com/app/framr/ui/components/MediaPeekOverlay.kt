@@ -60,7 +60,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem as ExoMediaItem
+import androidx.annotation.OptIn
+import androidx.media3.common.C
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.LifecycleEventObserver
@@ -280,6 +283,7 @@ fun MediaPeekOverlay(
     }
 }
 
+@OptIn(UnstableApi::class)
 @Composable
 private fun PeekVideoPreview(
     item: MediaItem,
@@ -287,7 +291,7 @@ private fun PeekVideoPreview(
 ) {
     val context = LocalContext.current
     val exoPlayer = remember(item.uri) {
-        ExoPlayer.Builder(context).build().apply {
+        ExoPlayer.Builder(context).setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF).build().apply {
             setMediaItem(ExoMediaItem.fromUri(item.uri))
             repeatMode = Player.REPEAT_MODE_ALL
             volume = 0f

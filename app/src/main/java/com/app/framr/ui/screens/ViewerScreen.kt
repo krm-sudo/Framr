@@ -161,7 +161,10 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import android.os.SystemClock
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -2367,6 +2370,8 @@ private fun CustomGlassVideoPlayer(
     var durationMs by remember(item.uri) { mutableLongStateOf(item.durationMs.coerceAtLeast(1L)) }
     var isScrubbing by remember(item.uri) { mutableStateOf(false) }
     var scrubMs by remember(item.uri) { mutableLongStateOf(0L) }
+    var lastScrubSeekMs by remember(item.uri) { mutableLongStateOf(0L) }
+    var scrubSettleUntilMs by remember(item.uri) { mutableLongStateOf(0L) }
     var seekStreakDir by remember(item.uri) { mutableIntStateOf(0) } // -1 rewind, +1 forward, 0 idle
     var seekStreakTotalSec by remember(item.uri) { mutableIntStateOf(0) }
     var lastSeekDir by remember(item.uri) { mutableIntStateOf(1) }
@@ -2415,10 +2420,12 @@ private fun CustomGlassVideoPlayer(
             val audioAttrs = AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA)
                 .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                .setAllowedCapturePolicy(C.ALLOW_CAPTURE_BY_ALL)
                 .build()
             ExoPlayer.Builder(context, renderersFactory)
                 .setAudioAttributes(audioAttrs, true)
                 .setHandleAudioBecomingNoisy(true)
+                .setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF)
                 .build()
                 .apply {
                     setMediaItem(ExoMediaItem.fromUri(item.uri))
@@ -2462,7 +2469,7 @@ private fun CustomGlassVideoPlayer(
             isPlaying = player.isPlaying
             val d = player.duration
             if (d > 0L) durationMs = d
-            if (!isScrubbing) {
+            if (!isScrubbing && SystemClock.uptimeMillis() >= scrubSettleUntilMs) {
                 val cur = player.currentPosition.coerceAtLeast(0L)
                 positionMs = cur
                 savedPositionMs = cur
@@ -3009,12 +3016,19 @@ private fun CustomGlassVideoPlayer(
                                     isScrubbing = true
                                     onScrubbingChange(true)
                                 }
-                                scrubMs = (frac * durationMs).toLong()
+                                val target = (frac.coerceIn(0f, 1f) * durationMs).toLong().coerceIn(0L, durationMs.coerceAtLeast(0L))
+                                scrubMs = target
+                                val now = SystemClock.uptimeMillis()
+                                if (now - lastScrubSeekMs >= 80L) {
+                                    lastScrubSeekMs = now
+                                    player?.seekTo(target)
+                                }
                             },
                             onScrubFinished = {
                                 player?.seekTo(scrubMs)
                                 positionMs = scrubMs
                                 savedPositionMs = scrubMs
+                                scrubSettleUntilMs = SystemClock.uptimeMillis() + 300L
                                 isScrubbing = false
                                 onScrubbingChange(false)
                             },
@@ -3205,28 +3219,49 @@ private fun IosScrubberBar(
         label = "scrubberFillAlpha"
     )
     val clamped = progress.coerceIn(0f, 1f)
+    val latestProgress by rememberUpdatedState(clamped)
     val latestOnScrub by rememberUpdatedState(onScrub)
     val latestOnScrubFinished by rememberUpdatedState(onScrubFinished)
+    var barCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val trackBg = tintColor.copy(alpha = trackAlpha)
     val fillBg = tintColor.copy(alpha = fillAlpha)
     BoxWithConstraints(
         modifier = modifier
             .height(38.dp)
+            .onGloballyPositioned { barCoords = it }
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     down.consume()
-                    val widthPx = size.width.coerceAtLeast(1).toFloat()
-                    latestOnScrub((down.position.x / widthPx).coerceIn(0f, 1f))
+                    val startProgress = latestProgress
+                    val initialWidthPx = size.width.coerceAtLeast(1).toFloat()
+                    val startWindowX = barCoords?.takeIf { it.isAttached }?.localToWindow(down.position)?.x
+                        ?: down.position.x
+                    var hasDragged = false
+                    var lastFrac = startProgress
                     while (true) {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
                         if (!change.pressed) {
                             change.consume()
+                            if (!hasDragged) {
+                                val tapFrac = (down.position.x / initialWidthPx).coerceIn(0f, 1f)
+                                latestOnScrub(tapFrac)
+                            }
                             break
                         }
-                        change.consume()
-                        latestOnScrub((change.position.x / widthPx).coerceIn(0f, 1f))
+                        val currentWindowX = barCoords?.takeIf { it.isAttached }?.localToWindow(change.position)?.x
+                            ?: change.position.x
+                        val deltaX = currentWindowX - startWindowX
+                        if (!hasDragged && kotlin.math.abs(deltaX) > 4f) {
+                            hasDragged = true
+                        }
+                        if (hasDragged) {
+                            change.consume()
+                            val liveWidthPx = size.width.coerceAtLeast(1).toFloat()
+                            lastFrac = (startProgress + deltaX / liveWidthPx).coerceIn(0f, 1f)
+                            latestOnScrub(lastFrac)
+                        }
                     }
                     latestOnScrubFinished()
                 }

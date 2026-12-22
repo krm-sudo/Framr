@@ -70,7 +70,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem as ExoMediaItem
+import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import com.app.framr.R
@@ -96,6 +100,7 @@ import kotlin.math.roundToInt
  * Simple, ultra-fast iOS 26 Liquid Glass Video Trimmer:
  * Live looping preview + 8-frame filmstrip with draggable Start/End handles + lossless MediaMuxer trim.
  */
+@OptIn(UnstableApi::class)
 @Composable
 fun VideoEditorScreen(
     item: MediaItem,
@@ -119,7 +124,15 @@ fun VideoEditorScreen(
     var thumbs by remember(item.uri) { mutableStateOf<List<Bitmap>>(emptyList()) }
 
     val player = remember(item.uri) {
-        ExoPlayer.Builder(context).build().apply {
+        val audioAttrs = AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+            .setAllowedCapturePolicy(C.ALLOW_CAPTURE_BY_ALL)
+            .build()
+        ExoPlayer.Builder(context)
+            .setAudioAttributes(audioAttrs, true)
+            .setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF)
+            .build().apply {
             setMediaItem(ExoMediaItem.fromUri(item.uri))
             repeatMode = Player.REPEAT_MODE_ONE
             prepare()
