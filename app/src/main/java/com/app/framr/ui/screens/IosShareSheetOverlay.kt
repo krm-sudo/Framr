@@ -14,6 +14,13 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.aspectRatio
 
 import android.content.Context
+import com.app.framr.data.FrDropStandbyService
+import androidx.core.content.ContextCompat
+import android.net.wifi.WifiManager
+import android.location.LocationManager
+import android.content.IntentFilter
+import android.content.BroadcastReceiver
+import android.bluetooth.BluetoothAdapter
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -2363,7 +2370,9 @@ fun FramrShareTabScreen(
     profileAvatarVersion: Long = 0L,
     isTabActive: Boolean = true,
     standbyEnabled: Boolean = false,
+    standbyMinutes: Int = 10,
     onToggleStandby: (Boolean) -> Unit = {},
+    onStandbyMinutesChange: (Int) -> Unit = {},
     onOpenProfile: () -> Unit = {},
     onSendSelected: (List<MediaItem>) -> Unit,
     onFilesReceived: () -> Unit = {}
@@ -2387,14 +2396,45 @@ fun FramrShareTabScreen(
     val nearbyState by FramrNearbyEngine.state.collectAsState()
 
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
+    DisposableEffect(lifecycleOwner, context) {
         val obs = LifecycleEventObserver { _, ev ->
             if (ev == Lifecycle.Event.ON_RESUME) {
                 readiness = FramrNearbyEngine.checkReadiness(context)
             }
         }
+        val radioReceiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context?, intent: Intent?) {
+                val updated = FramrNearbyEngine.checkReadiness(context)
+                readiness = updated
+                if (!updated.isReady) {
+                    FrDropStandbyService.stop(context)
+                    if (FramrNearbyEngine.state.value.phase != NearbyTransferPhase.IDLE &&
+                        FramrNearbyEngine.state.value.phase != NearbyTransferPhase.TRANSFERRING
+                    ) {
+                        FramrNearbyEngine.stopAll(context)
+                    }
+                }
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
+            addAction(WifiManager.WIFI_STATE_CHANGED_ACTION)
+            addAction(LocationManager.PROVIDERS_CHANGED_ACTION)
+        }
         lifecycleOwner.lifecycle.addObserver(obs)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+        val registered = runCatching {
+            ContextCompat.registerReceiver(
+                context,
+                radioReceiver,
+                filter,
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            true
+        }.getOrDefault(false)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(obs)
+            if (registered) runCatching { context.unregisterReceiver(radioReceiver) }
+        }
     }
 
     val permLauncher = rememberLauncherForActivityResult(
@@ -2724,52 +2764,118 @@ fun FramrShareTabScreen(
 
                             Spacer(Modifier.height(12.dp))
 
-                            // FrDrop Mode Standby toggle: enabled ONLY when all connection permissions are green
+                            // FrDrop Mode Standby toggle + sleek iOS segmented auto-off selector (5 / 10 / 15 mnt)
                             val standbyAvailable = readiness.isReady
                             val effectiveStandby = standbyEnabled && standbyAvailable
                             val standbyInteraction = remember { MutableInteractionSource() }
-                            Row(
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(22.dp))
                                     .background(groupBg)
                                     .border(0.5.dp, cardBorder, RoundedCornerShape(22.dp))
-                                    .clickable(
-                                        enabled = standbyAvailable,
-                                        interactionSource = standbyInteraction,
-                                        indication = null
-                                    ) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onToggleStandby(!effectiveStandby)
-                                    }
                                     .alpha(if (standbyAvailable) 1f else 0.48f)
-                                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
-                                Box(
-                                    modifier = Modifier.size(26.dp),
-                                    contentAlignment = Alignment.Center
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable(
+                                            enabled = standbyAvailable,
+                                            interactionSource = standbyInteraction,
+                                            indication = null
+                                        ) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onToggleStandby(!effectiveStandby)
+                                        }
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
                                 ) {
-                                    MinimalistSfIcon(
-                                        kind = 3,
-                                        tint = if (effectiveStandby) ShareGreen else onBg
+                                    Box(
+                                        modifier = Modifier.size(26.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        MinimalistSfIcon(
+                                            kind = 3,
+                                            tint = if (effectiveStandby) ShareGreen else onBg
+                                        )
+                                    }
+                                    Text(
+                                        text = if (isId) "Mode Standby" else "Standby Mode",
+                                        color = onBg,
+                                        fontSize = 15.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    BouncyIosToggle(
+                                        checked = effectiveStandby,
+                                        enabled = standbyAvailable,
+                                        onCheckedChange = { if (standbyAvailable) onToggleStandby(it) },
+                                        interactionSource = standbyInteraction
                                     )
                                 }
-                                Text(
-                                    text = if (isId) "Mode Standby" else "Standby Mode",
-                                    color = onBg,
-                                    fontSize = 15.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                BouncyIosToggle(
-                                    checked = effectiveStandby,
-                                    enabled = standbyAvailable,
-                                    onCheckedChange = { if (standbyAvailable) onToggleStandby(it) },
-                                    interactionSource = standbyInteraction
-                                )
+                                AnimatedVisibility(visible = effectiveStandby) {
+                                    Column(modifier = Modifier.fillMaxWidth()) {
+                                        HorizontalDivider(
+                                            thickness = 0.5.dp,
+                                            color = dividerCol,
+                                            modifier = Modifier.padding(start = 56.dp, end = 16.dp)
+                                        )
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.dp, vertical = 11.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(
+                                                text = if (isId) "Mati Otomatis" else "Auto-Off",
+                                                color = muted,
+                                                fontSize = 13.5.sp,
+                                                fontWeight = FontWeight.Medium
+                                            )
+                                            Row(
+                                                modifier = Modifier
+                                                    .clip(CircleShape)
+                                                    .background(
+                                                        if (isDark) Color.White.copy(alpha = 0.08f)
+                                                        else Color.Black.copy(alpha = 0.06f)
+                                                    )
+                                                    .padding(3.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                listOf(5, 10, 15).forEach { min ->
+                                                    val selected = standbyMinutes == min
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .clip(CircleShape)
+                                                            .background(
+                                                                if (selected) {
+                                                                    if (isDark) Color(0xFF3A3A3C) else Color.White
+                                                                } else Color.Transparent
+                                                            )
+                                                            .clickable {
+                                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                                onStandbyMinutesChange(min)
+                                                            }
+                                                            .padding(horizontal = 12.dp, vertical = 5.dp),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        Text(
+                                                            text = if (isId) "$min mnt" else "${min}m",
+                                                            color = if (selected) onBg else muted,
+                                                            fontSize = 12.5.sp,
+                                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                                            maxLines = 1
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
 
                             Spacer(Modifier.height(12.dp))

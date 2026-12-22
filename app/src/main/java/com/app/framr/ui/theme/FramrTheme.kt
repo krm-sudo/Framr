@@ -27,14 +27,14 @@ val InterFontFamily = FontFamily(
 private val FramrTypography = Typography(
     displayLarge = TextStyle(
         fontFamily = InterFontFamily,
-        fontWeight = FontWeight.ExtraBold,
+        fontWeight = FontWeight.Bold,
         fontSize = 36.sp,
         lineHeight = 40.sp,
         letterSpacing = (-1.0).sp
     ),
     headlineLarge = TextStyle(
         fontFamily = InterFontFamily,
-        fontWeight = FontWeight.ExtraBold,
+        fontWeight = FontWeight.Bold,
         fontSize = 32.sp,
         lineHeight = 36.sp,
         letterSpacing = (-0.8).sp

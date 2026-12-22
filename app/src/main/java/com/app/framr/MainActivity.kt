@@ -132,6 +132,7 @@ import com.app.framr.ui.screens.LibraryGrid
 import com.app.framr.ui.screens.SearchOverlay
 import com.app.framr.ui.screens.FramrShareTabScreen
 import com.app.framr.data.FramrNearbyEngine
+import com.app.framr.data.FrDropStandbyService
 import com.app.framr.ui.screens.IosProfileSheetOverlay
 import com.app.framr.ui.screens.IosShareSheetOverlay
 import com.app.framr.ui.screens.FrDropDynamicIslandOverlay
@@ -370,11 +371,13 @@ private fun FramrRoot(
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_STOP -> {
+                    FrDropStandbyService.isAppInForeground = false
                     if (!AppLockManager.suppressNextRelock) {
                         backgroundedAtMs = SystemClock.elapsedRealtime()
                     }
                 }
                 Lifecycle.Event.ON_START -> {
+                    FrDropStandbyService.isAppInForeground = true
                     val lockMode = latestAppLockType.value
                     val bgAt = backgroundedAtMs
                     backgroundedAtMs = 0L
@@ -951,8 +954,15 @@ private fun FramrRoot(
                                         profileAvatarVersion = settings.profileAvatarVersion,
                                         isTabActive = (selectedTab == MainTab.SHARE),
                                         standbyEnabled = settings.frDropStandbyEnabled,
+                                        standbyMinutes = settings.frDropStandbyMinutes,
                                         onToggleStandby = { enabled ->
                                             scope.launch { prefs.setFrDropStandbyEnabled(enabled) }
+                                        },
+                                        onStandbyMinutesChange = { mins ->
+                                            scope.launch { prefs.setFrDropStandbyMinutes(mins) }
+                                            if (settings.frDropStandbyEnabled) {
+                                                FrDropStandbyService.start(activity, mins)
+                                            }
                                         },
                                         onOpenProfile = { showProfileSheet = true },
                                         onSendSelected = { picked ->
@@ -1767,7 +1777,7 @@ private fun FramrRoot(
         // Global FrDrop Standby controller:
         // - Standby ON: stays discoverable on ALL pages (Pustaka, Koleksi, Setelan, Viewer) so Dynamic Island Tolak/Terima pops up anywhere!
         // - Standby OFF: stops advertising immediately when leaving the FrDrop tab so sender radar stops seeing this phone.
-        LaunchedEffect(selectedTab, settings.frDropStandbyEnabled, settings.profileName, showShareSheet) {
+        LaunchedEffect(selectedTab, settings.frDropStandbyEnabled, settings.frDropStandbyMinutes, settings.profileName, showShareSheet) {
             FramrNearbyEngine.customDeviceName = settings.profileName.trim().ifEmpty { null }
             if (showShareSheet) return@LaunchedEffect
             val cur = FramrNearbyEngine.state.value
@@ -1777,13 +1787,22 @@ private fun FramrRoot(
                 cur.phase == com.app.framr.data.NearbyTransferPhase.TRANSFERRING
             if (settings.frDropStandbyEnabled) {
                 val ready = FramrNearbyEngine.checkReadiness(activity).isReady
-                if (ready && !busy && cur.role != com.app.framr.data.NearbyRole.RECEIVER) {
-                    FramrNearbyEngine.startReceiving(activity) {
-                        scope.launch { reloadAll(includeDeepScan = false) }
+                if (ready) {
+                    if (!FrDropStandbyService.isRunning || FrDropStandbyService.timeoutMinutes != settings.frDropStandbyMinutes) {
+                        FrDropStandbyService.start(activity, settings.frDropStandbyMinutes)
                     }
+                    if (!busy && cur.role != com.app.framr.data.NearbyRole.RECEIVER) {
+                        FramrNearbyEngine.startReceiving(activity) {
+                            scope.launch { reloadAll(includeDeepScan = false) }
+                        }
+                    }
+                } else {
+                    FrDropStandbyService.stop(activity)
+                    scope.launch { prefs.setFrDropStandbyEnabled(false) }
                 }
-            } else if (selectedTab != MainTab.SHARE && !busy) {
-                if (cur.phase != com.app.framr.data.NearbyTransferPhase.IDLE) {
+            } else {
+                FrDropStandbyService.stop(activity)
+                if (selectedTab != MainTab.SHARE && !busy && cur.phase != com.app.framr.data.NearbyTransferPhase.IDLE) {
                     FramrNearbyEngine.stopAll(activity)
                 }
             }

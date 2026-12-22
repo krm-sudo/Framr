@@ -538,7 +538,7 @@ fun IosProfileSheetOverlay(
             visible = visible,
             enter = slideInVertically(
                 initialOffsetY = { it },
-                animationSpec = spring(dampingRatio = 0.80f, stiffness = 210f)
+                animationSpec = spring(dampingRatio = 0.94f, stiffness = 210f)
             ) + fadeIn(tween(220)),
             exit = slideOutVertically(
                 targetOffsetY = { it },
@@ -554,7 +554,7 @@ fun IosProfileSheetOverlay(
             val isExpandedStep = step == ProfileSheetStep.PICKER || step == ProfileSheetStep.ADJUST
             val mainHeightFraction by animateFloatAsState(
                 targetValue = if (isMainExpanded) 0.96f else 0.76f,
-                animationSpec = spring(dampingRatio = 0.84f, stiffness = 240f),
+                animationSpec = spring(dampingRatio = 0.94f, stiffness = 240f),
                 label = "profileMainDetent"
             )
             val sheetModifier = when {
@@ -605,7 +605,7 @@ fun IosProfileSheetOverlay(
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 isMainExpanded = false
                                                 scope.launch {
-                                                    dragOffsetY.animateTo(0f, spring(dampingRatio = 0.80f, stiffness = 250f))
+                                                    dragOffsetY.animateTo(0f, spring(dampingRatio = 0.94f, stiffness = 250f))
                                                 }
                                             } else {
                                                 onDismiss()
@@ -615,7 +615,7 @@ fun IosProfileSheetOverlay(
                                             scope.launch {
                                                 dragOffsetY.animateTo(
                                                     0f,
-                                                    spring(dampingRatio = 0.78f, stiffness = 250f)
+                                                    spring(dampingRatio = 0.94f, stiffness = 250f)
                                                 )
                                             }
                                         }
@@ -627,7 +627,7 @@ fun IosProfileSheetOverlay(
                                     scope.launch {
                                         dragOffsetY.animateTo(
                                             0f,
-                                            spring(dampingRatio = 0.78f, stiffness = 250f)
+                                            spring(dampingRatio = 0.94f, stiffness = 250f)
                                         )
                                     }
                                 }
@@ -648,7 +648,7 @@ fun IosProfileSheetOverlay(
                         visible = step != ProfileSheetStep.MAIN,
                         enter = fadeIn(tween(180)) + scaleIn(
                             initialScale = 0.90f,
-                            animationSpec = spring(dampingRatio = 0.62f, stiffness = 400f)
+                            animationSpec = spring(dampingRatio = 0.94f, stiffness = 400f)
                         ),
                         exit = fadeOut(tween(120)),
                         modifier = Modifier
@@ -707,12 +707,12 @@ fun IosProfileSheetOverlay(
                     targetState = step,
                     transitionSpec = {
                         ((fadeIn(tween(180)) +
-                            slideInVertically(spring(dampingRatio = 0.84f, stiffness = 240f)) { it / 18 }) togetherWith
+                            slideInVertically(spring(dampingRatio = 0.94f, stiffness = 240f)) { it / 18 }) togetherWith
                             (fadeOut(tween(130)) +
                                 slideOutVertically(tween(130)) { -it / 22 }))
                             .using(
                                 SizeTransform(clip = true) { _, _ ->
-                                    spring(dampingRatio = 0.86f, stiffness = 260f)
+                                    spring(dampingRatio = 0.95f, stiffness = 260f)
                                 }
                             )
                     },
@@ -767,7 +767,7 @@ fun IosProfileSheetOverlay(
                                             .clip(RoundedCornerShape(22.dp))
                                             .background(cardBg)
                                             .border(0.5.dp, cardBorder, RoundedCornerShape(22.dp))
-                                            .bouncyClickable(pressedScale = 0.96f) {
+                                            .clickable {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 val oldPath = settings.profileAvatarPath
                                                 scope.launch(Dispatchers.IO) {
@@ -828,7 +828,7 @@ fun IosProfileSheetOverlay(
                                                 modifier = Modifier
                                                     .aspectRatio(1f)
                                                     .clip(RoundedCornerShape(12.dp))
-                                                    .bouncyClickable(pressedScale = 0.92f) {
+                                                    .clickable {
                                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                         pendingCropItem = item
                                                         step = ProfileSheetStep.ADJUST
@@ -863,7 +863,7 @@ fun IosProfileSheetOverlay(
                                 Box(
                                     modifier = Modifier
                                         .size(96.dp)
-                                        .liquidElasticInteractive(maxDragDp = 5.dp) {
+                                        .clickable {
                                             step = ProfileSheetStep.PICKER
                                         },
                                     contentAlignment = Alignment.Center
@@ -902,7 +902,7 @@ fun IosProfileSheetOverlay(
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .liquidElasticInteractive(maxDragDp = 4.dp) {
+                                            .clickable {
                                                 step = ProfileSheetStep.PICKER
                                             }
                                             .liquidGlass(
@@ -924,7 +924,7 @@ fun IosProfileSheetOverlay(
                                     if (hasCustomAvatar) {
                                         Box(
                                             modifier = Modifier
-                                                .liquidElasticInteractive(maxDragDp = 4.dp) {
+                                                .clickable {
                                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                     val oldPath = settings.profileAvatarPath
                                                     scope.launch(Dispatchers.IO) {
@@ -1000,7 +1000,7 @@ fun IosProfileSheetOverlay(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(50.dp)
-                                        .liquidElasticInteractive(maxDragDp = 5.dp) {
+                                        .clickable {
                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                             onSaveProfileName(nameDraft.trim())
                                             step = ProfileSheetStep.MAIN
@@ -1094,7 +1094,7 @@ fun IosProfileSheetOverlay(
                                 Box(
                                     modifier = Modifier
                                         .size(96.dp)
-                                        .liquidElasticInteractive(maxDragDp = 6.dp) {
+                                        .clickable {
                                             openEditProfile()
                                         },
                                     contentAlignment = Alignment.Center
@@ -1141,7 +1141,7 @@ fun IosProfileSheetOverlay(
                                 // Clean iOS 26 Liquid Glass "Edit profil" pill
                                 Box(
                                     modifier = Modifier
-                                        .liquidElasticInteractive(maxDragDp = 5.dp) {
+                                        .clickable {
                                             openEditProfile()
                                         }
                                         .liquidGlass(
@@ -1174,7 +1174,7 @@ fun IosProfileSheetOverlay(
                                 Spacer(Modifier.height(10.dp))
                                 val barProgress by animateFloatAsState(
                                     targetValue = storageInfo.usedFraction,
-                                    animationSpec = spring(dampingRatio = 0.68f, stiffness = 240f),
+                                    animationSpec = spring(dampingRatio = 0.94f, stiffness = 240f),
                                     label = "storageBarFill"
                                 )
                                 Box(
@@ -1374,7 +1374,7 @@ private fun ProfilePhotoCropStep(
 
     val animatedRotation by animateFloatAsState(
         targetValue = rotationDeg.toFloat(),
-        animationSpec = spring(dampingRatio = 0.60f, stiffness = 340f),
+        animationSpec = spring(dampingRatio = 0.94f, stiffness = 340f),
         label = "cropRotateAnim"
     )
 
@@ -1512,7 +1512,7 @@ private fun ProfilePhotoCropStep(
             Box(
                 modifier = Modifier
                     .height(44.dp)
-                    .liquidElasticInteractive(maxDragDp = 7.dp) {
+                    .clickable {
                         if (!saving) onCancel()
                     }
                     .liquidGlass(
@@ -1551,7 +1551,7 @@ private fun ProfilePhotoCropStep(
             Box(
                 modifier = Modifier
                     .height(44.dp)
-                    .liquidElasticInteractive(maxDragDp = 7.dp) {
+                    .clickable {
                         if (!saving) {
                             saving = true
                             val denom = latestCropSidePx.coerceAtLeast(1f)
