@@ -7,7 +7,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.LocationManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.util.Base64
+import java.io.ByteArrayOutputStream
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Environment
@@ -82,7 +87,11 @@ data class NearbyPeer(
 data class IncomingConnectionPrompt(
     val endpointId: String,
     val peerName: String,
-    val authDigits: String
+    val authDigits: String,
+    val itemCount: Int = 0,
+    val photoCount: Int = 0,
+    val videoCount: Int = 0,
+    val previewBytes: ByteArray? = null
 )
 
 data class TransferFileItem(
@@ -170,6 +179,15 @@ object FramrNearbyEngine {
 
     @Volatile
     private var transferStartMs: Long = 0L
+
+    @Volatile
+    private var pendingReceiverAuthDigits: String = ""
+
+    @Volatile
+    private var pendingReceiverPeerName: String = ""
+
+    @Volatile
+    private var awaitingUserAccept: Boolean = false
 
     private val outgoingPayloadToIndex = ConcurrentHashMap<Long, Int>()
     private val incomingPayloadMeta = ConcurrentHashMap<Long, IncomingFileMeta>()
@@ -362,6 +380,7 @@ object FramrNearbyEngine {
         stopAll(context)
         pendingSendItems = items
         autoConnectingEndpoint = null
+        awaitingUserAccept = false
         val c = ensureClient(context)
 
         val initialTransferItems = items.mapIndexed { idx, m ->
@@ -436,14 +455,17 @@ object FramrNearbyEngine {
     fun acceptIncomingConnection(context: Context) {
         val prompt = _state.value.incomingPrompt ?: return
         val c = ensureClient(context)
+        awaitingUserAccept = false
+        transferStartMs = System.currentTimeMillis()
         _state.value = _state.value.copy(
             incomingPrompt = null,
-            phase = NearbyTransferPhase.CONNECTING,
+            phase = NearbyTransferPhase.TRANSFERRING,
             connectedPeerName = prompt.peerName,
             connectedEndpointId = prompt.endpointId,
-            statusMessage = "Menerima koneksi dari ${prompt.peerName}..."
+            statusMessage = "Menerima dari ${prompt.peerName}..."
         )
-        c.acceptConnection(prompt.endpointId, payloadCallback)
+        val pkt = JSONObject().apply { put("type", "accept") }.toString().toByteArray(Charsets.UTF_8)
+        c.sendPayload(prompt.endpointId, Payload.fromBytes(pkt))
             .addOnFailureListener { e ->
                 _state.value = _state.value.copy(
                     phase = NearbyTransferPhase.ERROR,
@@ -455,7 +477,13 @@ object FramrNearbyEngine {
     fun rejectIncomingConnection(context: Context) {
         val prompt = _state.value.incomingPrompt ?: return
         val c = ensureClient(context)
-        c.rejectConnection(prompt.endpointId)
+        awaitingUserAccept = false
+        val pkt = JSONObject().apply { put("type", "reject") }.toString().toByteArray(Charsets.UTF_8)
+        runCatching { c.sendPayload(prompt.endpointId, Payload.fromBytes(pkt)) }
+        scope.launch {
+            delay(80L)
+            runCatching { c.disconnectFromEndpoint(prompt.endpointId) }
+        }
         _state.value = _state.value.copy(
             incomingPrompt = null,
             phase = NearbyTransferPhase.ADVERTISING,
@@ -516,8 +544,6 @@ object FramrNearbyEngine {
             val peerLabel = cleanName.ifBlank { "Perangkat Framr" }
 
             if (cur.role == NearbyRole.SENDER) {
-                // Sender already chose the receiver (either tapped in radar or scanned QR),
-                // so sender accepts immediately and waits for receiver's approval popup.
                 _state.value = cur.copy(
                     phase = NearbyTransferPhase.WAITING_APPROVAL,
                     connectedPeerName = peerLabel,
@@ -526,15 +552,12 @@ object FramrNearbyEngine {
                 )
                 client?.acceptConnection(endpointId, payloadCallback)
             } else {
-                // Receiver ALWAYS shows the iOS 26/27 Liquid Glass approval popup!
-                _state.value = cur.copy(
-                    incomingPrompt = IncomingConnectionPrompt(
-                        endpointId = endpointId,
-                        peerName = peerLabel,
-                        authDigits = connectionInfo.authenticationDigits
-                    ),
-                    statusMessage = "$peerLabel ingin mengirim file"
-                )
+                // Pre-accept encrypted Nearby transport silently so Wi-Fi bandwidth upgrades immediately
+                // and sender can deliver the tiny photo preview offer before showing Tolak / Terima!
+                pendingReceiverAuthDigits = connectionInfo.authenticationDigits
+                pendingReceiverPeerName = peerLabel
+                awaitingUserAccept = true
+                client?.acceptConnection(endpointId, payloadCallback)
             }
         }
 
@@ -544,19 +567,28 @@ object FramrNearbyEngine {
                 ConnectionsStatusCodes.STATUS_OK -> {
                     runCatching { client?.stopDiscovery() }
                     runCatching { client?.stopAdvertising() }
-                    transferStartMs = System.currentTimeMillis()
-                    _state.value = cur.copy(
-                        phase = NearbyTransferPhase.TRANSFERRING,
-                        connectedEndpointId = endpointId,
-                        incomingPrompt = null,
-                        statusMessage = if (cur.role == NearbyRole.SENDER) {
-                            "Terhubung · Mengirim file..."
-                        } else {
-                            "Terhubung · Menunggu daftar file..."
-                        }
-                    )
                     if (cur.role == NearbyRole.SENDER) {
-                        beginSendingQueuedFiles(endpointId)
+                        _state.value = cur.copy(
+                            phase = NearbyTransferPhase.WAITING_APPROVAL,
+                            connectedEndpointId = endpointId,
+                            statusMessage = "Menunggu ${cur.connectedPeerName ?: "penerima"} menekan Terima..."
+                        )
+                        sendOfferWithPreview(endpointId)
+                    } else {
+                        // Wait briefly for sender's preview offer; fallback to popup without thumbnail if older client
+                        scope.launch {
+                            delay(850L)
+                            if (awaitingUserAccept && _state.value.incomingPrompt == null && _state.value.phase != NearbyTransferPhase.TRANSFERRING) {
+                                _state.value = _state.value.copy(
+                                    incomingPrompt = IncomingConnectionPrompt(
+                                        endpointId = endpointId,
+                                        peerName = pendingReceiverPeerName.ifBlank { "Perangkat Framr" },
+                                        authDigits = pendingReceiverAuthDigits
+                                    ),
+                                    statusMessage = "${pendingReceiverPeerName.ifBlank { "Perangkat Framr" }} ingin mengirim file"
+                                )
+                            }
+                        }
                     }
                 }
                 ConnectionsStatusCodes.STATUS_CONNECTION_REJECTED -> {
@@ -593,6 +625,62 @@ object FramrNearbyEngine {
     // Sender File Streaming
     // ─────────────────────────────────────────────────────────────────────────────
 
+    private fun buildPreviewThumbnailBytes(item: MediaItem?): ByteArray? {
+        if (item == null) return null
+        return runCatching {
+            val rawBitmap: Bitmap? = if (item.isVideo) {
+                val mmr = MediaMetadataRetriever()
+                try {
+                    mmr.setDataSource(item.path)
+                    mmr.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                } finally {
+                    runCatching { mmr.release() }
+                }
+            } else {
+                val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(item.path, opts)
+                var sample = 1
+                val maxDim = maxOf(opts.outWidth, opts.outHeight)
+                while (maxDim / sample > 320) sample *= 2
+                val decOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+                BitmapFactory.decodeFile(item.path, decOpts)
+            }
+            if (rawBitmap == null) return@runCatching null
+            val side = minOf(rawBitmap.width, rawBitmap.height).coerceAtLeast(1)
+            val x = ((rawBitmap.width - side) / 2).coerceAtLeast(0)
+            val y = ((rawBitmap.height - side) / 2).coerceAtLeast(0)
+            val cropped = Bitmap.createBitmap(rawBitmap, x, y, side, side)
+            val scaled = Bitmap.createScaledBitmap(cropped, 160, 160, true)
+            val baos = ByteArrayOutputStream()
+            scaled.compress(Bitmap.CompressFormat.JPEG, 65, baos)
+            if (scaled !== cropped) scaled.recycle()
+            if (cropped !== rawBitmap) cropped.recycle()
+            rawBitmap.recycle()
+            baos.toByteArray()
+        }.getOrNull()
+    }
+
+    private fun sendOfferWithPreview(endpointId: String) {
+        val c = client ?: return
+        val items = pendingSendItems
+        scope.launch {
+            val photoCount = items.count { !it.isVideo }
+            val videoCount = items.count { it.isVideo }
+            val previewBytes = buildPreviewThumbnailBytes(items.firstOrNull())
+            val offer = JSONObject().apply {
+                put("type", "offer")
+                put("sender", deviceAlias)
+                put("count", items.size)
+                put("photoCount", photoCount)
+                put("videoCount", videoCount)
+                if (previewBytes != null && previewBytes.isNotEmpty()) {
+                    put("previewB64", Base64.encodeToString(previewBytes, Base64.NO_WRAP))
+                }
+            }.toString().toByteArray(Charsets.UTF_8)
+            c.sendPayload(endpointId, Payload.fromBytes(offer))
+        }
+    }
+
     private fun beginSendingQueuedFiles(endpointId: String) {
         val c = client ?: return
         val items = pendingSendItems
@@ -628,7 +716,7 @@ object FramrNearbyEngine {
             }.toString().toByteArray(Charsets.UTF_8)
 
             c.sendPayload(endpointId, Payload.fromBytes(manifest))
-            delay(120L)
+            delay(25L)
 
             // 2. Send each file's metadata mapping + Payload.fromFile
             validPairs.forEachIndexed { idx, (m, f) ->
@@ -645,7 +733,7 @@ object FramrNearbyEngine {
                 }.toString().toByteArray(Charsets.UTF_8)
 
                 c.sendPayload(endpointId, Payload.fromBytes(mapPacket))
-                delay(60L)
+                delay(15L)
                 c.sendPayload(endpointId, filePayload)
             }
         }
@@ -662,6 +750,48 @@ object FramrNearbyEngine {
                     val raw = payload.asBytes()?.toString(Charsets.UTF_8) ?: return
                     val obj = runCatching { JSONObject(raw) }.getOrNull() ?: return
                     when (obj.optString("type")) {
+                        "offer" -> {
+                            val senderName = obj.optString("sender").ifBlank { pendingReceiverPeerName.ifBlank { "Perangkat Framr" } }
+                            val count = obj.optInt("count", 0)
+                            val photoCount = obj.optInt("photoCount", 0)
+                            val videoCount = obj.optInt("videoCount", 0)
+                            val b64 = obj.optString("previewB64", "")
+                            val previewBytes = if (b64.isNotEmpty()) {
+                                runCatching { Base64.decode(b64, Base64.DEFAULT) }.getOrNull()
+                            } else null
+                            _state.value = _state.value.copy(
+                                incomingPrompt = IncomingConnectionPrompt(
+                                    endpointId = endpointId,
+                                    peerName = senderName,
+                                    authDigits = pendingReceiverAuthDigits,
+                                    itemCount = count,
+                                    photoCount = photoCount,
+                                    videoCount = videoCount,
+                                    previewBytes = previewBytes
+                                ),
+                                statusMessage = "$senderName ingin berbagi media"
+                            )
+                        }
+                        "accept" -> {
+                            if (_state.value.role == NearbyRole.SENDER) {
+                                transferStartMs = System.currentTimeMillis()
+                                _state.value = _state.value.copy(
+                                    phase = NearbyTransferPhase.TRANSFERRING,
+                                    statusMessage = "Terhubung · Mengirim file..."
+                                )
+                                beginSendingQueuedFiles(endpointId)
+                            }
+                        }
+                        "reject" -> {
+                            if (_state.value.role == NearbyRole.SENDER) {
+                                autoConnectingEndpoint = null
+                                runCatching { client?.disconnectFromEndpoint(endpointId) }
+                                _state.value = _state.value.copy(
+                                    phase = NearbyTransferPhase.REJECTED,
+                                    statusMessage = "Permintaan ditolak oleh perangkat tujuan"
+                                )
+                            }
+                        }
                         "manifest" -> {
                             val arr = obj.optJSONArray("files") ?: JSONArray()
                             val list = mutableListOf<TransferFileItem>()

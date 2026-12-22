@@ -817,7 +817,12 @@ fun LibraryGrid(
                                     isScrubbing = isDraggingScrollbar,
                                     compactMode = cols >= 6,
                                     onClick = { onItemClick(item) },
-                                    onLongClick = { if (inSelectionMode) onItemLongClick(item) }
+                                    onLongClick = { if (inSelectionMode) onItemLongClick(item) },
+                                    modifier = Modifier.animateItem(
+                                        fadeInSpec = spring(dampingRatio = 0.80f, stiffness = 300f),
+                                        placementSpec = spring(dampingRatio = 0.72f, stiffness = 280f),
+                                        fadeOutSpec = tween(220)
+                                    )
                                 )
                             }
                         }
@@ -835,7 +840,12 @@ fun LibraryGrid(
                                 isScrubbing = isDraggingScrollbar,
                                 compactMode = cols >= 6,
                                 onClick = { onItemClick(item) },
-                                onLongClick = { if (inSelectionMode) onItemLongClick(item) }
+                                onLongClick = { if (inSelectionMode) onItemLongClick(item) },
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = spring(dampingRatio = 0.80f, stiffness = 300f),
+                                    placementSpec = spring(dampingRatio = 0.72f, stiffness = 280f),
+                                    fadeOutSpec = tween(220)
+                                )
                             )
                         }
                     }
@@ -1402,7 +1412,8 @@ fun MediaThumbTile(
     isScrubbing: Boolean = false,
     compactMode: Boolean = false,
     onClick: () -> Unit,
-    onLongClick: () -> Unit = {}
+    onLongClick: () -> Unit = {},
+    modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val tileScale = if (inSelectionMode) {
@@ -1428,7 +1439,7 @@ fun MediaThumbTile(
             .build()
     }
     Box(
-        modifier = Modifier
+        modifier = modifier
             .aspectRatio(1f)
             .clip(if (isSelected) TileCornerSelected else TileCornerRest)
             .clickable(

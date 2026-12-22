@@ -234,7 +234,7 @@ fun VideoEditorScreen(
                         .liquidGlass(
                             hazeState = hazeState,
                             liquidGlassEnabled = liquidGlassEnabled,
-                            reduceDynamicBlur = reduceDynamicBlur,
+                            reduceDynamicBlur = true,
                             shape = CircleShape,
                             darkOverride = true
                         )
@@ -502,7 +502,7 @@ fun VideoEditorScreen(
                             .liquidGlass(
                                 hazeState = hazeState,
                                 liquidGlassEnabled = liquidGlassEnabled,
-                                reduceDynamicBlur = reduceDynamicBlur,
+                                reduceDynamicBlur = true,
                                 shape = CircleShape,
                                 darkOverride = true
                             ),

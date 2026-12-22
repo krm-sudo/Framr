@@ -109,7 +109,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import android.graphics.BitmapFactory
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -2821,7 +2823,8 @@ fun FramrShareTabScreen(
                                 exit = fadeOut(tween(140)) + slideOutVertically(tween(140)) { it / 2 },
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
-                                    .padding(bottom = 108.dp)
+                                    .navigationBarsPadding()
+                                    .padding(bottom = 96.dp)
                             ) {
                                 Button(
                                     onClick = {
@@ -2917,24 +2920,29 @@ fun FrDropDynamicIslandOverlay(
         AnimatedVisibility(
             visible = isVisible,
             enter = slideInVertically(
-                initialOffsetY = { -it / 2 },
-                animationSpec = spring(dampingRatio = 0.66f, stiffness = 260f)
-            ) + fadeIn(tween(150)) + scaleIn(
-                initialScale = 0.46f,
+                initialOffsetY = { -it / 3 },
+                animationSpec = spring(dampingRatio = 0.62f, stiffness = 175f)
+            ) + fadeIn(tween(240)) + scaleIn(
+                initialScale = 0.36f,
                 transformOrigin = TransformOrigin(0.5f, 0f),
-                animationSpec = spring(dampingRatio = 0.64f, stiffness = 250f)
+                animationSpec = spring(dampingRatio = 0.58f, stiffness = 175f)
             ),
             exit = slideOutVertically(
                 targetOffsetY = { -it / 2 },
-                animationSpec = tween(200, easing = FastOutSlowInEasing)
-            ) + fadeOut(tween(150)) + scaleOut(
-                targetScale = 0.52f,
+                animationSpec = tween(260, easing = FastOutSlowInEasing)
+            ) + fadeOut(tween(220)) + scaleOut(
+                targetScale = 0.45f,
                 transformOrigin = TransformOrigin(0.5f, 0f),
-                animationSpec = tween(180)
+                animationSpec = tween(250, easing = FastOutSlowInEasing)
             )
         ) {
             val isExpandedApproval = islandMode == 0
-            val islandShape = RoundedCornerShape(if (isExpandedApproval) 36.dp else 28.dp)
+            val cornerDp by animateDpAsState(
+                targetValue = if (isExpandedApproval) 36.dp else 28.dp,
+                animationSpec = spring(dampingRatio = 0.60f, stiffness = 200f),
+                label = "frDropIslandCorner"
+            )
+            val islandShape = RoundedCornerShape(cornerDp)
             val peerName = incoming?.peerName?.takeIf { it.isNotBlank() }
                 ?: nearbyState.connectedPeerName?.takeIf { it.isNotBlank() }
                 ?: if (isId) "Perangkat Framr" else "Framr Device"
@@ -2942,7 +2950,6 @@ fun FrDropDynamicIslandOverlay(
 
             Box(
                 modifier = Modifier
-                    .then(if (isExpandedApproval) Modifier.fillMaxWidth() else Modifier)
                     .shadow(
                         elevation = 24.dp,
                         shape = islandShape,
@@ -2951,15 +2958,19 @@ fun FrDropDynamicIslandOverlay(
                     )
                     .clip(islandShape)
                     .background(Color(0xFF000000))
-                    .border(0.6.dp, Color.White.copy(alpha = 0.13f), islandShape)
-                    .animateContentSize(spring(dampingRatio = 0.68f, stiffness = 260f))
+                    .border(0.6.dp, Color.White.copy(alpha = 0.13f), islandShape),
+                contentAlignment = Alignment.TopCenter
             ) {
                 AnimatedContent(
                     targetState = islandMode,
+                    contentAlignment = Alignment.TopCenter,
                     transitionSpec = {
-                        (fadeIn(tween(180)) togetherWith fadeOut(tween(110))).using(
+                        (fadeIn(tween(220, delayMillis = 55)) + scaleIn(
+                            initialScale = 0.92f,
+                            animationSpec = spring(dampingRatio = 0.62f, stiffness = 210f)
+                        ) togetherWith fadeOut(tween(130))).using(
                             SizeTransform(clip = true) { _, _ ->
-                                spring(dampingRatio = 0.68f, stiffness = 260f)
+                                spring(dampingRatio = 0.60f, stiffness = 200f)
                             }
                         )
                     },
@@ -3018,11 +3029,22 @@ fun FrDropDynamicIslandOverlay(
                                             fontWeight = FontWeight.Bold
                                         )
                                         Spacer(Modifier.height(2.dp))
+                                        val itemSummary = remember(incoming?.itemCount, incoming?.photoCount, incoming?.videoCount, isId) {
+                                            val total = incoming?.itemCount ?: 0
+                                            val photos = incoming?.photoCount ?: 0
+                                            val videos = incoming?.videoCount ?: 0
+                                            when {
+                                                total <= 0 -> if (isId) "media" else "media"
+                                                videos == 0 -> if (isId) "$photos foto" else if (photos == 1) "a photo" else "$photos photos"
+                                                photos == 0 -> if (isId) "$videos video" else if (videos == 1) "a video" else "$videos videos"
+                                                else -> if (isId) "$total media" else "$total items"
+                                            }
+                                        }
                                         Text(
                                             text = if (isId) {
-                                                "$peerName ingin berbagi media"
+                                                "$peerName ingin berbagi $itemSummary"
                                             } else {
-                                                "$peerName would like to share media"
+                                                "$peerName would like to share $itemSummary"
                                             },
                                             color = Color(0xFF98989F),
                                             fontSize = 13.5.sp,
@@ -3043,7 +3065,14 @@ fun FrDropDynamicIslandOverlay(
                                         }
                                     }
 
-                                    // Rounded-square preview card on the right (307754.jpg)
+                                    // Rounded-square preview card on the right (307754.jpg — shows real first photo/video thumbnail!)
+                                    val previewBitmap = remember(incoming?.previewBytes) {
+                                        incoming?.previewBytes?.let { bytes ->
+                                            runCatching {
+                                                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                                            }.getOrNull()
+                                        }
+                                    }
                                     Box(
                                         modifier = Modifier
                                             .size(76.dp)
@@ -3052,12 +3081,21 @@ fun FrDropDynamicIslandOverlay(
                                             .border(0.5.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(16.dp)),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.PhotoLibrary,
-                                            contentDescription = null,
-                                            tint = Color(0xFF0A84FF).copy(alpha = 0.88f),
-                                            modifier = Modifier.size(32.dp)
-                                        )
+                                        if (previewBitmap != null) {
+                                            androidx.compose.foundation.Image(
+                                                bitmap = previewBitmap,
+                                                contentDescription = null,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        } else {
+                                            Icon(
+                                                imageVector = Icons.Rounded.PhotoLibrary,
+                                                contentDescription = null,
+                                                tint = Color(0xFF0A84FF).copy(alpha = 0.88f),
+                                                modifier = Modifier.size(32.dp)
+                                            )
+                                        }
                                     }
                                 }
 

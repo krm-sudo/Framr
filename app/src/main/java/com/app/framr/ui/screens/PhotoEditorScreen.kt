@@ -444,7 +444,7 @@ fun PhotoEditorScreen(
                         .liquidGlass(
                             hazeState = hazeState,
                             liquidGlassEnabled = liquidGlassEnabled,
-                            reduceDynamicBlur = reduceDynamicBlur,
+                            reduceDynamicBlur = true,
                             shape = CircleShape,
                             darkOverride = true
                         )
@@ -482,7 +482,7 @@ fun PhotoEditorScreen(
                             .liquidGlass(
                                 hazeState = hazeState,
                                 liquidGlassEnabled = liquidGlassEnabled,
-                                reduceDynamicBlur = reduceDynamicBlur,
+                                reduceDynamicBlur = true,
                                 shape = CircleShape,
                                 darkOverride = true
                             )
@@ -1077,7 +1077,7 @@ fun PhotoEditorScreen(
                                             }
                                         },
                                         liquidGlassEnabled = liquidGlassEnabled,
-                                        reduceDynamicBlur = reduceDynamicBlur,
+                                        reduceDynamicBlur = true,
                                         activeColor = Color(0xFFFFD60A),
                                         trackColor = Color.White.copy(alpha = 0.22f),
                                         surfaceColor = Color(0xFF1C1C1E),
@@ -1322,7 +1322,7 @@ fun PhotoEditorScreen(
                                             value = markupSize,
                                             onValueChange = { markupSize = it },
                                             liquidGlassEnabled = liquidGlassEnabled,
-                                            reduceDynamicBlur = reduceDynamicBlur,
+                                            reduceDynamicBlur = true,
                                             activeColor = Color(0xFFFFD60A),
                                             trackColor = Color.White.copy(alpha = 0.22f),
                                             surfaceColor = Color(0xFF1C1C1E),
@@ -1520,7 +1520,7 @@ fun PhotoEditorScreen(
                         .liquidGlass(
                             hazeState = hazeState,
                             liquidGlassEnabled = liquidGlassEnabled,
-                            reduceDynamicBlur = reduceDynamicBlur,
+                            reduceDynamicBlur = true,
                             shape = CircleShape,
                             darkOverride = true
                         )
