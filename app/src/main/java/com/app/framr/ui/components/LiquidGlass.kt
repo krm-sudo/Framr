@@ -1143,7 +1143,7 @@ fun LiquidGlassMoveFolderOverlay(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .bouncyClickable { showNewFolderInput = true }
+                            .clickable { showNewFolderInput = true }
                     ) {
                         Box(
                             modifier = Modifier
@@ -1199,7 +1199,7 @@ fun LiquidGlassMoveFolderOverlay(
                         modifier = Modifier
                             .fillMaxWidth()
                             .graphicsLayer { alpha = if (isCurrent) 0.58f else 1f }
-                            .bouncyClickable(enabled = !isCurrent) {
+                            .clickable(enabled = !isCurrent) {
                                 pendingMoveTarget = album.name to dir
                             }
                     ) {
@@ -1416,12 +1416,12 @@ enum class MainTab(val label: String) {
  * - Authentic semi-implicit Euler physics (GlassPillMotion) with acceleration squash & handover.
  * - Pure black/white adaptive contrast tint on glass (0.65 alpha unselected).
  */
-private val DOCK_WIDTH = 300.dp
+private val DOCK_WIDTH = 304.dp
 private val DOCK_PILL_INSET = 4.dp
 private val DOCK_NAV_LIFT = 12.dp
-private val DOCK_TAB_VERTICAL_PADDING = 6.dp
-private val DOCK_ICON_LABEL_GAP = 3.dp
-private val DOCK_ICON_SIZE = 26.dp
+private val DOCK_TAB_VERTICAL_PADDING = 4.dp
+private val DOCK_ICON_LABEL_GAP = 2.dp
+private val DOCK_ICON_SIZE = 22.dp
 
 /**
  * Exact directional 45° glass rim highlight shader ported from Kyant0/backdrop (BitChord Highlight.Default).
@@ -1616,11 +1616,11 @@ fun FloatingGlassDock(
         animationSpec = if (reduceAnimation) tween(180) else spring(dampingRatio = 0.66f, stiffness = 220f),
         label = "dockCenterMorph"
     )
-    val collapsedOrbSize = 68.dp
+    val collapsedOrbSize = 60.dp
     val currentDockWidth = DOCK_WIDTH - (DOCK_WIDTH - collapsedOrbSize) * collapseProgress
     val expandedTabsAlpha = (1f - collapseProgress * 1.55f).coerceIn(0f, 1f)
     val collapsedIconAlpha = ((collapseProgress - 0.38f) / 0.62f).coerceIn(0f, 1f)
-    val searchSlotWidth = (collapsedOrbSize + 12.dp) * (1f - collapseProgress)
+    val searchSlotWidth = (collapsedOrbSize + 10.dp) * (1f - collapseProgress)
     val searchOrbAlpha = (1f - collapseProgress * 1.35f).coerceIn(0f, 1f)
     val searchOrbScale = (1f - 0.48f * collapseProgress).coerceIn(0.46f, 1f)
 
@@ -1718,7 +1718,7 @@ fun FloatingGlassDock(
                             contentDescription = selectedTab.label,
                             tint = iosBlue,
                             modifier = Modifier
-                                .size(28.dp)
+                                .size(25.dp)
                                 .graphicsLayer {
                                     alpha = collapsedIconAlpha
                                     val s = 0.72f + 0.28f * collapsedIconAlpha
@@ -1729,7 +1729,7 @@ fun FloatingGlassDock(
                     }
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth()
+                            .fillMaxSize()
                             .graphicsLayer {
                                 alpha = expandedTabsAlpha
                                 scaleX = 1f - 0.22f * collapseProgress
@@ -1743,14 +1743,14 @@ fun FloatingGlassDock(
                         restSize = restSize,
                         motion = pill,
                         translationXProvider = { pillLeftInRow(pill.position) },
-                        modifier = Modifier.align(Alignment.TopStart)
+                        modifier = Modifier.align(Alignment.CenterStart)
                     )
                 }
 
                 // Tab icons & labels row (recorded into tabRowBackdrop so the lifted lens refracts them)
                 Row(
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .fillMaxSize()
                         .onSizeChanged { rowSize = it }
                         .layerBackdrop(tabRowBackdrop)
                         .pointerInput(Unit) {
@@ -1873,8 +1873,9 @@ fun FloatingGlassDock(
                                                 MainTab.SETTINGS -> LocalStrings.current.tabSettings
                                             },
                                 color = tint,
-                                fontSize = 10.5.sp,
-                                letterSpacing = 0.2.sp,
+                                fontSize = 10.sp,
+                                lineHeight = 12.sp,
+                                letterSpacing = 0.15.sp,
                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                                 maxLines = 1,
                                 softWrap = false
@@ -1894,7 +1895,7 @@ fun FloatingGlassDock(
                     motion = pill,
                     restSize = restSize,
                     translationXProvider = { padPx + pillLeftInRow(pill.position) },
-                    translationYOffsetPx = ((with(density) { collapsedOrbSize.toPx() } - rowHeightPx) * 0.5f).coerceAtLeast(padPx),
+                    translationYOffsetPx = padPx,
                     fillColor = indicatorColor,
                     pageBackdrop = backdrop,
                     barGlassBackdrop = barGlassBackdrop,

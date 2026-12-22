@@ -1379,7 +1379,7 @@ fun ViewerScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
-                        .bouncyClickable {
+                        .clickable {
                             showWallpaperDialog = false
                             scope.launch {
                                 val ok = withContext(Dispatchers.IO) {
@@ -3129,7 +3129,7 @@ private fun GlassMenuRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .bouncyClickable(pressedScale = 0.96f, onClick = onClick)
+            .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

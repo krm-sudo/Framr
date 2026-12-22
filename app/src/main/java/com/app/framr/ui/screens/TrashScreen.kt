@@ -85,7 +85,6 @@ import com.app.framr.ui.i18n.LocalStrings
 import com.app.framr.ui.components.GlassPillButton
 import com.app.framr.ui.components.LiquidGlassConfirmOverlay
 import com.app.framr.ui.components.LiquidGlassModalOverlay
-import com.app.framr.ui.components.bouncyClickable
 import com.app.framr.ui.components.liquidGlass
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
@@ -443,7 +442,7 @@ fun TrashScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .bouncyClickable(pressedScale = 0.96f) {
+                            .clickable {
                                 showMenu = false
                                 selectionMode = true
                             }
@@ -459,7 +458,7 @@ fun TrashScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .bouncyClickable(pressedScale = 0.96f) {
+                            .clickable {
                                 showMenu = false
                                 selectedPaths = if (allSelected) emptySet() else items.map { it.trashPath }.toSet()
                             }
@@ -475,7 +474,7 @@ fun TrashScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .bouncyClickable(pressedScale = 0.96f) {
+                        .clickable {
                             showMenu = false
                             showEmptyConfirm = true
                         }

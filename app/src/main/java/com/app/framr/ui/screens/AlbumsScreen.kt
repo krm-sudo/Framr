@@ -179,10 +179,10 @@ fun AlbumsScreen(
                                     modifier = Modifier
                                         .width(214.dp)
                                         .height(206.dp)
-                                        .bouncyClickable(pressedScale = 0.95f) {
+                                        .clip(RoundedCornerShape(24.dp))
+                                        .clickable {
                                             onSmartCategoryClick(cat)
                                         }
-                                        .clip(RoundedCornerShape(24.dp))
                                 ) {
                                     AsyncImage(
                                         model = req,
@@ -320,8 +320,8 @@ fun AlbumsScreen(
                                 Box(
                                     modifier = Modifier
                                         .size(110.dp)
-                                        .bouncyClickable(pressedScale = 0.94f) { onSmartCategoryClick(cat) }
                                         .clip(RoundedCornerShape(18.dp))
+                                        .clickable { onSmartCategoryClick(cat) }
                                 ) {
                                     AsyncImage(
                                         model = req,

@@ -1293,7 +1293,7 @@ private fun IosShareOptionsBody(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .bouncyClickable(pressedScale = 0.985f) { onSelectFormat(idx) }
+                            .clickable { onSelectFormat(idx) }
                             .padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
@@ -2478,6 +2478,20 @@ fun FramrShareTabScreen(
         }
     }
 
+    // Authentic iOS AirDrop flow: after receiving finishes, automatically return to ready-to-receive
+    // without forcing the user to manually tap "Selesai"
+    LaunchedEffect(nearbyState.phase, nearbyState.role, subTab, readiness.isReady) {
+        if (nearbyState.role == NearbyRole.RECEIVER &&
+            (nearbyState.phase == NearbyTransferPhase.COMPLETED || nearbyState.phase == NearbyTransferPhase.REJECTED)
+        ) {
+            delay(1750L)
+            FramrNearbyEngine.stopAll(context)
+            if (subTab == 0 && readiness.isReady) {
+                FramrNearbyEngine.startReceiving(context, onFilesReceived)
+            }
+        }
+    }
+
     val isInTransferRoom = nearbyState.phase == NearbyTransferPhase.CONNECTING ||
         nearbyState.phase == NearbyTransferPhase.WAITING_APPROVAL ||
         nearbyState.phase == NearbyTransferPhase.TRANSFERRING ||
@@ -2605,7 +2619,7 @@ fun FramrShareTabScreen(
                                     .clip(RoundedCornerShape(24.dp))
                                     .background(groupBg)
                                     .border(0.5.dp, cardBorder, RoundedCornerShape(24.dp))
-                                    .bouncyClickable(pressedScale = 0.985f) { onOpenProfile() }
+                                    .clickable { onOpenProfile() }
                                     .padding(vertical = 20.dp, horizontal = 18.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
@@ -2905,10 +2919,10 @@ fun FramrShareTabScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .liquidElasticInteractive(maxDragDp = 6.dp) { subTab = 1 }
                                     .clip(RoundedCornerShape(22.dp))
                                     .background(groupBg)
                                     .border(0.5.dp, cardBorder, RoundedCornerShape(22.dp))
+                                    .clickable { subTab = 1 }
                                     .padding(horizontal = 16.dp, vertical = 14.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)

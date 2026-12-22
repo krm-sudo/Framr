@@ -123,7 +123,6 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.app.framr.ui.components.LiquidGlassSlider
 import com.app.framr.ui.components.IosIcons
-import com.app.framr.ui.components.bouncyClickable
 import com.app.framr.ui.theme.AccentGreen
 import dev.chrisbanes.haze.HazeState
 import kotlin.math.roundToInt
@@ -577,7 +576,7 @@ fun SettingsScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .bouncyClickable { onResetDefaults() }
+                            .clickable { onResetDefaults() }
                             .padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
@@ -988,7 +987,7 @@ fun LanguageScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .bouncyClickable(pressedScale = 0.98f) {
+                                .clickable {
                                     if (!selected) {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         onLanguageChange(lang)

@@ -1748,7 +1748,8 @@ private fun SmartCategoryStrip(
                 verticalArrangement = Arrangement.spacedBy(5.dp),
                 modifier = Modifier
                     .width(78.dp)
-                    .bouncyClickable(pressedScale = 0.92f) { onSelect(cat) }
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable { onSelect(cat) }
             ) {
                 Box(
                     modifier = Modifier
@@ -1833,7 +1834,7 @@ private fun IosMenuRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .bouncyClickable(pressedScale = 0.96f, onClick = onClick)
+            .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)

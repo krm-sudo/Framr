@@ -47,8 +47,30 @@ class FrDropStandbyService : Service() {
     private var lastHandledPhase: NearbyTransferPhase = NearbyTransferPhase.IDLE
     private var lastHandledPromptId: String? = null
 
+    private var autoResumeRunnable: Runnable? = null
+
     private val idleTimeoutRunnable = Runnable {
         disableStandbyAndStop(reason = "timeout")
+    }
+
+    private fun scheduleAutoResumeReceiving(delayMs: Long) {
+        autoResumeRunnable?.let { idleHandler.removeCallbacks(it) }
+        val r = Runnable {
+            autoResumeRunnable = null
+            if (!isRunning) return@Runnable
+            if (!FramrNearbyEngine.checkReadiness(this).isReady) return@Runnable
+            val cur = FramrNearbyEngine.state.value
+            val isTerminal = cur.phase == NearbyTransferPhase.COMPLETED ||
+                cur.phase == NearbyTransferPhase.REJECTED ||
+                cur.phase == NearbyTransferPhase.ERROR ||
+                cur.phase == NearbyTransferPhase.IDLE
+            if (isTerminal && cur.incomingPrompt == null) {
+                FramrNearbyEngine.stopAll(this)
+                FramrNearbyEngine.startReceiving(this) {}
+            }
+        }
+        autoResumeRunnable = r
+        idleHandler.postDelayed(r, delayMs)
     }
 
     private val radioReceiver = object : BroadcastReceiver() {
@@ -136,6 +158,8 @@ class FrDropStandbyService : Service() {
             FramrNearbyEngine.state.collectLatest { st ->
                 val prompt = st.incomingPrompt
                 if (prompt != null) {
+                    autoResumeRunnable?.let { idleHandler.removeCallbacks(it) }
+                    autoResumeRunnable = null
                     resetIdleTimer()
                     if (prompt.endpointId != lastHandledPromptId) {
                         lastHandledPromptId = prompt.endpointId
@@ -172,6 +196,9 @@ class FrDropStandbyService : Service() {
                                     isSuccess = true
                                 )
                             }
+                            if (st.role == NearbyRole.RECEIVER || st.role == NearbyRole.NONE) {
+                                scheduleAutoResumeReceiving(2050L)
+                            }
                         }
                     }
                     NearbyTransferPhase.REJECTED -> {
@@ -183,6 +210,9 @@ class FrDropStandbyService : Service() {
                                     isSuccess = false
                                 )
                             }
+                            if (st.role == NearbyRole.RECEIVER || st.role == NearbyRole.NONE) {
+                                scheduleAutoResumeReceiving(1500L)
+                            }
                         }
                     }
                     NearbyTransferPhase.ERROR -> {
@@ -193,6 +223,9 @@ class FrDropStandbyService : Service() {
                                     "Transfer gagal",
                                     isSuccess = false
                                 )
+                            }
+                            if (st.role == NearbyRole.RECEIVER || st.role == NearbyRole.NONE) {
+                                scheduleAutoResumeReceiving(1600L)
                             }
                         }
                     }
@@ -209,6 +242,8 @@ class FrDropStandbyService : Service() {
     }
 
     private fun disableStandbyAndStop(reason: String) {
+        autoResumeRunnable?.let { idleHandler.removeCallbacks(it) }
+        autoResumeRunnable = null
         idleHandler.removeCallbacks(idleTimeoutRunnable)
         cancelIncomingNotification()
         FrDropOverlayManager.dismiss(this)
@@ -327,6 +362,8 @@ class FrDropStandbyService : Service() {
 
     override fun onDestroy() {
         isRunning = false
+        autoResumeRunnable?.let { idleHandler.removeCallbacks(it) }
+        autoResumeRunnable = null
         idleHandler.removeCallbacks(idleTimeoutRunnable)
         stateJob?.cancel()
         scope.cancel()
