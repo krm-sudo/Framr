@@ -132,6 +132,7 @@ import com.app.framr.ui.screens.FramrShareTabScreen
 import com.app.framr.data.FramrNearbyEngine
 import com.app.framr.ui.screens.IosProfileSheetOverlay
 import com.app.framr.ui.screens.IosShareSheetOverlay
+import com.app.framr.ui.screens.FrDropDynamicIslandOverlay
 import com.app.framr.ui.screens.SettingsScreen
 import com.app.framr.ui.screens.SwipeFilter
 import com.app.framr.ui.screens.SwipeCleanerScreen
@@ -1713,6 +1714,13 @@ private fun FramrRoot(
                 scope.launch { reloadAll(includeDeepScan = false) }
             },
             onDismiss = { showShareSheet = false }
+        )
+
+        // In-App FrDrop Dynamic Island Top Morph Popup (307754.jpg + WWDC25 fluid morph)
+        FrDropDynamicIslandOverlay(
+            suppressWhenShareSheetOpen = showShareSheet,
+            onOpenShareTab = { selectedTab = MainTab.SHARE },
+            modifier = Modifier.align(Alignment.TopCenter)
         )
 
         IosProfileSheetOverlay(

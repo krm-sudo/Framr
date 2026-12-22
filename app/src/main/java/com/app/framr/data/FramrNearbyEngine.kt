@@ -333,12 +333,19 @@ object FramrNearbyEngine {
             .setStrategy(STRATEGY)
             .build()
 
-        c.startAdvertising(
-            encodeEndpointName(deviceAlias, code),
-            SERVICE_ID,
-            connectionLifecycleCallback,
-            options
-        ).addOnFailureListener { e ->
+        runCatching {
+            c.startAdvertising(
+                encodeEndpointName(deviceAlias, code),
+                SERVICE_ID,
+                connectionLifecycleCallback,
+                options
+            ).addOnFailureListener { e ->
+                _state.value = _state.value.copy(
+                    phase = NearbyTransferPhase.ERROR,
+                    errorMessage = friendlyNearbyError(e.message)
+                )
+            }
+        }.onFailure { e ->
             _state.value = _state.value.copy(
                 phase = NearbyTransferPhase.ERROR,
                 errorMessage = friendlyNearbyError(e.message)
@@ -384,11 +391,18 @@ object FramrNearbyEngine {
             .setStrategy(STRATEGY)
             .build()
 
-        c.startDiscovery(
-            SERVICE_ID,
-            endpointDiscoveryCallback,
-            options
-        ).addOnFailureListener { e ->
+        runCatching {
+            c.startDiscovery(
+                SERVICE_ID,
+                endpointDiscoveryCallback,
+                options
+            ).addOnFailureListener { e ->
+                _state.value = _state.value.copy(
+                    phase = NearbyTransferPhase.ERROR,
+                    errorMessage = friendlyNearbyError(e.message)
+                )
+            }
+        }.onFailure { e ->
             _state.value = _state.value.copy(
                 phase = NearbyTransferPhase.ERROR,
                 errorMessage = friendlyNearbyError(e.message)

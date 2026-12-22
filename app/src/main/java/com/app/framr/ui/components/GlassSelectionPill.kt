@@ -60,6 +60,9 @@ internal class GlassPillMotion(
         private set
     var material by mutableFloatStateOf(0f)
         private set
+
+    var dockBreath by mutableFloatStateOf(0f)
+        private set
     var velocitySmooth by mutableFloatStateOf(0f)
         private set
     var glassPresence by mutableFloatStateOf(0f)
@@ -90,6 +93,8 @@ internal class GlassPillMotion(
     private var liftYVel = 0.0
     private var liftPos = 0.0
     private var liftVel = 0.0
+    private var dockBreathPos = 0.0
+    private var dockBreathVel = 0.0
 
     // Under-damped spring-smoothed velocity (drives elastic stretch while dragging/sliding)
     private var velSpringPos = 0.0
@@ -118,6 +123,7 @@ internal class GlassPillMotion(
         liftXPos = 0.0; liftXVel = 0.0
         liftYPos = 0.0; liftYVel = 0.0
         liftPos = 0.0; liftVel = 0.0
+        dockBreathPos = 0.0; dockBreathVel = 0.0
         velSpringPos = 0.0; velSpringVel = 0.0
         overdragTarget = 0.0; overdragPos = 0.0; overdragVel = 0.0
         handover = 1.0
@@ -306,9 +312,14 @@ internal class GlassPillMotion(
             stillHoldTime = 0.0
         }
         val relaxedStillHold = stillHoldTime > 0.18 && !tapTransit && abs(overdragPos) < 0.15
-        val activelyHeld = (dragging || isPressing || tapTransit) && !relaxedStillHold && !reduceMotion
-        lifted = activelyHeld
+        // Capsule ALWAYS stays inflated & glassy while finger is pressing/holding/dragging (BitChord physics)
+        lifted = (dragging || isPressing || tapTransit) && !reduceMotion
         val liftTarget = if (lifted) 1.0 else 0.0
+        // Outer dock bouncy breath relaxes gently on still hold without deflating the capsule
+        val dockBreathTarget = if ((dragging || isPressing || tapTransit) && !relaxedStillHold && !reduceMotion) 1.0 else 0.0
+        stepLift(dockBreathPos, dockBreathVel, dockBreathTarget, dt, MATERIAL_STIFFNESS, MATERIAL_DAMPING).let {
+            dockBreathPos = it.first; dockBreathVel = it.second
+        }
 
         // Dual-axis slightly under-damped lift/return springs (returns cleanly to exact resting dock shape)
         stepLift(liftXPos, liftXVel, liftTarget, dt, LIFT_STIFFNESS, LIFT_DAMPING_X).let {
@@ -357,6 +368,7 @@ internal class GlassPillMotion(
             liftXPos = 0.0; liftXVel = 0.0
             liftYPos = 0.0; liftYVel = 0.0
             liftPos = 0.0; liftVel = 0.0
+            dockBreathPos = 0.0; dockBreathVel = 0.0
             velSpringPos = 0.0; velSpringVel = 0.0
             overdragPos = 0.0; overdragVel = 0.0; overdragTarget = 0.0
             handover = 1.0
@@ -371,6 +383,7 @@ internal class GlassPillMotion(
         liftX = liftXPos.toFloat()
         liftY = liftYPos.toFloat()
         material = liftPos.coerceIn(0.0, 1.0).toFloat()
+        dockBreath = dockBreathPos.coerceIn(0.0, 1.0).toFloat()
         velocitySmooth = if (reduceMotion) 0f else velSpringPos.toFloat()
         glassPresence = (1.0 - handover).coerceIn(0.0, 1.0).toFloat()
         overdragDp = if (reduceMotion) 0f else overdragPos.toFloat()

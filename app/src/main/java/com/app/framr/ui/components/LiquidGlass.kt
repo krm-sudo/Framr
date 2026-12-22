@@ -511,13 +511,14 @@ fun Modifier.liquidGlass(
     // Authentic Kyant0 Refractive Liquid Glass (iOS 26.1 Clear/Regular calibrated lensing & vibrancy!)
     if (useRealBlur && sharedBackdrop != null) {
         val surfaceTintColor = if (elevatedPopover) {
-            if (isDark) baseTint.copy(alpha = 0.50f) else Color.White.copy(alpha = 0.76f)
+            if (isDark) Color(0xFF262629).copy(alpha = 0.68f) else Color(0xFFF2F2F7).copy(alpha = 0.80f)
         } else {
-            if (isDark) Color.White.copy(alpha = 0.11f) else Color.White.copy(alpha = 0.12f)
+            // Apple iOS 26.1 Beta .regular frosted neutral gray — clean legibility with zero white silhouette
+            if (isDark) Color(0xFF2C2C2E).copy(alpha = 0.52f) else Color(0xFFE5E5EA).copy(alpha = 0.64f)
         }
-        val blurDp = if (elevatedPopover) 18.dp else 2.dp
-        val lensHeightDp = if (elevatedPopover) 18.dp else 18.dp
-        val lensAmountDp = if (elevatedPopover) 18.dp else 34.dp
+        val blurDp = if (elevatedPopover) 20.dp else 12.dp
+        val lensHeightDp = if (elevatedPopover) 14.dp else 10.dp
+        val lensAmountDp = if (elevatedPopover) 14.dp else 14.dp
         return this
             .clip(shape)
             .drawBackdrop(
@@ -1482,17 +1483,17 @@ internal fun ios26GlassHighlight(isDark: Boolean): Highlight =
 internal fun ios26ButtonGlassHighlight(isDark: Boolean): Highlight =
     if (isDark) {
         Highlight(
-            width = 0.65f.dp,
+            width = 0.50f.dp,
             blurRadius = 0.35f.dp,
-            alpha = 0.52f,
-            style = HighlightStyle.Ambient(intensity = 0.46f)
+            alpha = 0.24f,
+            style = HighlightStyle.Ambient(intensity = 0.28f)
         )
     } else {
         Highlight(
-            width = 0.55f.dp,
+            width = 0.50f.dp,
             blurRadius = 0.30f.dp,
-            alpha = 0.76f,
-            style = HighlightStyle.Default(angle = 45f, falloff = 2.0f)
+            alpha = 0.42f,
+            style = HighlightStyle.Default(angle = 45f, falloff = 2.2f)
         )
     }
 
@@ -1561,7 +1562,7 @@ fun FloatingGlassDock(
     val iosBlue = if (isDark) Color(0xFF0A84FF) else Color(0xFF007AFF)
     val glassContentColor = if (isDark) Color.White else Color.Black
     val indicatorColor = if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f)
-    val surfaceTintColor = if (isDark) Color.Black.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.10f)
+    val surfaceTintColor = if (isDark) Color.Black.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.18f)
 
     val useRealGlass = liquidGlassEnabled && !reduceDynamicBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     val pill = remember { GlassPillMotion(scope, selectedIndex) }
@@ -1638,7 +1639,7 @@ fun FloatingGlassDock(
                 .width(currentDockWidth)
                 .graphicsLayer {
                     if (!reduceAnimation && collapseProgress < 0.15f) {
-                        val s = 1f + 0.032f * pill.material
+                        val s = 1f + 0.032f * pill.dockBreath
                         scaleX = s
                         scaleY = s
                         translationX = pill.overdragDp * density.density
@@ -1826,7 +1827,7 @@ fun FloatingGlassDock(
                     }
                     tabs.forEachIndexed { idx, tab ->
                         val isSelected = idx == activeVisualIndex
-                        val tint = if (isSelected) iosBlue else glassContentColor.copy(alpha = if (isDark) 0.74f else 0.68f)
+                        val tint = if (isSelected) iosBlue else glassContentColor.copy(alpha = if (isDark) 0.92f else 0.88f)
                         val iconScale by animateFloatAsState(
                             targetValue = if (isSelected && !reduceAnimation) 1.06f else 1f,
                             animationSpec = spring(dampingRatio = 0.74f, stiffness = 560f),
@@ -1873,6 +1874,13 @@ fun FloatingGlassDock(
                                 fontSize = 10.5.sp,
                                 letterSpacing = 0.2.sp,
                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                style = androidx.compose.ui.text.TextStyle(
+                                    shadow = androidx.compose.ui.graphics.Shadow(
+                                        color = if (isDark) Color.Black.copy(alpha = 0.52f) else Color.White.copy(alpha = 0.62f),
+                                        offset = Offset(0f, 1f),
+                                        blurRadius = 4f
+                                    )
+                                ),
                                 maxLines = 1,
                                 softWrap = false
                             )

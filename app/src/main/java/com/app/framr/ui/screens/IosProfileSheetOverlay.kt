@@ -76,6 +76,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Rotate90DegreesCw
 import androidx.compose.material.icons.rounded.WifiTethering
 import androidx.compose.material3.HorizontalDivider
@@ -119,6 +120,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
@@ -189,11 +191,11 @@ fun FramrProfileAvatar(
             .size(size)
             .clip(CircleShape)
             .background(
-                Brush.linearGradient(
-                    colors = listOf(Color(0xFF5AC8FA), Color(0xFF007AFF))
+                Brush.verticalGradient(
+                    colors = listOf(Color(0xFFB4BAC6), Color(0xFF868D9A))
                 )
             )
-            .border(1.dp, borderColor, CircleShape),
+            .border(0.8.dp, borderColor, CircleShape),
         contentAlignment = Alignment.Center
     ) {
         if (hasPhoto) {
@@ -223,12 +225,24 @@ fun FramrProfileAvatar(
                 maxLines = 1
             )
         } else {
-            Icon(
-                imageVector = Icons.Rounded.Person,
-                contentDescription = "Profil",
-                tint = Color.White,
-                modifier = Modifier.size(size * 0.56f)
-            )
+            // Authentic Apple iOS person.crop.circle.fill proportioned head & full-bleed curved shoulders
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val w = this.size.width
+                val h = this.size.height
+                val glyphColor = Color.White.copy(alpha = 0.94f)
+                // Head circle
+                drawCircle(
+                    color = glyphColor,
+                    radius = w * 0.195f,
+                    center = Offset(w * 0.5f, h * 0.365f)
+                )
+                // Full-bleed curved shoulders anchored cleanly at the bottom arc
+                drawOval(
+                    color = glyphColor,
+                    topLeft = Offset(w * 0.14f, h * 0.625f),
+                    size = androidx.compose.ui.geometry.Size(w * 0.72f, h * 0.56f)
+                )
+            }
         }
     }
 }
@@ -653,21 +667,34 @@ fun IosProfileSheetOverlay(
                         )
                     }
 
-                    // Real Framr GlassCircleButton (Kyant0 Liquid Glass + liquidElasticInteractive!)
+                    // Real Framr GlassCircleButton: morphs X -> Down Arrow when sheet is expanded!
                     val isSubStep = step != ProfileSheetStep.MAIN
+                    val showCollapseArrow = !isSubStep && isMainExpanded
                     GlassCircleButton(
-                        icon = if (isSubStep) IosIcons.ChevronLeft else Icons.Rounded.Close,
-                        contentDescription = if (isSubStep) {
-                            if (isId) "Kembali" else "Back"
-                        } else {
-                            if (isId) "Tutup" else "Close"
+                        icon = when {
+                            isSubStep -> IosIcons.ChevronLeft
+                            showCollapseArrow -> Icons.Rounded.KeyboardArrowDown
+                            else -> Icons.Rounded.Close
+                        },
+                        contentDescription = when {
+                            isSubStep -> if (isId) "Kembali" else "Back"
+                            showCollapseArrow -> if (isId) "Kecilkan" else "Collapse"
+                            else -> if (isId) "Tutup" else "Close"
                         },
                         hazeState = null,
                         liquidGlassEnabled = settings.liquidGlassEnabled,
                         reduceDynamicBlur = settings.reduceDynamicBlur,
-                        onClick = { stepBackOrDismiss() },
+                        onClick = {
+                            if (showCollapseArrow) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                isMainExpanded = false
+                                scope.launch { mainScrollState.animateScrollTo(0) }
+                            } else {
+                                stepBackOrDismiss()
+                            }
+                        },
                         size = 44.dp,
-                        iconSize = if (isSubStep) 22.dp else 21.dp,
+                        iconSize = if (isSubStep || showCollapseArrow) 24.dp else 21.dp,
                         iconTintOverride = ProfileIosBlue,
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
@@ -994,17 +1021,26 @@ fun IosProfileSheetOverlay(
                         ProfileSheetStep.MAIN -> {
                             val badgeFill = if (isDark) Color(0xFF1C1C1E) else Color.White
                             val badgeBorder = if (isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.10f)
-                            val detentNestedScroll = remember(isMainExpanded, mainScrollState) {
+                            var lockScrollUntilRelease by remember { mutableStateOf(false) }
+                            LaunchedEffect(isMainExpanded) {
+                                mainScrollState.animateScrollTo(0)
+                            }
+                            val detentNestedScroll = remember(mainScrollState) {
                                 object : NestedScrollConnection {
                                     private var upAccum = 0f
                                     private var downAccum = 0f
                                     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                                         if (source != NestedScrollSource.UserInput) return Offset.Zero
-                                        // Swipe UP when compact -> expand sheet itself instead of clipping avatar!
+                                        // Consume remainder of the same upward swipe so avatar NEVER scrolls/clips!
+                                        if (lockScrollUntilRelease && available.y < 0f) {
+                                            return Offset(0f, available.y)
+                                        }
+                                        // Swipe UP when compact -> expand sheet itself instead of scrolling content!
                                         if (!isMainExpanded && available.y < 0f) {
                                             upAccum += -available.y
-                                            if (upAccum > expandThresholdPx * 0.65f) {
+                                            if (upAccum > expandThresholdPx * 0.55f) {
                                                 upAccum = 0f
+                                                lockScrollUntilRelease = true
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 isMainExpanded = true
                                             }
@@ -1032,6 +1068,16 @@ fun IosProfileSheetOverlay(
                                         upAccum = 0f
                                         downAccum = 0f
                                         return Offset.Zero
+                                    }
+
+                                    override suspend fun onPreFling(available: Velocity): Velocity {
+                                        upAccum = 0f
+                                        downAccum = 0f
+                                        if (lockScrollUntilRelease || !isMainExpanded) {
+                                            lockScrollUntilRelease = false
+                                            return available
+                                        }
+                                        return Velocity.Zero
                                     }
                                 }
                             }
@@ -1158,7 +1204,7 @@ fun IosProfileSheetOverlay(
 
                                 // Section 1: Berbagi Terdekat (matches SettingsCard 22.dp geometry)
                                 ProfileSectionLabel(
-                                    text = if (isId) "BERBAGI TERDEKAT" else "NEARBY SHARE",
+                                    text = "FRDROP",
                                     color = muted
                                 )
                                 ProfileCard(cardBg = cardBg, cardBorder = cardBorder) {

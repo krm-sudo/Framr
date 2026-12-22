@@ -2880,12 +2880,12 @@ private fun CustomGlassVideoPlayer(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(62.dp)
+                            .height(54.dp)
                             .shadow(
-                                elevation = if (isDarkTheme) 18.dp else 6.dp,
+                                elevation = if (isDarkTheme) 14.dp else 5.dp,
                                 shape = CircleShape,
-                                ambientColor = Color.Black.copy(alpha = if (isDarkTheme) 0.55f else 0.10f),
-                                spotColor = Color.Black.copy(alpha = if (isDarkTheme) 0.55f else 0.12f)
+                                ambientColor = Color.Black.copy(alpha = if (isDarkTheme) 0.44f else 0.08f),
+                                spotColor = Color.Black.copy(alpha = if (isDarkTheme) 0.44f else 0.10f)
                             )
                             .liquidGlass(
                                 hazeState = videoHazeState,
@@ -2893,11 +2893,11 @@ private fun CustomGlassVideoPlayer(
                                 reduceDynamicBlur = reduceDynamicBlur,
                                 shape = CircleShape,
                                 darkOverride = isDarkTheme,
-                                elevatedPopover = !isDarkTheme
+                                elevatedPopover = false
                             )
-                            .padding(horizontal = 16.dp),
+                            .padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         // Apple iOS 26 chunky Play/Pause toggle
                         Box(
