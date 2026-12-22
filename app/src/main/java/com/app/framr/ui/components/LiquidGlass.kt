@@ -2626,9 +2626,11 @@ fun Modifier.liquidMenuTriggerFeedback(
     )
     if (!expanded && morph <= 0.004f) return this
     if (direction > 0f) {
+        // iOS 26.2 Beta 2: crisp elastic press pulse on the ... orb before dissolving into the emerging glass menu
         val clamped = morph.coerceIn(0f, 1f)
-        val orbAlpha = (1f - clamped / 0.10f).coerceIn(0f, 1f)
-        val orbScale = 1f - 0.08f * clamped
+        val pulse = sin((clamped / 0.20f).coerceIn(0f, 1f) * kotlin.math.PI.toFloat())
+        val orbAlpha = (1f - clamped / 0.20f).coerceIn(0f, 1f)
+        val orbScale = (1f + 0.14f * pulse - 0.08f * clamped).coerceAtLeast(0.85f)
         return this.graphicsLayer {
             alpha = orbAlpha
             scaleX = orbScale
@@ -2676,15 +2678,16 @@ fun MorphingLiquidGlassMenu(
     val morphAnim = remember { Animatable(if (expanded) 1f else 0f) }
     LaunchedEffect(expanded) {
         if (expanded) {
-            // WWDC25 / iOS 26.2 Beta 2 fluid bouncy spring unfurl from the ... trigger pill
+            // WWDC25 / iOS 26.2 Beta 2 fluid bouncy spring unfurl from the ... orb
             morphAnim.animateTo(
                 targetValue = 1f,
-                animationSpec = spring(dampingRatio = 0.68f, stiffness = 275f)
+                animationSpec = spring(dampingRatio = 0.64f, stiffness = 250f)
             )
         } else {
+            // Smooth spring collapse so the glass visibly blurs & melts back into the ... orb
             morphAnim.animateTo(
                 targetValue = 0f,
-                animationSpec = tween(durationMillis = 145, easing = FastOutLinearInEasing)
+                animationSpec = spring(dampingRatio = 0.86f, stiffness = 360f)
             )
         }
     }
@@ -2699,6 +2702,39 @@ fun MorphingLiquidGlassMenu(
     val isDark = darkOverride ?: (bgColor.luminance() < 0.5f)
     val useRealBlur = liquidGlassEnabled && !reduceDynamicBlur
     val sharedBackdrop = LocalLiquidBackdrop.current
+    val density = LocalDensity.current
+
+    // Pre-cached 3-step GPU RenderEffect blurs (Android 12+) for authentic iOS 26.2 Beta 2 blur-to-sharp content morph!
+    val blurHeavy = remember(density) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val r = with(density) { 9.dp.toPx() }
+            runCatching {
+                RenderEffect.createBlurEffect(r, r, android.graphics.Shader.TileMode.CLAMP).asComposeRenderEffect()
+            }.getOrNull()
+        } else null
+    }
+    val blurMed = remember(density) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val r = with(density) { 4.5.dp.toPx() }
+            runCatching {
+                RenderEffect.createBlurEffect(r, r, android.graphics.Shader.TileMode.CLAMP).asComposeRenderEffect()
+            }.getOrNull()
+        } else null
+    }
+    val blurSoft = remember(density) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val r = with(density) { 1.8.dp.toPx() }
+            runCatching {
+                RenderEffect.createBlurEffect(r, r, android.graphics.Shader.TileMode.CLAMP).asComposeRenderEffect()
+            }.getOrNull()
+        } else null
+    }
+    // WWDC25 GPU AGSL Liquid Meniscus Neck connecting ... orb <-> emerging/retreating glass menu
+    val neckShader = remember {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            runCatching { RuntimeShader(LIQUID_NECK_BRIDGE_AGSL) }.getOrNull()
+        } else null
+    }
     val menuShape = remember { RoundedCornerShape(26.dp) }
 
     val adaptiveDarkTint = remember(bgColor, darkOverride) {
@@ -2745,7 +2781,7 @@ fun MorphingLiquidGlassMenu(
             .clip(menuShape)
             .drawBackdrop(
                 backdrop = sharedBackdrop,
-                shape = { menuShape },
+                shape = { RoundedCornerShape((26f + 22f * (1f - morphAnim.value.coerceIn(0f, 1f))).dp) },
                 highlight = { ios26ButtonGlassHighlight(isDark) },
                 effects = {
                     vibrancy()
@@ -2788,21 +2824,66 @@ fun MorphingLiquidGlassMenu(
         modifier = modifier,
         contentAlignment = Alignment.TopEnd
     ) {
+        // WWDC25 Liquid Meniscus Bridge connecting the top-right ... orb to the separating/melting menu
+        val neckP = morphAnim.value.coerceIn(0f, 1f)
+        if (neckShader != null && useRealBlur && neckP in 0.04f..0.72f) {
+            Canvas(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .width(menuWidth)
+                    .height(buttonSize + 58.dp)
+            ) {
+                val w = size.width
+                val btnPx = buttonSize.toPx()
+                val r1 = btnPx * 0.5f
+                val c1x = w - r1
+                val c1y = r1
+
+                val m = morphAnim.value
+                val baseSx = (0.30f + 0.70f * m).coerceIn(0.26f, 1.08f)
+                val b2x = (w * baseSx * 0.44f).coerceAtLeast(r1)
+                val b2y = 28.dp.toPx()
+                val top2 = (btnPx * 0.55f) + 18.dp.toPx() * neckP
+                val c2x = (w - b2x).coerceAtLeast(w * 0.5f)
+                val c2y = top2 + b2y
+                val r2 = 24.dp.toPx().coerceAtMost(minOf(b2x, b2y))
+
+                val snapT = ((neckP - 0.04f) / 0.68f).coerceIn(0f, 1f)
+                val kPx = with(density) { (34f * (1f - snapT * 0.85f)).coerceAtLeast(2f).dp.toPx() }
+                val neckAlpha = sin(snapT * kotlin.math.PI.toFloat()).coerceIn(0f, 1f) * 0.85f
+
+                if (neckAlpha > 0.01f) {
+                    neckShader.setFloatUniform("c1", c1x, c1y)
+                    neckShader.setFloatUniform("b1", r1, r1)
+                    neckShader.setFloatUniform("r1", r1)
+                    neckShader.setFloatUniform("c2", c2x, c2y)
+                    neckShader.setFloatUniform("b2", b2x, b2y)
+                    neckShader.setFloatUniform("r2", r2)
+                    neckShader.setFloatUniform("smoothK", kPx)
+                    neckShader.setFloatUniform("alphaScale", neckAlpha)
+                    neckShader.setFloatUniform("isDark", if (isDark) 1f else 0f)
+                    drawRect(brush = ShaderBrush(neckShader), size = size)
+                }
+            }
+        }
+
         Column(
             modifier = Modifier
                 .graphicsLayer {
-                    // WWDC25 / iOS 26.2 Beta 2 fluid squircle-to-panel morph with subtle liquid stretch
+                    // WWDC25 + iOS 26.2 Beta 2: oval-to-card corner morph + fluid elastic overshoot from ... orb
                     val m = morphAnim.value
                     val p = m.coerceIn(0f, 1f)
                     val midPulse = sin(p * kotlin.math.PI.toFloat())
-                    val baseSx = (0.36f + 0.64f * m).coerceIn(0.32f, 1.07f)
-                    val baseSy = (0.28f + 0.72f * m).coerceIn(0.24f, 1.08f)
-                    transformOrigin = TransformOrigin(0.92f, 0.04f)
-                    scaleX = baseSx * (1f - 0.03f * midPulse)
-                    scaleY = baseSy * (1f + 0.045f * midPulse)
-                    translationX = (8f * (1f - p)).dp.toPx()
-                    translationY = (-14f * (1f - p)).dp.toPx()
-                    alpha = (p / 0.22f).coerceIn(0f, 1f)
+                    val baseSx = (0.30f + 0.70f * m).coerceIn(0.26f, 1.08f)
+                    val baseSy = (0.24f + 0.76f * m).coerceIn(0.20f, 1.09f)
+                    transformOrigin = TransformOrigin(0.90f, 0.06f)
+                    scaleX = baseSx * (1f - 0.04f * midPulse)
+                    scaleY = baseSy * (1f + 0.055f * midPulse)
+                    translationX = (4f * (1f - p)).dp.toPx()
+                    translationY = (-8f * (1f - p)).dp.toPx()
+                    alpha = (p / 0.20f).coerceIn(0f, 1f)
+                    shape = RoundedCornerShape((26f + 22f * (1f - p)).dp)
+                    clip = true
                 }
                 .width(menuWidth)
                 .then(glassSurfaceMod)
@@ -2817,8 +2898,15 @@ fun MorphingLiquidGlassMenu(
                 modifier = Modifier
                     .fillMaxWidth()
                     .graphicsLayer {
+                        // Authentic iOS 26.2 Beta 2 blur-to-sharp content morph (zero per-frame RenderEffect alloc)
                         val p = morphAnim.value.coerceIn(0f, 1f)
-                        alpha = ((p - 0.14f) / 0.42f).coerceIn(0f, 1f)
+                        alpha = ((p - 0.10f) / 0.45f).coerceIn(0f, 1f)
+                        renderEffect = when {
+                            p < 0.42f -> blurHeavy
+                            p < 0.68f -> blurMed
+                            p < 0.86f -> blurSoft
+                            else -> null
+                        }
                     },
                 content = content
             )

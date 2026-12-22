@@ -438,7 +438,7 @@ fun ViewerScreen(
     val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val themeBgColor = MaterialTheme.colorScheme.background
     // Clean OCR Focus Mode: hide solid frame bars & switch stage cleanly to pure black so photo + text shine!
-    val showNormalChrome = chromeVisible && !liveTextActive
+    val showNormalChrome = chromeVisible && !liveTextActive && !isVideoScrubbing
     val viewerBgColor by animateColorAsState(
         targetValue = if (showNormalChrome) themeBgColor else Color.Black,
         animationSpec = tween(220),
@@ -627,7 +627,7 @@ fun ViewerScreen(
         // Top Liquid Glass Bar: < Back (left), Date Pill (center), ... More Menu (right)
         // In Clean OCR Focus Mode: hides Date Pill & More Menu, keeping ONLY clean < Back button!
         AnimatedVisibility(
-            visible = chromeVisible || liveTextActive,
+            visible = (chromeVisible || liveTextActive) && !isVideoScrubbing,
             enter = fadeIn(tween(180)),
             exit = fadeOut(tween(150)),
             modifier = Modifier
@@ -2845,90 +2845,122 @@ private fun CustomGlassVideoPlayer(
                 val shownPos = if (isScrubbing) scrubMs else positionMs
                 val progress = (shownPos.toFloat() / durationMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
 
+                // Authentic Apple iOS 26.1 Beta Transforming Video Scrubber Capsule:
+                // Idle: sleek 54.dp pill [Pause] [bar] [Mute].
+                // Scrubbing: expands smoothly to 78.dp frosted focus capsule, Pause & Mute collapse out,
+                // live centisecond elapsed (00:02,55) + remaining (00:03) appear above the full-width track!
+                val scrubT by animateFloatAsState(
+                    targetValue = if (isScrubbing) 1f else 0f,
+                    animationSpec = spring(dampingRatio = 0.70f, stiffness = 320f),
+                    label = "ios261ScrubMorph"
+                )
+                val capsuleHeight = (54f + 24f * scrubT).dp
+                val capsuleCorner = (27f - 3f * scrubT).dp
+                val capsuleShape = RoundedCornerShape(capsuleCorner)
+                val sideSlotWidth = (40f * (1f - scrubT)).coerceAtLeast(0f).dp
+                val sideAlpha = (1f - scrubT * 2.4f).coerceIn(0f, 1f)
+                val sideScale = (1f - 0.35f * scrubT).coerceIn(0.65f, 1f)
+                val tsAlpha = ((scrubT - 0.14f) / 0.60f).coerceIn(0f, 1f)
+                val tsRowHeight = (20f * scrubT).coerceAtLeast(0f).dp
+                val scrubOverlayBg = if (isDarkTheme) {
+                    Color(0xFF2C2C2E).copy(alpha = 0.46f * scrubT)
+                } else {
+                    Color(0xFFD8D8DC).copy(alpha = 0.74f * scrubT)
+                }
+                val remainingMs = (durationMs - shownPos).coerceAtLeast(0L)
+
                 Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(capsuleHeight)
+                        .shadow(
+                            elevation = if (isDarkTheme) 14.dp else 5.dp,
+                            shape = capsuleShape,
+                            ambientColor = Color.Black.copy(alpha = if (isDarkTheme) 0.44f else 0.08f),
+                            spotColor = Color.Black.copy(alpha = if (isDarkTheme) 0.44f else 0.10f)
+                        )
+                        .liquidGlass(
+                            hazeState = videoHazeState,
+                            liquidGlassEnabled = liquidGlassEnabled,
+                            reduceDynamicBlur = reduceDynamicBlur,
+                            shape = capsuleShape,
+                            darkOverride = isDarkTheme,
+                            elevatedPopover = false
+                        )
+                        .background(scrubOverlayBg, capsuleShape)
+                        .padding(horizontal = (12f + 6f * scrubT).dp),
+                    verticalArrangement = Arrangement.Center
                 ) {
-                    // Live floating seek timestamp preview pill while scrubbing (dock-style Liquid Glass)
-                    AnimatedVisibility(
-                        visible = isScrubbing,
-                        enter = fadeIn(tween(90)) + scaleIn(initialScale = 0.90f, animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f)),
-                        exit = fadeOut(tween(120))
-                    ) {
-                        Box(
+                    // Live iOS 26.1 Beta timestamps inside the expanding capsule (elapsed with centiseconds | remaining)
+                    if (scrubT > 0.02f) {
+                        Row(
                             modifier = Modifier
-                                .shadow(14.dp, CircleShape, ambientColor = Color.Black.copy(alpha = if (isDarkTheme) 0.48f else 0.16f))
-                                .liquidGlass(
-                                    hazeState = videoHazeState,
-                                    liquidGlassEnabled = liquidGlassEnabled,
-                                    reduceDynamicBlur = reduceDynamicBlur,
-                                    shape = CircleShape,
-                                    darkOverride = isDarkTheme
-                                )
-                                .padding(horizontal = 14.dp, vertical = 6.dp)
+                                .fillMaxWidth()
+                                .height(tsRowHeight)
+                                .graphicsLayer { alpha = tsAlpha },
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "${formatTime(shownPos)}  /  ${formatTime(durationMs)}",
-                                color = barFg,
+                                text = formatTimeCentis(shownPos),
+                                color = barFg.copy(alpha = 0.88f),
                                 fontSize = 12.5.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Medium,
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum")
+                            )
+                            Text(
+                                text = formatTime(remainingMs),
+                                color = barFg.copy(alpha = 0.88f),
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Medium,
                                 style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum")
                             )
                         }
                     }
 
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(54.dp)
-                            .shadow(
-                                elevation = if (isDarkTheme) 14.dp else 5.dp,
-                                shape = CircleShape,
-                                ambientColor = Color.Black.copy(alpha = if (isDarkTheme) 0.44f else 0.08f),
-                                spotColor = Color.Black.copy(alpha = if (isDarkTheme) 0.44f else 0.10f)
-                            )
-                            .liquidGlass(
-                                hazeState = videoHazeState,
-                                liquidGlassEnabled = liquidGlassEnabled,
-                                reduceDynamicBlur = reduceDynamicBlur,
-                                shape = CircleShape,
-                                darkOverride = isDarkTheme,
-                                elevatedPopover = false
-                            )
-                            .padding(horizontal = 12.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy((10f * (1f - scrubT)).coerceAtLeast(0f).dp)
                     ) {
-                        // Apple iOS 26 chunky Play/Pause toggle
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .bouncyClickable(pressedScale = 0.84f) {
-                                    val p = player ?: return@bouncyClickable
-                                    if (p.isPlaying) {
-                                        p.pause()
-                                        isPlaying = false
-                                    } else {
-                                        if (p.playbackState == Player.STATE_IDLE || p.playerError != null) {
-                                            p.seekTo(savedPositionMs)
-                                            p.prepare()
-                                        }
-                                        p.play()
-                                        isPlaying = true
+                        // Left Play/Pause collapses smoothly out while scrubbing so the bar spans full width
+                        if (sideSlotWidth > 0.5.dp) {
+                            Box(
+                                modifier = Modifier
+                                    .width(sideSlotWidth)
+                                    .height(40.dp)
+                                    .graphicsLayer {
+                                        alpha = sideAlpha
+                                        scaleX = sideScale
+                                        scaleY = sideScale
                                     }
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = if (isPlaying) IosIcons.PauseFill else IosIcons.PlayFill,
-                                contentDescription = if (isPlaying) "Jeda" else "Putar",
-                                tint = barFg,
-                                modifier = Modifier.size(24.dp)
-                            )
+                                    .clip(CircleShape)
+                                    .bouncyClickable(pressedScale = 0.84f) {
+                                        val p = player ?: return@bouncyClickable
+                                        if (p.isPlaying) {
+                                            p.pause()
+                                            isPlaying = false
+                                        } else {
+                                            if (p.playbackState == Player.STATE_IDLE || p.playerError != null) {
+                                                p.seekTo(savedPositionMs)
+                                                p.prepare()
+                                            }
+                                            p.play()
+                                            isPlaying = true
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (isPlaying) IosIcons.PauseFill else IosIcons.PlayFill,
+                                    contentDescription = if (isPlaying) "Jeda" else "Putar",
+                                    tint = barFg,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
                         }
 
-                        // Apple iOS 26 clean thick pill scrubber (no idle timestamps, no protruding circle knob!)
+                        // Always mounted in the same slot so active drag gestures never cancel during morph
                         IosScrubberBar(
                             progress = progress,
                             isScrubbing = isScrubbing,
@@ -2951,46 +2983,60 @@ private fun CustomGlassVideoPlayer(
                             modifier = Modifier.weight(1f)
                         )
 
-                        // Apple iOS 26 bold solid speaker icon
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .bouncyClickable(pressedScale = 0.84f) { isMuted = !isMuted },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = if (isMuted) IosIcons.VolumeOff else IosIcons.VolumeOn,
-                                contentDescription = "Suara",
-                                tint = barFg,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
-                        // Contextual iOS-style Fullscreen / Landscape toggle (matching Volume weight)
-                        val cfg = androidx.compose.ui.platform.LocalConfiguration.current
-                        val isLandNow = cfg.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-                        val isLandVideo = item.width > 0 && item.height > 0 && item.width > item.height
-                        if (isLandVideo || isLandNow) {
-                            val act = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
+                        // Right Mute collapses smoothly out while scrubbing
+                        if (sideSlotWidth > 0.5.dp) {
                             Box(
                                 modifier = Modifier
-                                    .size(40.dp)
+                                    .width(sideSlotWidth)
+                                    .height(40.dp)
+                                    .graphicsLayer {
+                                        alpha = sideAlpha
+                                        scaleX = sideScale
+                                        scaleY = sideScale
+                                    }
                                     .clip(CircleShape)
-                                    .bouncyClickable(pressedScale = 0.84f) {
-                                        act?.requestedOrientation = if (isLandNow) {
-                                            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                                        } else {
-                                            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                                        }
-                                    },
+                                    .bouncyClickable(pressedScale = 0.84f) { isMuted = !isMuted },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = if (isLandNow) Icons.Rounded.CloseFullscreen else Icons.Rounded.OpenInFull,
-                                    contentDescription = if (isLandNow) "Portrait" else "Fullscreen",
+                                    imageVector = if (isMuted) IosIcons.VolumeOff else IosIcons.VolumeOn,
+                                    contentDescription = "Suara",
                                     tint = barFg,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(24.dp)
                                 )
+                            }
+                            // Contextual Fullscreen / Landscape toggle (also collapses cleanly while scrubbing)
+                            val cfg = androidx.compose.ui.platform.LocalConfiguration.current
+                            val isLandNow = cfg.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                            val isLandVideo = item.width > 0 && item.height > 0 && item.width > item.height
+                            if (isLandVideo || isLandNow) {
+                                val act = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
+                                Box(
+                                    modifier = Modifier
+                                        .width(sideSlotWidth)
+                                        .height(40.dp)
+                                        .graphicsLayer {
+                                            alpha = sideAlpha
+                                            scaleX = sideScale
+                                            scaleY = sideScale
+                                        }
+                                        .clip(CircleShape)
+                                        .bouncyClickable(pressedScale = 0.84f) {
+                                            act?.requestedOrientation = if (isLandNow) {
+                                                android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                                            } else {
+                                                android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                                            }
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (isLandNow) Icons.Rounded.CloseFullscreen else Icons.Rounded.OpenInFull,
+                                        contentDescription = if (isLandNow) "Portrait" else "Fullscreen",
+                                        tint = barFg,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -3176,7 +3222,21 @@ private fun formatTime(ms: Long): String {
     return if (hrs > 0) {
         String.format(Locale.US, "%d:%02d:%02d", hrs, min, sec)
     } else {
-        String.format(Locale.US, "%d:%02d", min, sec)
+        String.format(Locale.US, "%02d:%02d", min, sec)
+    }
+}
+
+private fun formatTimeCentis(ms: Long): String {
+    val safeMs = ms.coerceAtLeast(0L)
+    val totalSec = safeMs / 1000L
+    val centis = (safeMs % 1000L) / 10L
+    val hrs = totalSec / 3600
+    val min = (totalSec % 3600) / 60
+    val sec = totalSec % 60
+    return if (hrs > 0) {
+        String.format(Locale.US, "%d:%02d:%02d,%02d", hrs, min, sec, centis)
+    } else {
+        String.format(Locale.US, "%02d:%02d,%02d", min, sec, centis)
     }
 }
 
