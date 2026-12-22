@@ -196,7 +196,7 @@ class FrDropStandbyService : Service() {
                                     isSuccess = true
                                 )
                             }
-                            if (st.role == NearbyRole.RECEIVER || st.role == NearbyRole.NONE) {
+                            if (st.role == NearbyRole.RECEIVER || st.role == NearbyRole.IDLE) {
                                 scheduleAutoResumeReceiving(2050L)
                             }
                         }
@@ -210,7 +210,7 @@ class FrDropStandbyService : Service() {
                                     isSuccess = false
                                 )
                             }
-                            if (st.role == NearbyRole.RECEIVER || st.role == NearbyRole.NONE) {
+                            if (st.role == NearbyRole.RECEIVER || st.role == NearbyRole.IDLE) {
                                 scheduleAutoResumeReceiving(1500L)
                             }
                         }
@@ -224,7 +224,7 @@ class FrDropStandbyService : Service() {
                                     isSuccess = false
                                 )
                             }
-                            if (st.role == NearbyRole.RECEIVER || st.role == NearbyRole.NONE) {
+                            if (st.role == NearbyRole.RECEIVER || st.role == NearbyRole.IDLE) {
                                 scheduleAutoResumeReceiving(1600L)
                             }
                         }
