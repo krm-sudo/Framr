@@ -60,6 +60,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -1363,6 +1364,13 @@ private fun ProfilePhotoCropStep(
     var rotationDeg by remember(item.uri) { mutableIntStateOf(0) }
     var saving by remember(item.uri) { mutableStateOf(false) }
     var latestCropSidePx by remember(item.uri) { mutableFloatStateOf(1f) }
+    var imgRatio by remember(item.uri) {
+        mutableFloatStateOf(
+            if (item.width > 0 && item.height > 0) {
+                (item.width.toFloat() / item.height.toFloat()).coerceIn(0.2f, 5f)
+            } else 1f
+        )
+    }
 
     val animatedRotation by animateFloatAsState(
         targetValue = rotationDeg.toFloat(),
@@ -1397,16 +1405,37 @@ private fun ProfilePhotoCropStep(
             val cropSidePx = with(density) { cropSideDp.toPx().coerceAtLeast(1f) }
             LaunchedEffect(cropSidePx) { latestCropSidePx = cropSidePx }
 
+            // Preserve FULL un-cropped aspect ratio (9:16, 16:9, 3:4, etc.) so user can pan to ANY region!
+            // Shorter side matches cropSideDp (identical to saveCroppedProfileAvatar baseScale).
+            val baseDisplayWDp = if (imgRatio >= 1f) cropSideDp * imgRatio else cropSideDp
+            val baseDisplayHDp = if (imgRatio >= 1f) cropSideDp else cropSideDp / imgRatio
+            val baseDisplayWPx = with(density) { baseDisplayWDp.toPx() }
+            val baseDisplayHPx = with(density) { baseDisplayHDp.toPx() }
+            val isQuarterRot = (rotationDeg % 180) != 0
+
+            // Re-clamp pan offsets cleanly whenever aspect ratio or 90-degree rotation updates
+            LaunchedEffect(imgRatio, rotationDeg, cropSidePx) {
+                val effW = (if (isQuarterRot) baseDisplayHPx else baseDisplayWPx) * zoom
+                val effH = (if (isQuarterRot) baseDisplayWPx else baseDisplayHPx) * zoom
+                val maxX = ((effW - cropSidePx) / 2f).coerceAtLeast(0f)
+                val maxY = ((effH - cropSidePx) / 2f).coerceAtLeast(0f)
+                offsetX = offsetX.coerceIn(-maxX, maxX)
+                offsetY = offsetY.coerceIn(-maxY, maxY)
+            }
+
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(item.uri, cropSidePx) {
+                    .pointerInput(item.uri, cropSidePx, imgRatio, rotationDeg) {
                         detectTransformGestures { _, pan, gestureZoom, _ ->
                             val newZoom = (zoom * gestureZoom).coerceIn(1f, 4f)
-                            val maxPan = (cropSidePx * (newZoom - 1f) * 0.65f).coerceAtLeast(cropSidePx * 0.25f)
+                            val effW = (if (isQuarterRot) baseDisplayHPx else baseDisplayWPx) * newZoom
+                            val effH = (if (isQuarterRot) baseDisplayWPx else baseDisplayHPx) * newZoom
+                            val maxPanX = ((effW - cropSidePx) / 2f).coerceAtLeast(0f)
+                            val maxPanY = ((effH - cropSidePx) / 2f).coerceAtLeast(0f)
                             zoom = newZoom
-                            offsetX = (offsetX + pan.x).coerceIn(-maxPan, maxPan)
-                            offsetY = (offsetY + pan.y).coerceIn(-maxPan, maxPan)
+                            offsetX = (offsetX + pan.x).coerceIn(-maxPanX, maxPanX)
+                            offsetY = (offsetY + pan.y).coerceIn(-maxPanY, maxPanY)
                         }
                     },
                 contentAlignment = Alignment.Center
@@ -1414,9 +1443,15 @@ private fun ProfilePhotoCropStep(
                 AsyncImage(
                     model = req,
                     contentDescription = item.displayName,
-                    contentScale = ContentScale.Crop,
+                    contentScale = ContentScale.Fit,
+                    onSuccess = { success ->
+                        val sz = success.painter.intrinsicSize
+                        if (sz.width > 0f && sz.height > 0f) {
+                            imgRatio = (sz.width / sz.height).coerceIn(0.2f, 5f)
+                        }
+                    },
                     modifier = Modifier
-                        .size(cropSideDp)
+                        .requiredSize(width = baseDisplayWDp, height = baseDisplayHDp)
                         .graphicsLayer {
                             scaleX = zoom
                             scaleY = zoom
