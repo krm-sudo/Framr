@@ -110,6 +110,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -906,35 +907,7 @@ fun IosShareSheetOverlay(
             }
         }
 
-        // AirDrop-style Receiver Approval Popup
-        val incoming = nearbyState.incomingPrompt
-        AnimatedVisibility(
-            visible = incoming != null,
-            enter = fadeIn(tween(170)) + scaleIn(
-                initialScale = 0.90f,
-                animationSpec = spring(dampingRatio = 0.78f, stiffness = 440f)
-            ),
-            exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.92f),
-            modifier = Modifier
-                .fillMaxSize()
-                .zIndex(105f)
-        ) {
-            if (incoming != null) {
-                AirDropApprovalPopup(
-                    prompt = incoming,
-                    isDark = isDark,
-                    isId = isId,
-                    onReject = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        FramrNearbyEngine.rejectIncomingConnection(context)
-                    },
-                    onAccept = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        FramrNearbyEngine.acceptIncomingConnection(context)
-                    }
-                )
-            }
-        }
+        // Incoming Tolak/Terima approval is handled globally by FrDropDynamicIslandOverlay
 
         // 100% In-App Framr iOS 26/27 QR Scanner
         FramrQrScannerOverlay(
@@ -2277,6 +2250,9 @@ fun FramrShareTabScreen(
     profileName: String = "",
     profileAvatarPath: String = "",
     profileAvatarVersion: Long = 0L,
+    isTabActive: Boolean = true,
+    standbyEnabled: Boolean = false,
+    onToggleStandby: (Boolean) -> Unit = {},
     onOpenProfile: () -> Unit = {},
     onSendSelected: (List<MediaItem>) -> Unit,
     onFilesReceived: () -> Unit = {}
@@ -2326,17 +2302,21 @@ fun FramrShareTabScreen(
         readiness = FramrNearbyEngine.checkReadiness(context)
     }
 
-    LaunchedEffect(subTab, readiness.isReady, profileName) {
+    LaunchedEffect(isTabActive, subTab, readiness.isReady, standbyEnabled, profileName) {
         FramrNearbyEngine.customDeviceName = profileName.trim().ifEmpty { null }
-        if (subTab == 0 && readiness.isReady) {
-            val activeTransfer = nearbyState.phase == NearbyTransferPhase.CONNECTING ||
-                nearbyState.phase == NearbyTransferPhase.WAITING_APPROVAL ||
-                nearbyState.phase == NearbyTransferPhase.TRANSFERRING
-            if (!activeTransfer) {
+        val activeTransfer = nearbyState.incomingPrompt != null ||
+            nearbyState.phase == NearbyTransferPhase.CONNECTING ||
+            nearbyState.phase == NearbyTransferPhase.WAITING_APPROVAL ||
+            nearbyState.phase == NearbyTransferPhase.TRANSFERRING
+        val shouldReceive = readiness.isReady && ((isTabActive && subTab == 0) || standbyEnabled)
+        if (shouldReceive) {
+            if (!activeTransfer && nearbyState.role != NearbyRole.RECEIVER) {
                 FramrNearbyEngine.startReceiving(context, onFilesReceived)
             }
-        } else if (subTab != 0) {
-            FramrNearbyEngine.stopAll(context)
+        } else if (!activeTransfer) {
+            if (nearbyState.phase != NearbyTransferPhase.IDLE) {
+                FramrNearbyEngine.stopAll(context)
+            }
         }
     }
 
@@ -2631,7 +2611,69 @@ fun FramrShareTabScreen(
                                 )
                             }
 
-                            Spacer(Modifier.height(14.dp))
+                            Spacer(Modifier.height(12.dp))
+
+                            // FrDrop Mode Standby toggle: ON = receive on all pages via Dynamic Island; OFF = only on FrDrop tab
+                            val standbyInteraction = remember { MutableInteractionSource() }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(22.dp))
+                                    .background(groupBg)
+                                    .border(0.5.dp, cardBorder, RoundedCornerShape(22.dp))
+                                    .clickable(
+                                        interactionSource = standbyInteraction,
+                                        indication = null
+                                    ) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onToggleStandby(!standbyEnabled)
+                                    }
+                                    .padding(horizontal = 16.dp, vertical = 13.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(if (standbyEnabled) ShareGreen else ShareBlue.copy(alpha = 0.22f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.WifiTethering,
+                                        contentDescription = null,
+                                        tint = if (standbyEnabled) Color.White else ShareBlue,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = if (isId) "Mode Standby" else "Standby Mode",
+                                        color = onBg,
+                                        fontSize = 15.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        text = if (standbyEnabled) {
+                                            if (isId) "Aktif menerima di semua halaman" else "Receive on all pages"
+                                        } else {
+                                            if (isId) "Hanya aktif di halaman FrDrop" else "Active only on FrDrop tab"
+                                        },
+                                        color = muted,
+                                        fontSize = 12.5.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                BouncyIosToggle(
+                                    checked = standbyEnabled,
+                                    onCheckedChange = { onToggleStandby(it) },
+                                    interactionSource = standbyInteraction
+                                )
+                            }
+
+                            Spacer(Modifier.height(12.dp))
 
                             // Single useful quick action (no duplicate profile/identity buttons; elastic applied to whole card box!)
                             Row(
@@ -2806,15 +2848,7 @@ fun FramrShareTabScreen(
             }
         }
 
-        nearbyState.incomingPrompt?.let { prompt ->
-            AirDropApprovalPopup(
-                prompt = prompt,
-                isDark = isDark,
-                isId = isId,
-                onReject = { FramrNearbyEngine.rejectIncomingConnection(context) },
-                onAccept = { FramrNearbyEngine.acceptIncomingConnection(context) }
-            )
-        }
+        // Incoming Tolak/Terima approval is rendered globally by FrDropDynamicIslandOverlay
     }
 }
 
@@ -2839,24 +2873,39 @@ fun FrDropDynamicIslandOverlay(
     val isId = strings.language == AppLanguage.INDONESIAN
     val nearbyState by FramrNearbyEngine.state.collectAsState()
 
-    var dismissedCompleted by remember { mutableStateOf(false) }
-    LaunchedEffect(nearbyState.phase, nearbyState.connectedEndpointId) {
-        if (nearbyState.phase == NearbyTransferPhase.COMPLETED) {
-            dismissedCompleted = false
+    val incoming = nearbyState.incomingPrompt
+    var dismissedTerminal by remember { mutableStateOf(false) }
+    LaunchedEffect(nearbyState.phase, nearbyState.connectedEndpointId, incoming) {
+        if (incoming == null && (
+                nearbyState.phase == NearbyTransferPhase.COMPLETED ||
+                nearbyState.phase == NearbyTransferPhase.REJECTED ||
+                nearbyState.phase == NearbyTransferPhase.ERROR
+            )
+        ) {
+            dismissedTerminal = false
             kotlinx.coroutines.delay(2600L)
-            dismissedCompleted = true
+            dismissedTerminal = true
         } else {
-            dismissedCompleted = false
+            dismissedTerminal = false
         }
     }
 
-    val isVisible = !suppressWhenShareSheetOpen && when (nearbyState.phase) {
-        NearbyTransferPhase.WAITING_APPROVAL,
-        NearbyTransferPhase.CONNECTING,
-        NearbyTransferPhase.TRANSFERRING -> true
-        NearbyTransferPhase.COMPLETED -> !dismissedCompleted
-        else -> false
+    // Dynamic Island Mode:
+    // 0 = Incoming Tolak/Terima (exact 307754.jpg) — NEVER suppressed so receiver always sees it on ANY screen!
+    // 1 = Live Progress (CONNECTING / WAITING_APPROVAL / TRANSFERRING)
+    // 2 = Completed (Tersimpan di Framr / Terkirim)
+    // 3 = Rejected / Error
+    val islandMode = when {
+        incoming != null -> 0
+        suppressWhenShareSheetOpen -> -1
+        nearbyState.phase == NearbyTransferPhase.CONNECTING ||
+            nearbyState.phase == NearbyTransferPhase.WAITING_APPROVAL ||
+            nearbyState.phase == NearbyTransferPhase.TRANSFERRING -> 1
+        nearbyState.phase == NearbyTransferPhase.COMPLETED && !dismissedTerminal -> 2
+        (nearbyState.phase == NearbyTransferPhase.REJECTED || nearbyState.phase == NearbyTransferPhase.ERROR) && !dismissedTerminal -> 3
+        else -> -1
     }
+    val isVisible = islandMode >= 0
 
     Box(
         modifier = modifier
@@ -2868,54 +2917,57 @@ fun FrDropDynamicIslandOverlay(
         AnimatedVisibility(
             visible = isVisible,
             enter = slideInVertically(
-                initialOffsetY = { -it },
-                animationSpec = spring(dampingRatio = 0.74f, stiffness = 240f)
-            ) + fadeIn(tween(180)) + scaleIn(
-                initialScale = 0.86f,
-                animationSpec = spring(dampingRatio = 0.72f, stiffness = 250f)
+                initialOffsetY = { -it / 2 },
+                animationSpec = spring(dampingRatio = 0.66f, stiffness = 260f)
+            ) + fadeIn(tween(150)) + scaleIn(
+                initialScale = 0.46f,
+                transformOrigin = TransformOrigin(0.5f, 0f),
+                animationSpec = spring(dampingRatio = 0.64f, stiffness = 250f)
             ),
             exit = slideOutVertically(
-                targetOffsetY = { -it },
-                animationSpec = tween(220, easing = FastOutSlowInEasing)
-            ) + fadeOut(tween(170)) + scaleOut(
-                targetScale = 0.90f,
+                targetOffsetY = { -it / 2 },
+                animationSpec = tween(200, easing = FastOutSlowInEasing)
+            ) + fadeOut(tween(150)) + scaleOut(
+                targetScale = 0.52f,
+                transformOrigin = TransformOrigin(0.5f, 0f),
                 animationSpec = tween(180)
             )
         ) {
-            val isExpandedApproval = nearbyState.phase == NearbyTransferPhase.WAITING_APPROVAL
-            val islandShape = RoundedCornerShape(if (isExpandedApproval) 34.dp else 26.dp)
-            val peerName = nearbyState.connectedPeerName?.takeIf { it.isNotBlank() }
+            val isExpandedApproval = islandMode == 0
+            val islandShape = RoundedCornerShape(if (isExpandedApproval) 36.dp else 28.dp)
+            val peerName = incoming?.peerName?.takeIf { it.isNotBlank() }
+                ?: nearbyState.connectedPeerName?.takeIf { it.isNotBlank() }
                 ?: if (isId) "Perangkat Framr" else "Framr Device"
-            val itemCount = nearbyState.transferItems.size.coerceAtLeast(1)
             val pct = (nearbyState.overallProgress * 100f).toInt().coerceIn(0, 100)
 
             Box(
                 modifier = Modifier
                     .then(if (isExpandedApproval) Modifier.fillMaxWidth() else Modifier)
                     .shadow(
-                        elevation = 22.dp,
+                        elevation = 24.dp,
                         shape = islandShape,
-                        ambientColor = Color.Black.copy(alpha = 0.65f),
-                        spotColor = Color.Black.copy(alpha = 0.65f)
+                        ambientColor = Color.Black.copy(alpha = 0.70f),
+                        spotColor = Color.Black.copy(alpha = 0.70f)
                     )
                     .clip(islandShape)
                     .background(Color(0xFF000000))
-                    .border(0.6.dp, Color.White.copy(alpha = 0.12f), islandShape)
-                    .animateContentSize(spring(dampingRatio = 0.74f, stiffness = 240f))
+                    .border(0.6.dp, Color.White.copy(alpha = 0.13f), islandShape)
+                    .animateContentSize(spring(dampingRatio = 0.68f, stiffness = 260f))
             ) {
                 AnimatedContent(
-                    targetState = nearbyState.phase,
+                    targetState = islandMode,
                     transitionSpec = {
-                        (fadeIn(tween(180)) togetherWith fadeOut(tween(120))).using(
+                        (fadeIn(tween(180)) togetherWith fadeOut(tween(110))).using(
                             SizeTransform(clip = true) { _, _ ->
-                                spring(dampingRatio = 0.74f, stiffness = 240f)
+                                spring(dampingRatio = 0.68f, stiffness = 260f)
                             }
                         )
                     },
                     label = "frDropIslandMorph"
-                ) { phase ->
-                    when (phase) {
-                        NearbyTransferPhase.WAITING_APPROVAL -> {
+                ) { mode ->
+                    when (mode) {
+                        0 -> {
+                            // Exact 307754.jpg pitch-black AirDrop Dynamic Island Confirmation Popup
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -2932,7 +2984,6 @@ fun FrDropDynamicIslandOverlay(
                                             .weight(1f)
                                             .padding(end = 12.dp)
                                     ) {
-                                        // Blue AirDrop radar icon + mini sender avatar badge (exact 307754.jpg layout)
                                         Box(modifier = Modifier.size(40.dp)) {
                                             Icon(
                                                 imageVector = Icons.Rounded.WifiTethering,
@@ -2963,15 +3014,15 @@ fun FrDropDynamicIslandOverlay(
                                         Text(
                                             text = "FrDrop",
                                             color = Color.White,
-                                            fontSize = 16.sp,
+                                            fontSize = 16.5.sp,
                                             fontWeight = FontWeight.Bold
                                         )
                                         Spacer(Modifier.height(2.dp))
                                         Text(
                                             text = if (isId) {
-                                                "$peerName ingin berbagi $itemCount item"
+                                                "$peerName ingin berbagi media"
                                             } else {
-                                                "$peerName would like to share $itemCount items"
+                                                "$peerName would like to share media"
                                             },
                                             color = Color(0xFF98989F),
                                             fontSize = 13.5.sp,
@@ -2979,22 +3030,33 @@ fun FrDropDynamicIslandOverlay(
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
                                         )
+                                        val digits = incoming?.authDigits.orEmpty()
+                                        if (digits.isNotBlank()) {
+                                            Spacer(Modifier.height(4.dp))
+                                            Text(
+                                                text = digits.toCharArray().joinToString(" "),
+                                                color = Color.White.copy(alpha = 0.55f),
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                letterSpacing = 1.sp
+                                            )
+                                        }
                                     }
 
-                                    // Rounded-square preview card on the right
+                                    // Rounded-square preview card on the right (307754.jpg)
                                     Box(
                                         modifier = Modifier
-                                            .size(74.dp)
+                                            .size(76.dp)
                                             .clip(RoundedCornerShape(16.dp))
                                             .background(Color(0xFF1C1C1E))
-                                            .border(0.5.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp)),
+                                            .border(0.5.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(16.dp)),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.PhotoLibrary,
                                             contentDescription = null,
-                                            tint = Color(0xFF0A84FF).copy(alpha = 0.85f),
-                                            modifier = Modifier.size(30.dp)
+                                            tint = Color(0xFF0A84FF).copy(alpha = 0.88f),
+                                            modifier = Modifier.size(32.dp)
                                         )
                                     }
                                 }
@@ -3007,7 +3069,7 @@ fun FrDropDynamicIslandOverlay(
                                     Box(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .height(44.dp)
+                                            .height(45.dp)
                                             .bouncyClickable(pressedScale = 0.95f) {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 FramrNearbyEngine.rejectIncomingConnection(context)
@@ -3026,7 +3088,7 @@ fun FrDropDynamicIslandOverlay(
                                     Box(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .height(44.dp)
+                                            .height(45.dp)
                                             .bouncyClickable(pressedScale = 0.95f) {
                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                 FramrNearbyEngine.acceptIncomingConnection(context)
@@ -3046,7 +3108,7 @@ fun FrDropDynamicIslandOverlay(
                             }
                         }
 
-                        NearbyTransferPhase.COMPLETED -> {
+                        2 -> {
                             Row(
                                 modifier = Modifier
                                     .clickable { onOpenShareTab() }
@@ -3061,7 +3123,38 @@ fun FrDropDynamicIslandOverlay(
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Text(
-                                    text = if (isId) "Tersimpan di Framr" else "Saved to Framr",
+                                    text = if (nearbyState.role == NearbyRole.SENDER) {
+                                        if (isId) "Berhasil terkirim" else "Sent successfully"
+                                    } else {
+                                        if (isId) "Tersimpan di Framr" else "Saved to Framr"
+                                    },
+                                    color = Color.White,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+
+                        3 -> {
+                            Row(
+                                modifier = Modifier
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(9.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = null,
+                                    tint = ShareRed,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = if (nearbyState.phase == NearbyTransferPhase.REJECTED) {
+                                        if (isId) "FrDrop ditolak" else "FrDrop declined"
+                                    } else {
+                                        if (isId) "Transfer gagal" else "Transfer failed"
+                                    },
                                     color = Color.White,
                                     fontSize = 13.5.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -3071,11 +3164,11 @@ fun FrDropDynamicIslandOverlay(
                         }
 
                         else -> {
-                            // Compact live-progress Dynamic Island pill (CONNECTING / TRANSFERRING)
+                            // Live-progress Dynamic Island popup pill (CONNECTING / WAITING_APPROVAL / TRANSFERRING)
                             Row(
                                 modifier = Modifier
                                     .clickable { onOpenShareTab() }
-                                    .padding(horizontal = 15.dp, vertical = 10.dp),
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
@@ -3086,17 +3179,24 @@ fun FrDropDynamicIslandOverlay(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Text(
-                                    text = if (phase == NearbyTransferPhase.CONNECTING) {
-                                        if (isId) "Menghubungkan..." else "Connecting..."
-                                    } else {
-                                        if (isId) "FrDrop · $pct%" else "FrDrop · $pct%"
+                                    text = when (nearbyState.phase) {
+                                        NearbyTransferPhase.CONNECTING -> if (isId) "Menghubungkan..." else "Connecting..."
+                                        NearbyTransferPhase.WAITING_APPROVAL -> if (isId) "Menunggu konfirmasi..." else "Waiting for approval..."
+                                        else -> {
+                                            val verb = if (nearbyState.role == NearbyRole.SENDER) {
+                                                if (isId) "Mengirim" else "Sending"
+                                            } else {
+                                                if (isId) "Menerima" else "Receiving"
+                                            }
+                                            "$verb · $pct%"
+                                        }
                                     },
                                     color = Color.White,
                                     fontSize = 13.5.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1
                                 )
-                                if (phase == NearbyTransferPhase.TRANSFERRING) {
+                                if (nearbyState.phase == NearbyTransferPhase.TRANSFERRING) {
                                     CircularProgressIndicator(
                                         progress = { nearbyState.overallProgress.coerceIn(0f, 1f) },
                                         color = Color(0xFF0A84FF),

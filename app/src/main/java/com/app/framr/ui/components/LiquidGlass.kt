@@ -698,7 +698,8 @@ fun GlassPillButton(
         liquidGlassEnabled = liquidGlassEnabled,
         reduceDynamicBlur = reduceDynamicBlur,
         shape = CircleShape,
-        darkOverride = darkOverride
+        darkOverride = darkOverride,
+        elevatedPopover = !isDark
     )
 
     Row(
@@ -706,9 +707,10 @@ fun GlassPillButton(
             .height(44.dp)
             .liquidElasticInteractive(maxDragDp = 8.dp, onClick = onClick)
             .shadow(
-                elevation = if (isDark) 10.dp else 6.dp,
+                elevation = if (isDark) 10.dp else 3.dp,
                 shape = CircleShape,
-                ambientColor = Color.Black.copy(alpha = 0.32f)
+                ambientColor = Color.Black.copy(alpha = if (isDark) 0.34f else 0.07f),
+                spotColor = Color.Black.copy(alpha = if (isDark) 0.34f else 0.09f)
             )
             .then(glassMod)
             .padding(horizontal = 14.dp),

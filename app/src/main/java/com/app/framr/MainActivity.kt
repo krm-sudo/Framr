@@ -909,6 +909,11 @@ private fun FramrRoot(
                                         profileName = settings.profileName,
                                         profileAvatarPath = settings.profileAvatarPath,
                                         profileAvatarVersion = settings.profileAvatarVersion,
+                                        isTabActive = (selectedTab == MainTab.SHARE),
+                                        standbyEnabled = settings.frDropStandbyEnabled,
+                                        onToggleStandby = { enabled ->
+                                            scope.launch { prefs.setFrDropStandbyEnabled(enabled) }
+                                        },
                                         onOpenProfile = { showProfileSheet = true },
                                         onSendSelected = { picked ->
                                             shareSheetInitialItems = picked
@@ -1716,11 +1721,39 @@ private fun FramrRoot(
             onDismiss = { showShareSheet = false }
         )
 
+        // Global FrDrop Standby controller:
+        // - Standby ON: stays discoverable on ALL pages (Pustaka, Koleksi, Setelan, Viewer) so Dynamic Island Tolak/Terima pops up anywhere!
+        // - Standby OFF: stops advertising immediately when leaving the FrDrop tab so sender radar stops seeing this phone.
+        LaunchedEffect(selectedTab, settings.frDropStandbyEnabled, settings.profileName, showShareSheet) {
+            FramrNearbyEngine.customDeviceName = settings.profileName.trim().ifEmpty { null }
+            if (showShareSheet) return@LaunchedEffect
+            val cur = FramrNearbyEngine.state.value
+            val busy = cur.incomingPrompt != null ||
+                cur.phase == com.app.framr.data.NearbyTransferPhase.CONNECTING ||
+                cur.phase == com.app.framr.data.NearbyTransferPhase.WAITING_APPROVAL ||
+                cur.phase == com.app.framr.data.NearbyTransferPhase.TRANSFERRING
+            if (settings.frDropStandbyEnabled) {
+                val ready = FramrNearbyEngine.checkReadiness(activity).isReady
+                if (ready && !busy && cur.role != com.app.framr.data.NearbyRole.RECEIVER) {
+                    FramrNearbyEngine.startReceiving(activity) {
+                        scope.launch { reloadAll(includeDeepScan = false) }
+                    }
+                }
+            } else if (selectedTab != MainTab.SHARE && !busy) {
+                if (cur.phase != com.app.framr.data.NearbyTransferPhase.IDLE) {
+                    FramrNearbyEngine.stopAll(activity)
+                }
+            }
+        }
+
         // In-App FrDrop Dynamic Island Top Morph Popup (307754.jpg + WWDC25 fluid morph)
+        // Handles incoming Tolak/Terima, transfer progress, and completion on ALL pages!
         FrDropDynamicIslandOverlay(
             suppressWhenShareSheetOpen = showShareSheet,
             onOpenShareTab = { selectedTab = MainTab.SHARE },
-            modifier = Modifier.align(Alignment.TopCenter)
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .zIndex(220f)
         )
 
         IosProfileSheetOverlay(
