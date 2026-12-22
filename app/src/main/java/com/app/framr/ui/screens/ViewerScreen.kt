@@ -50,6 +50,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
