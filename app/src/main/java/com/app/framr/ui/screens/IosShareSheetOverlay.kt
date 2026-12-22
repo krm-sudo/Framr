@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.aspectRatio
 
 import android.content.Context
+import android.content.Intent
 import com.app.framr.data.FrDropStandbyService
 import androidx.core.content.ContextCompat
 import android.net.wifi.WifiManager
