@@ -281,6 +281,7 @@ fun ViewerScreen(
     var showSpeedPicker by remember { mutableStateOf(false) }
     var showInfo by remember { mutableStateOf(false) }
     var showWallpaperDialog by remember { mutableStateOf(false) }
+    var wallpaperHudMessage by remember { mutableStateOf<String?>(null) }
     var showHdUpscale by remember { mutableStateOf(false) }
     var showMoveDialog by remember { mutableStateOf(false) }
     var showTrashConfirm by remember { mutableStateOf(false) }
@@ -1353,100 +1354,33 @@ fun ViewerScreen(
             onConfirm = { showTrashConfirm = false; triggerSmoothRemoval(currentItem, onMoveToTrash) }
         )
 
-        // Liquid Glass Wallpaper Modal
-        LiquidGlassModalOverlay(
+        // Authentic 120fps iOS 26/27 Lock Screen Wallpaper Preview & Apply Overlay
+        IosWallpaperPreviewOverlay(
             visible = showWallpaperDialog,
-            hazeState = hazeState,
+            item = currentItem,
             liquidGlassEnabled = liquidGlassEnabled,
             reduceDynamicBlur = reduceDynamicBlur,
-            darkOverride = true,
-            onDismiss = { showWallpaperDialog = false }
-        ) {
-            Text(
-                text = strings.setAsWallpaper,
-                color = Color.White,
-                fontSize = 19.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(Modifier.height(12.dp))
-            listOf(
-                strings.homeScreen to WallpaperManager.FLAG_SYSTEM,
-                strings.lockScreen to WallpaperManager.FLAG_LOCK,
-                strings.bothScreens to (WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK)
-            ).forEachIndexed { idx, (label, flag) ->
-                if (idx > 0) GlassMenuDivider()
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable {
-                            showWallpaperDialog = false
-                            scope.launch {
-                                val ok = withContext(Dispatchers.IO) {
-                                    runCatching {
-                                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                                        BitmapFactory.decodeFile(currentItem.path, bounds)
-                                        var sample = 1
-                                        while (bounds.outWidth / sample > 2560 || bounds.outHeight / sample > 2560) {
-                                            sample *= 2
-                                        }
-                                        val decoded = BitmapFactory.decodeFile(
-                                            currentItem.path,
-                                            BitmapFactory.Options().apply { inSampleSize = sample }
-                                        ) ?: return@runCatching false
-                                        val exif = runCatching {
-                                            android.media.ExifInterface(currentItem.path)
-                                                .getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, android.media.ExifInterface.ORIENTATION_NORMAL)
-                                        }.getOrDefault(android.media.ExifInterface.ORIENTATION_NORMAL)
-                                        val m = android.graphics.Matrix()
-                                        when (exif) {
-                                            android.media.ExifInterface.ORIENTATION_ROTATE_90 -> m.postRotate(90f)
-                                            android.media.ExifInterface.ORIENTATION_ROTATE_180 -> m.postRotate(180f)
-                                            android.media.ExifInterface.ORIENTATION_ROTATE_270 -> m.postRotate(270f)
-                                            android.media.ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> m.postScale(-1f, 1f)
-                                            android.media.ExifInterface.ORIENTATION_FLIP_VERTICAL -> m.postScale(1f, -1f)
-                                            android.media.ExifInterface.ORIENTATION_TRANSPOSE -> { m.postRotate(90f); m.postScale(-1f, 1f) }
-                                            android.media.ExifInterface.ORIENTATION_TRANSVERSE -> { m.postRotate(270f); m.postScale(-1f, 1f) }
-                                        }
-                                        val bmp = if (m.isIdentity) decoded else {
-                                            val r = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, m, true)
-                                            if (r != decoded) decoded.recycle()
-                                            r
-                                        }
-                                        try {
-                                            WallpaperManager.getInstance(context).setBitmap(bmp, null, true, flag)
-                                            true
-                                        } finally {
-                                            bmp.recycle()
-                                        }
-                                    }.getOrDefault(false)
-                                }
-                                Toast.makeText(
-                                    context,
-                                    if (ok) "Wallpaper diterapkan ($label)" else "Gagal menerapkan wallpaper",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                        }
-                        .padding(vertical = 13.dp, horizontal = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            onApplied = { ok, chosenLabel ->
+                showWallpaperDialog = false
+                wallpaperHudMessage = if (ok) {
+                    if (strings.setAsWallpaper != "Set as Wallpaper") "Wallpaper diterapkan ($chosenLabel)" else "Wallpaper applied ($chosenLabel)"
+                } else {
+                    if (strings.setAsWallpaper != "Set as Wallpaper") "Gagal menerapkan wallpaper" else "Failed to apply wallpaper"
                 }
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                Text(
-                    text = "Batal",
-                    color = Color.White.copy(alpha = 0.65f),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier
-                        .bouncyClickable { showWallpaperDialog = false }
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                )
-            }
-        }
+            },
+            onDismiss = { showWallpaperDialog = false }
+        )
+
+        // Floating Liquid Glass HUD confirmation pill (replaces raw Android Toast)
+        IosLiquidHudToast(
+            message = wallpaperHudMessage,
+            liquidGlassEnabled = liquidGlassEnabled,
+            reduceDynamicBlur = reduceDynamicBlur,
+            onFinished = { wallpaperHudMessage = null },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .zIndex(240f)
+        )
 
         // Interactive HD Photo Upscale Before/After Liquid Glass Overlay
         AnimatedVisibility(

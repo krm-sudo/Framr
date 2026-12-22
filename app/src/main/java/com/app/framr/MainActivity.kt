@@ -2,6 +2,11 @@ package com.app.framr
 
 import android.Manifest
 import android.content.Intent
+import android.app.Activity
+import android.content.ClipData
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.rounded.Close
+import com.app.framr.ui.components.liquidGlass
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -151,16 +156,69 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
+private data class PickerRequest(
+    val mimeType: String,
+    val allowMultiple: Boolean
+)
+
 class MainActivity : FragmentActivity() {
 
     private lateinit var prefs: AppPreferences
     private val externalViewRequestState = mutableStateOf<Pair<Uri, String?>?>(null)
+    private val pickerRequestState = mutableStateOf<PickerRequest?>(null)
 
     private fun handleIncomingIntent(incoming: Intent?) {
-        if (incoming?.action == Intent.ACTION_VIEW) {
-            val uri = incoming.data ?: return
-            externalViewRequestState.value = uri to incoming.type
+        when (incoming?.action) {
+            Intent.ACTION_VIEW -> {
+                val uri = incoming.data ?: return
+                pickerRequestState.value = null
+                externalViewRequestState.value = uri to incoming.type
+            }
+            Intent.ACTION_PICK, Intent.ACTION_GET_CONTENT -> {
+                val mime = (incoming.type ?: "*/*").lowercase()
+                val allowMultiple = incoming.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, false)
+                pickerRequestState.value = PickerRequest(mimeType = mime, allowMultiple = allowMultiple)
+            }
+            Intent.ACTION_MAIN -> {
+                pickerRequestState.value = null
+            }
         }
+    }
+
+    fun completePickerSelection(items: List<MediaItem>) {
+        val uris = items.mapNotNull { item ->
+            if (item.uri.scheme == "content") {
+                item.uri
+            } else {
+                runCatching {
+                    val f = File(item.path)
+                    if (f.exists()) FileProvider.getUriForFile(this, "$packageName.fileprovider", f) else null
+                }.getOrNull()
+            }
+        }
+        if (uris.isEmpty()) {
+            cancelPickerSelection()
+            return
+        }
+        val resultIntent = Intent().apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            data = uris.first()
+            val clip = ClipData.newRawUri("media", uris.first()).apply {
+                for (i in 1 until uris.size) {
+                    addItem(ClipData.Item(uris[i]))
+                }
+            }
+            clipData = clip
+        }
+        pickerRequestState.value = null
+        setResult(Activity.RESULT_OK, resultIntent)
+        finish()
+    }
+
+    fun cancelPickerSelection() {
+        pickerRequestState.value = null
+        setResult(Activity.RESULT_CANCELED)
+        finish()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -256,6 +314,9 @@ class MainActivity : FragmentActivity() {
                             settings = settings,
                             externalViewRequest = externalViewRequestState.value,
                             onConsumeExternalView = { externalViewRequestState.value = null },
+                            pickerRequest = pickerRequestState.value,
+                            onPickComplete = { picked -> completePickerSelection(picked) },
+                            onPickCancel = { cancelPickerSelection() },
                             onDarknessPreview = { liveDarknessOverride = it }
                         )
                     }
@@ -302,6 +363,9 @@ private fun FramrRoot(
     settings: FramrSettings,
     externalViewRequest: Pair<Uri, String?>? = null,
     onConsumeExternalView: () -> Unit = {},
+    pickerRequest: PickerRequest? = null,
+    onPickComplete: (List<MediaItem>) -> Unit = {},
+    onPickCancel: () -> Unit = {},
     onDarknessPreview: (Float) -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
@@ -783,10 +847,20 @@ private fun FramrRoot(
                                         scaleY = 0.985f + 0.015f * libAlpha
                                     }
                             ) {
+                                val pickerFilteredItems = remember(mediaItems, pickerRequest) {
+                                    when {
+                                        pickerRequest == null -> mediaItems
+                                        pickerRequest.mimeType.startsWith("image/") || pickerRequest.mimeType.contains("dir/image") ->
+                                            mediaItems.filter { !it.isVideo }
+                                        pickerRequest.mimeType.startsWith("video/") || pickerRequest.mimeType.contains("dir/video") ->
+                                            mediaItems.filter { it.isVideo }
+                                        else -> mediaItems
+                                    }
+                                }
                                 LibraryGrid(
                             title = "Framr",
-                            subtitle = strings.photosAndVideosCount(mediaItems.size),
-                            items = mediaItems,
+                            subtitle = strings.photosAndVideosCount(pickerFilteredItems.size),
+                            items = pickerFilteredItems,
                             columns = settings.gridColumns,
                             onColumnsChange = { newCols -> scope.launch { prefs.setGridColumns(newCols) } },
                             isMainLibrary = true,
@@ -827,7 +901,13 @@ private fun FramrRoot(
                             onDragSelectPath = { path -> selectedPaths = selectedPaths + path },
                             onSelectionChange = { next -> selectedPaths = next },
                             onItemClick = { item ->
-                                if (selectedPaths.isNotEmpty() || forceSelectionMode) {
+                                if (pickerRequest != null) {
+                                    if (pickerRequest.allowMultiple) {
+                                        selectedPaths = if (item.path in selectedPaths) selectedPaths - item.path else selectedPaths + item.path
+                                    } else {
+                                        onPickComplete(listOf(item))
+                                    }
+                                } else if (selectedPaths.isNotEmpty() || forceSelectionMode) {
                                     selectedPaths = if (item.path in selectedPaths) {
                                         selectedPaths - item.path
                                     } else {
@@ -1070,7 +1150,13 @@ private fun FramrRoot(
                                 forceSelectionMode = forceSelectionMode,
                                 onSelectionChange = { next -> selectedPaths = next },
                                 onItemClick = { item ->
-                                    if (selectedPaths.isNotEmpty() || forceSelectionMode) {
+                                    if (pickerRequest != null) {
+                                        if (pickerRequest.allowMultiple) {
+                                            selectedPaths = if (item.path in selectedPaths) selectedPaths - item.path else selectedPaths + item.path
+                                        } else {
+                                            onPickComplete(listOf(item))
+                                        }
+                                    } else if (selectedPaths.isNotEmpty() || forceSelectionMode) {
                                         selectedPaths = if (item.path in selectedPaths) selectedPaths - item.path else selectedPaths + item.path
                                     } else {
                                         viewerItems = renderedSmart.items
@@ -1113,7 +1199,13 @@ private fun FramrRoot(
                                 forceSelectionMode = forceSelectionMode,
                                 onSelectionChange = { next -> selectedPaths = next },
                                 onItemClick = { item ->
-                                    if (selectedPaths.isNotEmpty() || forceSelectionMode) {
+                                    if (pickerRequest != null) {
+                                        if (pickerRequest.allowMultiple) {
+                                            selectedPaths = if (item.path in selectedPaths) selectedPaths - item.path else selectedPaths + item.path
+                                        } else {
+                                            onPickComplete(listOf(item))
+                                        }
+                                    } else if (selectedPaths.isNotEmpty() || forceSelectionMode) {
                                         selectedPaths = if (item.path in selectedPaths) {
                                             selectedPaths - item.path
                                         } else {
@@ -1262,8 +1354,13 @@ private fun FramrRoot(
             liquidGlassEnabled = settings.liquidGlassEnabled,
             reduceDynamicBlur = settings.reduceDynamicBlur,
             onSelectItem = { item, list ->
-                viewerItems = list
-                viewerInitialIndex = list.indexOfFirst { it.path == item.path }.coerceAtLeast(0)
+                if (pickerRequest != null) {
+                    showSearch = false
+                    onPickComplete(listOf(item))
+                } else {
+                    viewerItems = list
+                    viewerInitialIndex = list.indexOfFirst { it.path == item.path }.coerceAtLeast(0)
+                }
             },
             onClose = { showSearch = false }
         )
@@ -1642,6 +1739,80 @@ private fun FramrRoot(
                         scope.launch { reloadAll() }
                     }
                 )
+            }
+        }
+
+        // Floating Liquid Glass Picker Banner when opened via ACTION_PICK / ACTION_GET_CONTENT
+        if (pickerRequest != null) {
+            val isDarkPicker = MaterialTheme.colorScheme.background.luminance() < 0.5f
+            val pickerLabel = when {
+                pickerRequest.allowMultiple && selectedPaths.isNotEmpty() ->
+                    if (isId) "${selectedPaths.size} Dipilih" else "${selectedPaths.size} Selected"
+                pickerRequest.mimeType.startsWith("image/") || pickerRequest.mimeType.contains("dir/image") ->
+                    if (isId) "Pilih Foto" else "Choose Photo"
+                pickerRequest.mimeType.startsWith("video/") || pickerRequest.mimeType.contains("dir/video") ->
+                    if (isId) "Pilih Video" else "Choose Video"
+                else -> if (isId) "Pilih Media" else "Choose Media"
+            }
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 8.dp, start = 16.dp, end = 16.dp)
+                    .zIndex(210f)
+                    .liquidGlass(
+                        hazeState = hazeState,
+                        shape = CircleShape,
+                        liquidGlassEnabled = settings.liquidGlassEnabled,
+                        reduceDynamicBlur = settings.reduceDynamicBlur,
+                        elevatedPopover = !isDarkPicker
+                    )
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = pickerLabel,
+                    color = if (isDarkPicker) Color.White else Color(0xFF111113),
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                if (pickerRequest.allowMultiple && selectedPaths.isNotEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color(0xFF0A84FF))
+                            .clickable {
+                                val picked = mediaItems.filter { it.path in selectedPaths }
+                                if (picked.isNotEmpty()) onPickComplete(picked)
+                            }
+                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = if (isId) "Pilih" else "Done",
+                            color = Color.White,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (isDarkPicker) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
+                        )
+                        .clickable { onPickCancel() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = if (isId) "Batal" else "Cancel",
+                        tint = if (isDarkPicker) Color.White else Color(0xFF111113),
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
             }
         }
 
