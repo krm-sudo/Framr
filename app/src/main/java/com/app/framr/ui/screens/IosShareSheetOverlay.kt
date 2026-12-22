@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.aspectRatio
 
 import android.content.Context
+import com.app.framr.data.FrDropOverlayManager
+import android.provider.Settings
+import android.net.Uri
 import android.content.Intent
 import com.app.framr.data.FrDropStandbyService
 import androidx.core.content.ContextCompat
@@ -2394,6 +2397,8 @@ fun FramrShareTabScreen(
     var subTab by remember { mutableStateOf(0) } // 0 = Terima, 1 = Kirim
     var pickedPaths by remember { mutableStateOf(setOf<String>()) }
     var readiness by remember { mutableStateOf(FramrNearbyEngine.checkReadiness(context)) }
+    var hasOverlayPerm by remember { mutableStateOf(FrDropOverlayManager.canShowOverlay(context)) }
+    var promptedOverlayThisSession by remember { mutableStateOf(false) }
     val nearbyState by FramrNearbyEngine.state.collectAsState()
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -2401,6 +2406,7 @@ fun FramrShareTabScreen(
         val obs = LifecycleEventObserver { _, ev ->
             if (ev == Lifecycle.Event.ON_RESUME) {
                 readiness = FramrNearbyEngine.checkReadiness(context)
+                hasOverlayPerm = FrDropOverlayManager.canShowOverlay(context)
             }
         }
         val radioReceiver = object : BroadcastReceiver() {
@@ -2769,6 +2775,20 @@ fun FramrShareTabScreen(
                             val standbyAvailable = readiness.isReady
                             val effectiveStandby = standbyEnabled && standbyAvailable
                             val standbyInteraction = remember { MutableInteractionSource() }
+                            val handleStandbyToggle: (Boolean) -> Unit = { nextEnabled ->
+                                onToggleStandby(nextEnabled)
+                                if (nextEnabled && !hasOverlayPerm && !promptedOverlayThisSession) {
+                                    promptedOverlayThisSession = true
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(
+                                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                                Uri.parse("package:${context.packageName}")
+                                            )
+                                        )
+                                    }
+                                }
+                            }
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -2786,7 +2806,7 @@ fun FramrShareTabScreen(
                                             indication = null
                                         ) {
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            onToggleStandby(!effectiveStandby)
+                                            handleStandbyToggle(!effectiveStandby)
                                         }
                                         .padding(horizontal = 16.dp, vertical = 14.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -2812,7 +2832,7 @@ fun FramrShareTabScreen(
                                     BouncyIosToggle(
                                         checked = effectiveStandby,
                                         enabled = standbyAvailable,
-                                        onCheckedChange = { if (standbyAvailable) onToggleStandby(it) },
+                                        onCheckedChange = { if (standbyAvailable) handleStandbyToggle(it) },
                                         interactionSource = standbyInteraction
                                     )
                                 }
