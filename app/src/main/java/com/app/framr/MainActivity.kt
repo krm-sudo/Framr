@@ -130,12 +130,8 @@ import com.app.framr.ui.screens.PinSetupModalOverlay
 import com.app.framr.ui.screens.LanguageScreen
 import com.app.framr.ui.screens.LibraryGrid
 import com.app.framr.ui.screens.SearchOverlay
-import com.app.framr.ui.screens.FramrShareTabScreen
-import com.app.framr.data.FramrNearbyEngine
-import com.app.framr.data.FrDropStandbyService
 import com.app.framr.ui.screens.IosProfileSheetOverlay
 import com.app.framr.ui.screens.IosShareSheetOverlay
-import com.app.framr.ui.screens.FrDropDynamicIslandOverlay
 import com.app.framr.ui.screens.SettingsScreen
 import com.app.framr.ui.screens.SwipeFilter
 import com.app.framr.ui.screens.SwipeCleanerScreen
@@ -371,13 +367,11 @@ private fun FramrRoot(
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_STOP -> {
-                    FrDropStandbyService.isAppInForeground = false
                     if (!AppLockManager.suppressNextRelock) {
                         backgroundedAtMs = SystemClock.elapsedRealtime()
                     }
                 }
                 Lifecycle.Event.ON_START -> {
-                    FrDropStandbyService.isAppInForeground = true
                     val lockMode = latestAppLockType.value
                     val bgAt = backgroundedAtMs
                     backgroundedAtMs = 0L
@@ -639,18 +633,13 @@ private fun FramrRoot(
 
     var showShareSheet by remember { mutableStateOf(false) }
     var showProfileSheet by remember { mutableStateOf(false) }
-    LaunchedEffect(settings.profileName) {
-        FramrNearbyEngine.customDeviceName = settings.profileName.ifBlank { null }
-    }
     var shareSheetInitialItems by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
     var shareSheetPool by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
-    var shareSheetStartReceive by remember { mutableStateOf(false) }
 
     val batchShareAction: () -> Unit = {
         if (selectedMediaItems.isNotEmpty()) {
             shareSheetInitialItems = selectedMediaItems
             shareSheetPool = mediaItems
-            shareSheetStartReceive = false
             showShareSheet = true
         }
     }
@@ -737,11 +726,9 @@ private fun FramrRoot(
             }
 
             var albumsTabMounted by remember { mutableStateOf(false) }
-            var shareTabMounted by remember { mutableStateOf(false) }
             var settingsTabMounted by remember { mutableStateOf(false) }
             LaunchedEffect(selectedTab) {
                 if (selectedTab == MainTab.ALBUMS) albumsTabMounted = true
-                if (selectedTab == MainTab.SHARE) shareTabMounted = true
                 if (selectedTab == MainTab.SETTINGS) settingsTabMounted = true
             }
 
@@ -776,11 +763,6 @@ private fun FramrRoot(
                             targetValue = if (selectedTab == MainTab.ALBUMS) 1f else 0f,
                             animationSpec = tween(130, easing = FastOutSlowInEasing),
                             label = "tabAlbAlpha"
-                        )
-                        val shareAlpha by animateFloatAsState(
-                            targetValue = if (selectedTab == MainTab.SHARE) 1f else 0f,
-                            animationSpec = tween(130, easing = FastOutSlowInEasing),
-                            label = "tabShareAlpha"
                         )
                         val setAlpha by animateFloatAsState(
                             targetValue = if (selectedTab == MainTab.SETTINGS) 1f else 0f,
@@ -933,50 +915,6 @@ private fun FramrRoot(
 
                                 }
                             }
-                            if (shareTabMounted || selectedTab == MainTab.SHARE) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .zIndex(if (selectedTab == MainTab.SHARE) 1f else 0f)
-                                        .drawWithContent {
-                                            if (shareAlpha > 0.005f) drawContent()
-                                        }
-                                        .graphicsLayer {
-                                            alpha = shareAlpha
-                                            scaleX = 0.985f + 0.015f * shareAlpha
-                                            scaleY = 0.985f + 0.015f * shareAlpha
-                                        }
-                                ) {
-                                    FramrShareTabScreen(
-                                        mediaItems = mediaItems,
-                                        profileName = settings.profileName,
-                                        profileAvatarPath = settings.profileAvatarPath,
-                                        profileAvatarVersion = settings.profileAvatarVersion,
-                                        isTabActive = (selectedTab == MainTab.SHARE),
-                                        standbyEnabled = settings.frDropStandbyEnabled,
-                                        standbyMinutes = settings.frDropStandbyMinutes,
-                                        onToggleStandby = { enabled ->
-                                            scope.launch { prefs.setFrDropStandbyEnabled(enabled) }
-                                        },
-                                        onStandbyMinutesChange = { mins ->
-                                            scope.launch { prefs.setFrDropStandbyMinutes(mins) }
-                                            if (settings.frDropStandbyEnabled) {
-                                                FrDropStandbyService.start(activity, mins)
-                                            }
-                                        },
-                                        onOpenProfile = { showProfileSheet = true },
-                                        onSendSelected = { picked ->
-                                            shareSheetInitialItems = picked
-                                            shareSheetPool = mediaItems
-                                            shareSheetStartReceive = false
-                                            showShareSheet = true
-                                        },
-                                        onFilesReceived = {
-                                            scope.launch { reloadAll() }
-                                        }
-                                    )
-                                }
-                            }
                             if (settingsTabMounted || selectedTab == MainTab.SETTINGS) {
                                 Box(
                                     modifier = Modifier
@@ -1012,12 +950,6 @@ private fun FramrRoot(
                             onHighRefreshRateChange = { enabled -> scope.launch { prefs.setHighRefreshRate(enabled) } },
                             onOpenTrash = { showTrash = true },
                             onOpenAppLock = { showAppLockSheet = true },
-                            onOpenNearbyReceive = {
-                                shareSheetInitialItems = emptyList()
-                                shareSheetPool = mediaItems
-                                shareSheetStartReceive = true
-                                showShareSheet = true
-                            },
                             onResetDefaults = { showResetSettingsConfirm = true }
                         )
                                 }
@@ -1679,7 +1611,6 @@ private fun FramrRoot(
                 onCustomShare = { media ->
                     shareSheetInitialItems = listOf(media)
                     shareSheetPool = list
-                    shareSheetStartReceive = false
                     showShareSheet = true
                 }
             )
@@ -1714,12 +1645,13 @@ private fun FramrRoot(
             }
         }
 
-        // iOS 26 Photos Share Sheet + LocalSend v2 (Nearby, QR & Wi-Fi Link, Receive)
+        // Authentic Apple Photos iOS 26/27 Floating Liquid Glass Share Sheet
         IosShareSheetOverlay(
             visible = showShareSheet,
             initialItems = shareSheetInitialItems,
             carouselPool = shareSheetPool,
-            startInReceiveMode = shareSheetStartReceive,
+            liquidGlassEnabled = settings.liquidGlassEnabled,
+            reduceDynamicBlur = settings.reduceDynamicBlur,
             onSystemShare = { itemsToShare ->
                 showShareSheet = false
                 if (itemsToShare.isNotEmpty()) {
@@ -1768,54 +1700,7 @@ private fun FramrRoot(
                     }
                 }
             },
-            onFilesReceived = {
-                scope.launch { reloadAll(includeDeepScan = false) }
-            },
             onDismiss = { showShareSheet = false }
-        )
-
-        // Global FrDrop Standby controller:
-        // - Standby ON: stays discoverable on ALL pages (Pustaka, Koleksi, Setelan, Viewer) so Dynamic Island Tolak/Terima pops up anywhere!
-        // - Standby OFF: stops advertising immediately when leaving the FrDrop tab so sender radar stops seeing this phone.
-        LaunchedEffect(selectedTab, settings.frDropStandbyEnabled, settings.frDropStandbyMinutes, settings.profileName, showShareSheet) {
-            FramrNearbyEngine.customDeviceName = settings.profileName.trim().ifEmpty { null }
-            if (showShareSheet) return@LaunchedEffect
-            val cur = FramrNearbyEngine.state.value
-            val busy = cur.incomingPrompt != null ||
-                cur.phase == com.app.framr.data.NearbyTransferPhase.CONNECTING ||
-                cur.phase == com.app.framr.data.NearbyTransferPhase.WAITING_APPROVAL ||
-                cur.phase == com.app.framr.data.NearbyTransferPhase.TRANSFERRING
-            if (settings.frDropStandbyEnabled) {
-                val ready = FramrNearbyEngine.checkReadiness(activity).isReady
-                if (ready) {
-                    if (!FrDropStandbyService.isRunning || FrDropStandbyService.timeoutMinutes != settings.frDropStandbyMinutes) {
-                        FrDropStandbyService.start(activity, settings.frDropStandbyMinutes)
-                    }
-                    if (!busy && cur.role != com.app.framr.data.NearbyRole.RECEIVER) {
-                        FramrNearbyEngine.startReceiving(activity) {
-                            scope.launch { reloadAll(includeDeepScan = false) }
-                        }
-                    }
-                } else {
-                    FrDropStandbyService.stop(activity)
-                    scope.launch { prefs.setFrDropStandbyEnabled(false) }
-                }
-            } else {
-                FrDropStandbyService.stop(activity)
-                if (selectedTab != MainTab.SHARE && !busy && cur.phase != com.app.framr.data.NearbyTransferPhase.IDLE) {
-                    FramrNearbyEngine.stopAll(activity)
-                }
-            }
-        }
-
-        // In-App FrDrop Dynamic Island Top Morph Popup (307754.jpg + WWDC25 fluid morph)
-        // Handles incoming Tolak/Terima, transfer progress, and completion on ALL pages!
-        FrDropDynamicIslandOverlay(
-            suppressWhenShareSheetOpen = showShareSheet,
-            onOpenShareTab = { selectedTab = MainTab.SHARE },
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .zIndex(220f)
         )
 
         IosProfileSheetOverlay(

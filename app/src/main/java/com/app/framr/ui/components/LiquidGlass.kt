@@ -1396,14 +1396,12 @@ private fun SelectionActionItem(
 enum class MainTab(val label: String) {
     LIBRARY("Library"),
     ALBUMS("Collections"),
-    SHARE("Share"),
     SETTINGS("Setelan");
 
     val icon: ImageVector
         get() = when (this) {
             LIBRARY -> IosIcons.Photos
             ALBUMS -> IosIcons.Albums
-            SHARE -> Icons.Rounded.WifiTethering
             SETTINGS -> IosIcons.Settings
         }
 }
@@ -1416,7 +1414,7 @@ enum class MainTab(val label: String) {
  * - Authentic semi-implicit Euler physics (GlassPillMotion) with acceleration squash & handover.
  * - Pure black/white adaptive contrast tint on glass (0.65 alpha unselected).
  */
-private val DOCK_WIDTH = 304.dp
+private val DOCK_WIDTH = 268.dp
 private val DOCK_PILL_INSET = 4.dp
 private val DOCK_NAV_LIFT = 12.dp
 private val DOCK_TAB_VERTICAL_PADDING = 6.dp
@@ -1869,7 +1867,6 @@ fun FloatingGlassDock(
                                 text = when (tab) {
                                                 MainTab.LIBRARY -> LocalStrings.current.tabLibrary
                                                 MainTab.ALBUMS -> LocalStrings.current.tabCollections
-                                                MainTab.SHARE -> LocalStrings.current.tabShare
                                                 MainTab.SETTINGS -> LocalStrings.current.tabSettings
                                             },
                                 color = tint,

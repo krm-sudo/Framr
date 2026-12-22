@@ -64,9 +64,7 @@ data class FramrSettings(
     val appLockBiometricForPin: Boolean = true,
     val profileName: String = "",
     val profileAvatarPath: String = "",
-    val profileAvatarVersion: Long = 0L,
-    val frDropStandbyEnabled: Boolean = false,
-    val frDropStandbyMinutes: Int = 10
+    val profileAvatarVersion: Long = 0L
 )
 
 class AppPreferences(private val context: Context) {
@@ -90,8 +88,6 @@ class AppPreferences(private val context: Context) {
         val PROFILE_NAME = stringPreferencesKey("profile_name")
         val PROFILE_AVATAR_PATH = stringPreferencesKey("profile_avatar_path")
         val PROFILE_AVATAR_VERSION = longPreferencesKey("profile_avatar_version")
-        val FRDROP_STANDBY = booleanPreferencesKey("frdrop_standby_enabled")
-        val FRDROP_STANDBY_MINUTES = intPreferencesKey("frdrop_standby_minutes")
     }
 
     val settingsFlow: Flow<FramrSettings> = context.dataStore.data.map { prefs ->
@@ -114,9 +110,7 @@ class AppPreferences(private val context: Context) {
             appLockBiometricForPin = prefs[Keys.APP_LOCK_BIOMETRIC_FOR_PIN] ?: true,
             profileName = prefs[Keys.PROFILE_NAME] ?: "",
             profileAvatarPath = prefs[Keys.PROFILE_AVATAR_PATH] ?: "",
-            profileAvatarVersion = prefs[Keys.PROFILE_AVATAR_VERSION] ?: 0L,
-            frDropStandbyEnabled = prefs[Keys.FRDROP_STANDBY] ?: false,
-            frDropStandbyMinutes = (prefs[Keys.FRDROP_STANDBY_MINUTES] ?: 10).coerceIn(5, 15)
+            profileAvatarVersion = prefs[Keys.PROFILE_AVATAR_VERSION] ?: 0L
         )
     }
 
@@ -241,11 +235,4 @@ class AppPreferences(private val context: Context) {
         }
     }
 
-    suspend fun setFrDropStandbyEnabled(enabled: Boolean) {
-        context.dataStore.edit { it[Keys.FRDROP_STANDBY] = enabled }
-    }
-
-    suspend fun setFrDropStandbyMinutes(minutes: Int) {
-        context.dataStore.edit { it[Keys.FRDROP_STANDBY_MINUTES] = minutes.coerceIn(5, 15) }
-    }
 }

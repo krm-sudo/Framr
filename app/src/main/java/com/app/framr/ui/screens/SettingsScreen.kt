@@ -145,7 +145,6 @@ fun SettingsScreen(
     onHighRefreshRateChange: (Boolean) -> Unit = {},
     onOpenTrash: () -> Unit,
     onOpenAppLock: () -> Unit = {},
-    onOpenNearbyReceive: () -> Unit = {},
     onResetDefaults: () -> Unit
 ) {
     val strings = LocalStrings.current

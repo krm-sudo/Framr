@@ -97,6 +97,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
@@ -129,7 +130,7 @@ import coil.request.CachePolicy
 import coil.request.ImageRequest
 import coil.size.Precision
 import com.app.framr.data.AppLanguage
-import com.app.framr.data.FramrNearbyEngine
+import android.os.Build
 import com.app.framr.data.FramrSettings
 import com.app.framr.data.MediaItem
 import com.app.framr.ui.components.GlassCircleButton
@@ -407,7 +408,7 @@ fun IosProfileSheetOverlay(
     }
 
     fun openEditProfile() {
-        nameDraft = settings.profileName.ifBlank { FramrNearbyEngine.deviceAlias }
+        nameDraft = settings.profileName.ifBlank { (Build.MODEL?.trim()?.ifBlank { "Framr" } ?: "Framr") }
         step = ProfileSheetStep.EDIT_PROFILE
     }
 
@@ -481,7 +482,7 @@ fun IosProfileSheetOverlay(
     val onBg = MaterialTheme.colorScheme.onBackground
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
 
-    val effectiveName = settings.profileName.ifBlank { FramrNearbyEngine.deviceAlias }
+    val effectiveName = settings.profileName.ifBlank { (Build.MODEL?.trim()?.ifBlank { "Framr" } ?: "Framr") }
     val hasCustomAvatar by produceState(
         initialValue = false,
         settings.profileAvatarPath,
@@ -696,7 +697,6 @@ fun IosProfileSheetOverlay(
                         },
                         size = 44.dp,
                         iconSize = if (isSubStep || showCollapseArrow) 24.dp else 21.dp,
-                        iconTintOverride = ProfileIosBlue,
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
                             .padding(top = 10.dp)
@@ -1138,24 +1138,32 @@ fun IosProfileSheetOverlay(
 
                                 Spacer(Modifier.height(8.dp))
 
-                                // Clean iOS 26 Liquid Glass "Edit profil" pill
+                                // Unified Framr Liquid Glass "Edit profil" pill (matches Viewer < and •••)
                                 Box(
                                     modifier = Modifier
-                                        .clickable {
-                                            openEditProfile()
-                                        }
+                                        .liquidElasticInteractive(
+                                            maxDragDp = 7.dp,
+                                            onClick = { openEditProfile() }
+                                        )
+                                        .shadow(
+                                            elevation = if (isDark) 8.dp else 3.dp,
+                                            shape = CircleShape,
+                                            ambientColor = Color.Black.copy(alpha = if (isDark) 0.30f else 0.07f),
+                                            spotColor = Color.Black.copy(alpha = if (isDark) 0.32f else 0.09f)
+                                        )
                                         .liquidGlass(
                                             hazeState = null,
                                             shape = CircleShape,
                                             liquidGlassEnabled = settings.liquidGlassEnabled,
-                                            reduceDynamicBlur = settings.reduceDynamicBlur
+                                            reduceDynamicBlur = settings.reduceDynamicBlur,
+                                            elevatedPopover = !isDark
                                         )
                                         .padding(horizontal = 16.dp, vertical = 7.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
                                         text = if (isId) "Edit profil" else "Edit profile",
-                                        color = ProfileIosBlue,
+                                        color = onBg,
                                         fontSize = 13.5.sp,
                                         fontWeight = FontWeight.SemiBold
                                     )
@@ -1202,25 +1210,6 @@ fun IosProfileSheetOverlay(
                                 )
 
                                 Spacer(Modifier.height(22.dp))
-
-                                // Section 1: Berbagi Terdekat (matches SettingsCard 22.dp geometry)
-                                ProfileSectionLabel(
-                                    text = "FRDROP",
-                                    color = muted
-                                )
-                                ProfileCard(cardBg = cardBg, cardBorder = cardBorder) {
-                                    ProfileActionRow(
-                                        icon = Icons.Rounded.WifiTethering,
-                                        iconTint = onBg,
-                                        title = if (isId) "Nama Perangkat" else "Device Name",
-                                        trailingText = effectiveName,
-                                        onBg = onBg,
-                                        muted = muted,
-                                        onClick = { openEditProfile() }
-                                    )
-                                }
-
-                                Spacer(Modifier.height(18.dp))
 
                                 // Section 2: Tampilan (uses Framr's EXACT BouncySegmentedRow + BouncyIosToggle!)
                                 ProfileSectionLabel(
