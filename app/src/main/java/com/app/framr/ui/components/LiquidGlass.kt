@@ -2676,14 +2676,15 @@ fun MorphingLiquidGlassMenu(
     val morphAnim = remember { Animatable(if (expanded) 1f else 0f) }
     LaunchedEffect(expanded) {
         if (expanded) {
+            // WWDC25 / iOS 26.2 Beta 2 fluid bouncy spring unfurl from the ... trigger pill
             morphAnim.animateTo(
                 targetValue = 1f,
-                animationSpec = spring(dampingRatio = 0.84f, stiffness = 420f)
+                animationSpec = spring(dampingRatio = 0.68f, stiffness = 275f)
             )
         } else {
             morphAnim.animateTo(
                 targetValue = 0f,
-                animationSpec = tween(durationMillis = 130, easing = FastOutLinearInEasing)
+                animationSpec = tween(durationMillis = 145, easing = FastOutLinearInEasing)
             )
         }
     }
@@ -2790,14 +2791,18 @@ fun MorphingLiquidGlassMenu(
         Column(
             modifier = Modifier
                 .graphicsLayer {
+                    // WWDC25 / iOS 26.2 Beta 2 fluid squircle-to-panel morph with subtle liquid stretch
                     val m = morphAnim.value
                     val p = m.coerceIn(0f, 1f)
-                    val s = (0.84f + 0.16f * m).coerceIn(0.82f, 1.03f)
+                    val midPulse = sin(p * kotlin.math.PI.toFloat())
+                    val baseSx = (0.36f + 0.64f * m).coerceIn(0.32f, 1.07f)
+                    val baseSy = (0.28f + 0.72f * m).coerceIn(0.24f, 1.08f)
                     transformOrigin = TransformOrigin(0.92f, 0.04f)
-                    scaleX = s
-                    scaleY = s
-                    translationY = (-6f * (1f - p)).dp.toPx()
-                    alpha = (p / 0.25f).coerceIn(0f, 1f)
+                    scaleX = baseSx * (1f - 0.03f * midPulse)
+                    scaleY = baseSy * (1f + 0.045f * midPulse)
+                    translationX = (8f * (1f - p)).dp.toPx()
+                    translationY = (-14f * (1f - p)).dp.toPx()
+                    alpha = (p / 0.22f).coerceIn(0f, 1f)
                 }
                 .width(menuWidth)
                 .then(glassSurfaceMod)
@@ -2806,9 +2811,18 @@ fun MorphingLiquidGlassMenu(
                     indication = null,
                     onClick = {}
                 )
-                .padding(vertical = verticalPadding),
-            content = content
-        )
+                .padding(vertical = verticalPadding)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        val p = morphAnim.value.coerceIn(0f, 1f)
+                        alpha = ((p - 0.14f) / 0.42f).coerceIn(0f, 1f)
+                    },
+                content = content
+            )
+        }
     }
 }
 

@@ -1110,50 +1110,48 @@ private fun IosMainShareBody(
 
         Spacer(Modifier.height(18.dp))
 
-        // Apple iOS 26 Grouped Action List (using Framr's real SF-Symbol IosIcons & 22.dp SettingsCard geometry)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp)
-                .clip(RoundedCornerShape(22.dp))
-                .background(groupBg)
-                .border(0.5.dp, borderCol.copy(alpha = 0.55f), RoundedCornerShape(22.dp))
-        ) {
-            var rowCount = 0
-            if (onQuickFavorite != null) {
-                IosActionRow(
-                    icon = IosIcons.Heart,
-                    tint = onBg,
-                    title = if (isId) "Favoritkan" else "Favorite",
-                    onBg = onBg,
-                    onClick = { if (selectedItems.isNotEmpty()) onQuickFavorite(selectedItems) }
-                )
-                rowCount++
-            }
-            if (onQuickMoveAlbum != null) {
-                if (rowCount > 0) {
-                    HorizontalDivider(thickness = 0.5.dp, color = dividerCol, modifier = Modifier.padding(start = 52.dp, end = 16.dp))
+        // Apple iOS 26 Horizontal Translucent Action Row (replaces vertical list; elastic press wraps full capsule)
+        if (onQuickFavorite != null || onQuickMoveAlbum != null || onQuickHideVault != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (onQuickFavorite != null) {
+                    IosShareHorizontalActionButton(
+                        icon = IosIcons.Heart,
+                        label = if (isId) "Favorit" else "Favorite",
+                        tint = onBg,
+                        bgColor = groupBg,
+                        borderColor = borderCol.copy(alpha = 0.55f),
+                        modifier = Modifier.weight(1f),
+                        onClick = { if (selectedItems.isNotEmpty()) onQuickFavorite(selectedItems) }
+                    )
                 }
-                IosActionRow(
-                    icon = IosIcons.FolderMove,
-                    tint = onBg,
-                    title = if (isId) "Pindah ke Album" else "Add to Album",
-                    onBg = onBg,
-                    onClick = { if (selectedItems.isNotEmpty()) onQuickMoveAlbum(selectedItems) }
-                )
-                rowCount++
-            }
-            if (onQuickHideVault != null) {
-                if (rowCount > 0) {
-                    HorizontalDivider(thickness = 0.5.dp, color = dividerCol, modifier = Modifier.padding(start = 52.dp, end = 16.dp))
+                if (onQuickMoveAlbum != null) {
+                    IosShareHorizontalActionButton(
+                        icon = IosIcons.FolderMove,
+                        label = "Album",
+                        tint = onBg,
+                        bgColor = groupBg,
+                        borderColor = borderCol.copy(alpha = 0.55f),
+                        modifier = Modifier.weight(1f),
+                        onClick = { if (selectedItems.isNotEmpty()) onQuickMoveAlbum(selectedItems) }
+                    )
                 }
-                IosActionRow(
-                    icon = IosIcons.Lock,
-                    tint = onBg,
-                    title = if (isId) "Sembunyikan ke Brankas" else "Hide in Vault",
-                    onBg = onBg,
-                    onClick = { if (selectedItems.isNotEmpty()) onQuickHideVault(selectedItems) }
-                )
+                if (onQuickHideVault != null) {
+                    IosShareHorizontalActionButton(
+                        icon = IosIcons.Lock,
+                        label = if (isId) "Brankas" else "Vault",
+                        tint = onBg,
+                        bgColor = groupBg,
+                        borderColor = borderCol.copy(alpha = 0.55f),
+                        modifier = Modifier.weight(1f),
+                        onClick = { if (selectedItems.isNotEmpty()) onQuickHideVault(selectedItems) }
+                    )
+                }
             }
         }
         Spacer(Modifier.height(10.dp))
@@ -2179,33 +2177,39 @@ private fun IosErrorBanner(
 }
 
 @Composable
-private fun IosActionRow(
+private fun IosShareHorizontalActionButton(
     icon: ImageVector,
+    label: String,
     tint: Color,
-    title: String,
-    onBg: Color,
+    bgColor: Color,
+    borderColor: Color,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .bouncyClickable(pressedScale = 0.98f, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    val shape = RoundedCornerShape(20.dp)
+    Column(
+        modifier = modifier
+            .liquidElasticInteractive(maxDragDp = 5.dp, onClick = onClick)
+            .clip(shape)
+            .background(bgColor)
+            .border(0.5.dp, borderColor, shape)
+            .padding(horizontal = 10.dp, vertical = 13.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Icon(
             imageVector = icon,
-            contentDescription = null,
+            contentDescription = label,
             tint = tint,
             modifier = Modifier.size(22.dp)
         )
         Text(
-            text = title,
-            color = onBg,
-            fontSize = 15.5.sp,
+            text = label,
+            color = tint,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
-            modifier = Modifier.weight(1f)
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

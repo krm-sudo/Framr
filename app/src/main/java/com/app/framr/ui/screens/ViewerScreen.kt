@@ -3091,21 +3091,40 @@ private fun IosScrubberBar(
     onScrubFinished: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // Authentic Apple iOS 26 thick pill scrubber: expands with elastic liquid bounce while dragging, zero protruding dot!
+    // Apple iOS 26.1 Beta sleek pill scrubber: slim 6.dp resting bar -> elastic 12.dp expansion + subtle stretch while scrubbing
     val trackHeight by animateDpAsState(
-        targetValue = if (isScrubbing) 13.dp else 8.dp,
-        animationSpec = spring(dampingRatio = 0.58f, stiffness = 360f),
+        targetValue = if (isScrubbing) 12.dp else 6.dp,
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = 320f),
         label = "scrubberHeight"
+    )
+    val scrubScaleX by animateFloatAsState(
+        targetValue = if (isScrubbing) 1.025f else 1f,
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = 320f),
+        label = "scrubberScaleX"
+    )
+    val trackAlpha by animateFloatAsState(
+        targetValue = if (isDarkTheme) {
+            if (isScrubbing) 0.28f else 0.20f
+        } else {
+            if (isScrubbing) 0.20f else 0.14f
+        },
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 380f),
+        label = "scrubberTrackAlpha"
+    )
+    val fillAlpha by animateFloatAsState(
+        targetValue = if (isDarkTheme) {
+            if (isScrubbing) 0.98f else 0.82f
+        } else {
+            if (isScrubbing) 0.82f else 0.56f
+        },
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 380f),
+        label = "scrubberFillAlpha"
     )
     val clamped = progress.coerceIn(0f, 1f)
     val latestOnScrub by rememberUpdatedState(onScrub)
     val latestOnScrubFinished by rememberUpdatedState(onScrubFinished)
-    val trackBg = if (isDarkTheme) tintColor.copy(alpha = 0.22f) else tintColor.copy(alpha = 0.14f)
-    val fillBg = if (isDarkTheme) {
-        tintColor.copy(alpha = if (isScrubbing) 0.96f else 0.78f)
-    } else {
-        tintColor.copy(alpha = if (isScrubbing) 0.72f else 0.48f)
-    }
+    val trackBg = tintColor.copy(alpha = trackAlpha)
+    val fillBg = tintColor.copy(alpha = fillAlpha)
     BoxWithConstraints(
         modifier = modifier
             .height(38.dp)
@@ -3133,6 +3152,7 @@ private fun IosScrubberBar(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .graphicsLayer { scaleX = scrubScaleX }
                 .height(trackHeight)
                 .clip(CircleShape)
                 .background(trackBg)

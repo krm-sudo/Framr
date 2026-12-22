@@ -66,6 +66,8 @@ import coil.request.ImageRequest
 import com.app.framr.data.VaultItem
 import androidx.compose.runtime.CompositionLocalProvider
 import com.app.framr.ui.components.GlassCircleButton
+import com.app.framr.ui.components.MorphingLiquidGlassMenu
+import com.app.framr.ui.components.liquidMenuTriggerFeedback
 import com.app.framr.ui.components.LocalLiquidBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -372,40 +374,22 @@ fun VaultScreen(
             )
         }
 
-        AnimatedVisibility(
-            visible = showMenu && items.isNotEmpty(),
-            enter = fadeIn(tween(150)) + scaleIn(
-                initialScale = 0.86f,
-                transformOrigin = TransformOrigin(1f, 0f),
-                animationSpec = spring(dampingRatio = 0.72f, stiffness = 460f)
-            ),
-            exit = fadeOut(tween(120)) + scaleOut(
-                targetScale = 0.90f,
-                transformOrigin = TransformOrigin(1f, 0f),
-                animationSpec = tween(120)
-            ),
+        MorphingLiquidGlassMenu(
+            expanded = showMenu && items.isNotEmpty(),
+            hazeState = hazeState,
+            liquidGlassEnabled = liquidGlassEnabled,
+            reduceDynamicBlur = reduceDynamicBlur,
+            buttonSize = 48.dp,
+            menuWidth = 222.dp,
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .statusBarsPadding()
-                .padding(top = 66.dp, end = 16.dp)
+                .padding(top = 12.dp, end = 16.dp)
         ) {
-            val menuShape = RoundedCornerShape(22.dp)
             val menuFg = if (isDark) Color.White else Color(0xFF111113)
             val dividerColor = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
             val allSelected = items.isNotEmpty() && items.all { it.vaultPath in selectedPaths }
-            Column(
-                modifier = Modifier
-                    .width(222.dp)
-                    .shadow(if (isDark) 24.dp else 14.dp, menuShape, ambientColor = Color.Black.copy(alpha = 0.45f))
-                    .liquidGlass(
-                        hazeState = hazeState,
-                        liquidGlassEnabled = liquidGlassEnabled,
-                        reduceDynamicBlur = reduceDynamicBlur,
-                        shape = menuShape,
-                        elevatedPopover = true
-                    )
-                    .padding(vertical = 6.dp)
-            ) {
+            run {
                 if (!selectionMode) {
                     Row(
                         modifier = Modifier
