@@ -1,5 +1,6 @@
 package com.app.framr.ui.screens
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.slideInVertically
