@@ -1668,26 +1668,25 @@ private fun MinimalistSfIcon(
     tint: Color,
     modifier: Modifier = Modifier
 ) {
-    // Exact Minimalist SF (No Box) vector icons matching C. Minimalist SF preview:
-    // 0 = AirDrop / Akses Terdekat (3 crisp concentric open-bottom arcs + center dot)
-    // 1 = Bluetooth (thin crisp SF Bluetooth rune)
-    // 2 = Wi-Fi (crisp 3-arc SF Wi-Fi + dot)
+    // Optically calibrated Apple SF Symbols (No Box) vectors matching C. Minimalist SF:
+    // 0 = AirDrop / Akses Terdekat (3 balanced concentric open-bottom arcs + center dot)
+    // 1 = Bluetooth (crisp SF Bluetooth rune with matched optical height & weight)
+    // 2 = Wi-Fi (bold Apple SF wifi: 2 crisp thick arcs + equal-gap solid bottom dot, optically centered)
     // 3 = Mode Standby (clean concentric pulse arcs + dot)
-    Canvas(modifier = modifier.size(24.dp)) {
+    Canvas(modifier = modifier.size(26.dp)) {
         val w = size.width
         val h = size.height
         val cx = w * 0.5f
-        val cy = h * 0.5f
         when (kind) {
             0 -> {
-                val sw = 1.65.dp.toPx()
+                val sw = 1.75.dp.toPx()
                 val cyArc = h * 0.53f
-                val radii = floatArrayOf(w * 0.42f, w * 0.29f, w * 0.16f)
+                val radii = floatArrayOf(w * 0.43f, w * 0.305f, w * 0.18f)
                 for (r in radii) {
                     drawArc(
                         color = tint,
-                        startAngle = 128f,
-                        sweepAngle = 284f,
+                        startAngle = 126f,
+                        sweepAngle = 288f,
                         useCenter = false,
                         topLeft = Offset(cx - r, cyArc - r),
                         size = androidx.compose.ui.geometry.Size(r * 2f, r * 2f),
@@ -1696,19 +1695,19 @@ private fun MinimalistSfIcon(
                 }
                 drawCircle(
                     color = tint,
-                    radius = 1.55.dp.toPx(),
+                    radius = 1.65.dp.toPx(),
                     center = Offset(cx, cyArc)
                 )
             }
             1 -> {
-                val sw = 1.65.dp.toPx()
+                val sw = 1.75.dp.toPx()
                 val path = Path().apply {
-                    moveTo(w * 0.27f, h * 0.30f)
-                    lineTo(w * 0.72f, h * 0.69f)
-                    lineTo(w * 0.50f, h * 0.88f)
-                    lineTo(w * 0.50f, h * 0.12f)
-                    lineTo(w * 0.72f, h * 0.31f)
-                    lineTo(w * 0.27f, h * 0.70f)
+                    moveTo(w * 0.25f, h * 0.29f)
+                    lineTo(w * 0.74f, h * 0.70f)
+                    lineTo(w * 0.50f, h * 0.89f)
+                    lineTo(w * 0.50f, h * 0.11f)
+                    lineTo(w * 0.74f, h * 0.30f)
+                    lineTo(w * 0.25f, h * 0.71f)
                 }
                 drawPath(
                     path = path,
@@ -1717,43 +1716,43 @@ private fun MinimalistSfIcon(
                 )
             }
             2 -> {
-                val sw = 1.85.dp.toPx()
-                val baseY = h * 0.77f
-                val r1 = w * 0.52f
-                val r2 = w * 0.34f
+                val sw = 2.65.dp.toPx()
+                val pivotY = h * 0.808f
+                val r1 = w * 0.55f
+                val r2 = w * 0.354f
                 drawArc(
                     color = tint,
-                    startAngle = 225f,
-                    sweepAngle = 90f,
+                    startAngle = 226f,
+                    sweepAngle = 88f,
                     useCenter = false,
-                    topLeft = Offset(cx - r1, baseY - r1),
+                    topLeft = Offset(cx - r1, pivotY - r1),
                     size = androidx.compose.ui.geometry.Size(r1 * 2f, r1 * 2f),
                     style = Stroke(width = sw, cap = StrokeCap.Round)
                 )
                 drawArc(
                     color = tint,
-                    startAngle = 225f,
-                    sweepAngle = 90f,
+                    startAngle = 226f,
+                    sweepAngle = 88f,
                     useCenter = false,
-                    topLeft = Offset(cx - r2, baseY - r2),
+                    topLeft = Offset(cx - r2, pivotY - r2),
                     size = androidx.compose.ui.geometry.Size(r2 * 2f, r2 * 2f),
                     style = Stroke(width = sw, cap = StrokeCap.Round)
                 )
                 drawCircle(
                     color = tint,
-                    radius = 2.0.dp.toPx(),
-                    center = Offset(cx, baseY - 1.5.dp.toPx())
+                    radius = 2.55.dp.toPx(),
+                    center = Offset(cx, h * 0.70f)
                 )
             }
             else -> {
-                val sw = 1.65.dp.toPx()
+                val sw = 1.75.dp.toPx()
                 val cyArc = h * 0.52f
-                val outerR = w * 0.40f
-                val innerR = w * 0.24f
+                val outerR = w * 0.42f
+                val innerR = w * 0.255f
                 drawArc(
                     color = tint,
-                    startAngle = 142f,
-                    sweepAngle = 256f,
+                    startAngle = 140f,
+                    sweepAngle = 260f,
                     useCenter = false,
                     topLeft = Offset(cx - outerR, cyArc - outerR),
                     size = androidx.compose.ui.geometry.Size(outerR * 2f, outerR * 2f),
@@ -1761,8 +1760,8 @@ private fun MinimalistSfIcon(
                 )
                 drawArc(
                     color = tint,
-                    startAngle = 148f,
-                    sweepAngle = 244f,
+                    startAngle = 146f,
+                    sweepAngle = 248f,
                     useCenter = false,
                     topLeft = Offset(cx - innerR, cyArc - innerR),
                     size = androidx.compose.ui.geometry.Size(innerR * 2f, innerR * 2f),
@@ -1770,7 +1769,7 @@ private fun MinimalistSfIcon(
                 )
                 drawCircle(
                     color = tint,
-                    radius = 1.8.dp.toPx(),
+                    radius = 1.65.dp.toPx(),
                     center = Offset(cx, cyArc)
                 )
             }
@@ -2795,7 +2794,7 @@ fun FramrShareTabScreen(
                                         imageVector = IosIcons.Share,
                                         contentDescription = null,
                                         tint = onBg,
-                                        modifier = Modifier.size(22.dp)
+                                        modifier = Modifier.size(23.dp)
                                     )
                                 }
                                 Column(modifier = Modifier.weight(1f)) {
