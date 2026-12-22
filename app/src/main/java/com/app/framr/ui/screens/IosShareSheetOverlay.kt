@@ -1064,34 +1064,37 @@ private fun IosMainShareBody(
             Spacer(Modifier.height(20.dp))
         }
 
-        // Apple iOS 26 style Squircle Quick-Share Row (no duplicate Terima row inside photo share sheet!)
+        // Apple iOS 26 flat quick-share icon row (zero loud gradients — authentic white AirDrop + clean monochrome tiles)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.Start),
+            horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.Start),
             verticalAlignment = Alignment.Top
         ) {
             IosSquircleShareIcon(
                 icon = Icons.Rounded.WifiTethering,
                 label = "FrDrop",
-                brush = Brush.verticalGradient(listOf(Color(0xFF38B6FF), Color(0xFF007AFF))),
-                iconTint = Color.White,
+                bgColor = Color.White,
+                borderColor = borderCol.copy(alpha = 0.18f),
+                iconTint = Color(0xFF007AFF),
                 textColor = onBg,
                 onClick = onOpenSend
             )
             IosSquircleShareIcon(
                 icon = Icons.Rounded.QrCodeScanner,
                 label = if (isId) "Pindai QR" else "Scan QR",
-                brush = Brush.verticalGradient(listOf(Color(0xFF6E6BF5), Color(0xFF0A84FF))),
-                iconTint = Color.White,
+                bgColor = subtleBg,
+                borderColor = Color.Transparent,
+                iconTint = onBg,
                 textColor = onBg,
                 onClick = onOpenScan
             )
             IosSquircleShareIcon(
                 icon = IosIcons.Share,
                 label = if (isId) "Lainnya" else "More",
-                brush = Brush.verticalGradient(listOf(subtleBg, subtleBg)),
+                bgColor = subtleBg,
+                borderColor = Color.Transparent,
                 iconTint = onBg,
                 textColor = onBg,
                 onClick = onSystemShare
@@ -1100,51 +1103,69 @@ private fun IosMainShareBody(
 
         Spacer(Modifier.height(18.dp))
 
-        // Apple iOS 26 Horizontal Translucent Action Row (replaces vertical list; elastic press wraps full capsule)
-        if (onQuickFavorite != null || onQuickMoveAlbum != null || onQuickHideVault != null) {
-            Row(
+        // Authentic Apple iOS 26 Share Sheet single borderless grouped action list (label left, SF icon right)
+        val actions = buildList {
+            if (onQuickFavorite != null) {
+                add(Triple(if (isId) "Tambah ke Favorit" else "Add to Favorites", IosIcons.Heart) {
+                    if (selectedItems.isNotEmpty()) onQuickFavorite(selectedItems)
+                })
+            }
+            if (onQuickMoveAlbum != null) {
+                add(Triple(if (isId) "Pindahkan ke Album" else "Add to Album", IosIcons.FolderMove) {
+                    if (selectedItems.isNotEmpty()) onQuickMoveAlbum(selectedItems)
+                })
+            }
+            if (onQuickHideVault != null) {
+                add(Triple(if (isId) "Sembunyikan ke Brankas" else "Move to Vault", IosIcons.Lock) {
+                    if (selectedItems.isNotEmpty()) onQuickHideVault(selectedItems)
+                })
+            }
+        }
+        if (actions.isNotEmpty()) {
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 18.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(groupBg)
             ) {
-                if (onQuickFavorite != null) {
-                    IosShareHorizontalActionButton(
-                        icon = IosIcons.Heart,
-                        label = if (isId) "Favorit" else "Favorite",
-                        tint = onBg,
-                        bgColor = groupBg,
-                        borderColor = borderCol.copy(alpha = 0.55f),
-                        modifier = Modifier.weight(1f),
-                        onClick = { if (selectedItems.isNotEmpty()) onQuickFavorite(selectedItems) }
-                    )
-                }
-                if (onQuickMoveAlbum != null) {
-                    IosShareHorizontalActionButton(
-                        icon = IosIcons.FolderMove,
-                        label = "Album",
-                        tint = onBg,
-                        bgColor = groupBg,
-                        borderColor = borderCol.copy(alpha = 0.55f),
-                        modifier = Modifier.weight(1f),
-                        onClick = { if (selectedItems.isNotEmpty()) onQuickMoveAlbum(selectedItems) }
-                    )
-                }
-                if (onQuickHideVault != null) {
-                    IosShareHorizontalActionButton(
-                        icon = IosIcons.Lock,
-                        label = if (isId) "Brankas" else "Vault",
-                        tint = onBg,
-                        bgColor = groupBg,
-                        borderColor = borderCol.copy(alpha = 0.55f),
-                        modifier = Modifier.weight(1f),
-                        onClick = { if (selectedItems.isNotEmpty()) onQuickHideVault(selectedItems) }
-                    )
+                actions.forEachIndexed { idx, (label, icon, onClick) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onClick)
+                            .padding(horizontal = 18.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = label,
+                            color = onBg,
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.Normal,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = label,
+                            tint = onBg.copy(alpha = 0.88f),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    if (idx < actions.lastIndex) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp)
+                                .height(0.5.dp)
+                                .background(borderCol.copy(alpha = 0.28f))
+                        )
+                    }
                 }
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
     }
 }
 
@@ -1152,22 +1173,28 @@ private fun IosMainShareBody(
 private fun IosSquircleShareIcon(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
-    brush: Brush,
+    bgColor: Color,
+    borderColor: Color,
     iconTint: Color,
     textColor: Color,
     onClick: () -> Unit
 ) {
+    val tileShape = RoundedCornerShape(17.dp)
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
-            .width(68.dp)
+            .width(66.dp)
             .bouncyClickable(pressedScale = 0.89f) { onClick() }
     ) {
         Box(
             modifier = Modifier
-                .size(62.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(brush),
+                .size(60.dp)
+                .clip(tileShape)
+                .background(bgColor)
+                .then(
+                    if (borderColor.alpha > 0f) Modifier.border(0.5.dp, borderColor, tileShape)
+                    else Modifier
+                ),
             contentAlignment = Alignment.Center
         ) {
             Icon(
