@@ -398,18 +398,18 @@ internal class GlassPillMotion(
 
     fun computeScaleX(): Float {
         if (reduceMotion) return 1f
-        // Sleek iPhone iOS 26 horizontal capsule lift (stays wider than tall, never circular)
-        val base = 1f + 0.18f * liftX
-        val stretch = (abs(velocitySmooth) * 0.024f).coerceIn(0f, 0.16f)
-        return (base / (1f - stretch)).coerceIn(0.90f, 1.38f)
+        // BitChord aspect-ratio-preserving horizontal capsule lift (bold, wide, never circular)
+        val base = 1f + 0.22f * liftX
+        val stretch = (abs(velocitySmooth) * 0.025f).coerceIn(0f, 0.18f)
+        return (base / (1f - stretch)).coerceIn(0.88f, 1.42f)
     }
 
     fun computeScaleY(): Float {
         if (reduceMotion) return 1f
-        // Refined vertical lift (~52dp * 1.16 = ~60.3dp -> kisses 60dp dock rim cleanly)
-        val base = 1f + 0.16f * liftY
-        val squash = (abs(velocitySmooth) * 0.012f).coerceIn(0f, 0.08f)
-        return (base * (1f - squash)).coerceIn(0.88f, 1.24f)
+        // Matches BitChord's proud lift slightly above & below 66dp bar while preserving horizontal ratio
+        val base = 1f + 0.20f * liftY
+        val squash = (abs(velocitySmooth) * 0.013f).coerceIn(0f, 0.085f)
+        return (base * (1f - squash)).coerceIn(0.86f, 1.28f)
     }
 
     private companion object {

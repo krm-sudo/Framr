@@ -1419,9 +1419,9 @@ enum class MainTab(val label: String) {
 private val DOCK_WIDTH = 304.dp
 private val DOCK_PILL_INSET = 4.dp
 private val DOCK_NAV_LIFT = 12.dp
-private val DOCK_TAB_VERTICAL_PADDING = 4.dp
-private val DOCK_ICON_LABEL_GAP = 2.dp
-private val DOCK_ICON_SIZE = 22.dp
+private val DOCK_TAB_VERTICAL_PADDING = 6.dp
+private val DOCK_ICON_LABEL_GAP = 1.5.dp
+private val DOCK_ICON_SIZE = 26.dp
 
 /**
  * Exact directional 45° glass rim highlight shader ported from Kyant0/backdrop (BitChord Highlight.Default).
@@ -1616,7 +1616,7 @@ fun FloatingGlassDock(
         animationSpec = if (reduceAnimation) tween(180) else spring(dampingRatio = 0.66f, stiffness = 220f),
         label = "dockCenterMorph"
     )
-    val collapsedOrbSize = 60.dp
+    val collapsedOrbSize = 66.dp
     val currentDockWidth = DOCK_WIDTH - (DOCK_WIDTH - collapsedOrbSize) * collapseProgress
     val expandedTabsAlpha = (1f - collapseProgress * 1.55f).coerceIn(0f, 1f)
     val collapsedIconAlpha = ((collapseProgress - 0.38f) / 0.62f).coerceIn(0f, 1f)
@@ -1873,9 +1873,9 @@ fun FloatingGlassDock(
                                                 MainTab.SETTINGS -> LocalStrings.current.tabSettings
                                             },
                                 color = tint,
-                                fontSize = 10.sp,
+                                fontSize = 10.5.sp,
                                 lineHeight = 12.sp,
-                                letterSpacing = 0.15.sp,
+                                letterSpacing = 0.2.sp,
                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                                 maxLines = 1,
                                 softWrap = false
