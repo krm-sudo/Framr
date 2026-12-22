@@ -70,6 +70,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
@@ -85,6 +86,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.lifecycleScope
 import com.app.framr.data.AlbumFolder
 import com.app.framr.data.AppIconSwitcher
 import com.app.framr.data.AppIconVariant
@@ -146,8 +148,10 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 class MainActivity : FragmentActivity() {
@@ -224,7 +228,9 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge()
         applyRefreshRate(false)
         prefs = AppPreferences(applicationContext)
-        TrashManager.cleanupExpired(applicationContext)
+        lifecycleScope.launch(Dispatchers.IO) {
+            TrashManager.cleanupExpired(applicationContext)
+        }
         handleIncomingIntent(intent)
 
         setContent {
@@ -425,8 +431,14 @@ private fun FramrRoot(
                     }
                 }
             }
-            launch { trashItems = TrashManager.loadTrashedItems(activity) }
-            launch { vaultItems = VaultManager.loadVaultItems(activity) }
+            launch {
+                val loadedTrash = withContext(Dispatchers.IO) { TrashManager.loadTrashedItems(activity) }
+                if (gen == reloadGeneration) trashItems = loadedTrash
+            }
+            launch {
+                val loadedVault = withContext(Dispatchers.IO) { VaultManager.loadVaultItems(activity) }
+                if (gen == reloadGeneration) vaultItems = loadedVault
+            }
         }
     }
 
@@ -450,20 +462,21 @@ private fun FramrRoot(
         onConsumeExternalView()
     }
 
-    // Automatically re-check storage permission & silently refresh media when returning to Framr
+    // Automatically re-check storage permission & silently refresh media ONLY when returning from another app
     val lifecycleOwner = LocalLifecycleOwner.current
+    var hadPausedOnce by remember { mutableStateOf(false) }
     DisposableEffect(lifecycleOwner, permissionGranted) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+                hadPausedOnce = true
                 PopupMenuController.dismissAll()
             } else if (event == Lifecycle.Event.ON_RESUME) {
                 val nowGranted = hasFullStoragePermission(activity)
                 if (nowGranted != permissionGranted) {
                     permissionGranted = nowGranted
-                } else if (nowGranted) {
-                    // Instant refresh on returning from Alight Motion / WhatsApp / CapCut / any app
+                } else if (nowGranted && hadPausedOnce) {
+                    // Refresh on returning from external apps (skip duplicate cold-start storm!)
                     scope.launch { reloadAll(includeDeepScan = false) }
-                    // Lightweight follow-up 1.2s later in case external app just finished flushing write
                     resumeFollowUpJob?.cancel()
                     resumeFollowUpJob = scope.launch {
                         delay(1200L)
@@ -517,22 +530,37 @@ private fun FramrRoot(
         if (permissionGranted) reloadAll(includeDeepScan = true)
     }
 
-    val albums = remember(mediaItems) { MediaRepository.groupByFolder(mediaItems) }
-    val smartCategories = remember(mediaItems, settings.favorites, settings.language) {
-        MediaRepository.buildSmartCategories(mediaItems, settings.favorites).map { cat ->
-            val localizedName = when (cat.id) {
-                "photos" -> strings.catPhotos
-                "screenshots" -> strings.catScreenshots
-                "videos" -> strings.catVideos
-                "movies" -> strings.catMovies
-                "selfies" -> strings.catSelfies
-                "camera" -> strings.catCamera
-                "favorites" -> strings.catFavorites
-                "downloads" -> strings.catDownloads
-                else -> cat.name
+    var albums by remember { mutableStateOf<List<AlbumFolder>>(emptyList()) }
+    var smartCategories by remember { mutableStateOf<List<com.app.framr.data.SmartCategory>>(emptyList()) }
+    LaunchedEffect(mediaItems, settings.favorites, settings.language) {
+        if (mediaItems.isEmpty()) {
+            albums = emptyList()
+            smartCategories = emptyList()
+        } else {
+            val (computedAlbums, computedSmart) = withContext(Dispatchers.Default) {
+                val grouped = MediaRepository.groupByFolder(mediaItems)
+                val cats = MediaRepository.buildSmartCategories(mediaItems, settings.favorites).map { cat ->
+                    val localizedName = when (cat.id) {
+                        "photos" -> strings.catPhotos
+                        "screenshots" -> strings.catScreenshots
+                        "videos" -> strings.catVideos
+                        "movies" -> strings.catMovies
+                        "selfies" -> strings.catSelfies
+                        "camera" -> strings.catCamera
+                        "favorites" -> strings.catFavorites
+                        "downloads" -> strings.catDownloads
+                        else -> cat.name
+                    }
+                    cat.copy(name = localizedName)
+                }
+                grouped to cats
             }
-            cat.copy(name = localizedName)
+            albums = computedAlbums
+            smartCategories = computedSmart
         }
+    }
+    val pinnedAlbums = remember(albums, settings.pinnedAlbums) {
+        albums.filter { it.name in settings.pinnedAlbums }
     }
     val activeSmartCategory = remember(smartCategories, activeSmartCategoryId, mediaItems, settings.favorites, settings.language) {
         activeSmartCategoryId?.let { id ->
@@ -714,17 +742,20 @@ private fun FramrRoot(
                 if (selectedTab == MainTab.SETTINGS) settingsTabMounted = true
             }
 
-            // iOS UINavigationController parallax push on the always-alive Warm 3-Tab Host
+            // iOS UINavigationController parallax push on the always-alive Warm 4-Tab Host
             val subParallaxProgress by animateFloatAsState(
                 targetValue = if (activeSubRoute != null && !settings.reduceAnimation) 1f else 0f,
                 animationSpec = spring(dampingRatio = 0.90f, stiffness = 460f),
                 label = "iosSubParallax"
             )
-
-            // Base Layer: ALWAYS ALIVE Warm 3-Tab Host (ZERO grid remount, ZERO back-navigation glitch!)
+            // Base Layer: ALWAYS ALIVE Warm 4-Tab Host (ZERO grid remount, ZERO GPU draw when covered by opaque sub-page!)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .drawWithContent {
+                        val fullyCovered = activeSubRoute != null && (settings.reduceAnimation || subParallaxProgress >= 0.995f)
+                        if (!fullyCovered) drawContent()
+                    }
                     .graphicsLayer {
                         if (subParallaxProgress > 0.001f) {
                             translationX = -size.width * 0.06f * subParallaxProgress
@@ -732,7 +763,7 @@ private fun FramrRoot(
                         }
                     }
             ) {
-                        // Warm 3-Tab Host: LibraryGrid stays alive in memory — ZERO grid destruction & instant 60/120fps tab switches!
+                        // Warm 4-Tab Host: LibraryGrid stays alive in memory — ZERO GPU draw on alpha=0 inactive tabs!
                         val libAlpha by animateFloatAsState(
                             targetValue = if (selectedTab == MainTab.LIBRARY) 1f else 0f,
                             animationSpec = tween(130, easing = FastOutSlowInEasing),
@@ -758,6 +789,9 @@ private fun FramrRoot(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .zIndex(if (selectedTab == MainTab.LIBRARY) 1f else 0f)
+                                    .drawWithContent {
+                                        if (libAlpha > 0.005f) drawContent()
+                                    }
                                     .graphicsLayer {
                                         alpha = libAlpha
                                         scaleX = 0.985f + 0.015f * libAlpha
@@ -788,7 +822,7 @@ private fun FramrRoot(
                             onStartSelectMode = { forceSelectionMode = true },
                             onOpenSettings = { showAppearance = false; showLanguage = false; showHdManager = false; selectedTab = MainTab.SETTINGS },
                             onOpenTrash = { showTrash = true },
-                            pinnedAlbums = albums.filter { it.name in settings.pinnedAlbums },
+                            pinnedAlbums = pinnedAlbums,
                             onPinnedAlbumClick = { album ->
                                 selectedPaths = emptySet()
                                 forceSelectionMode = false
@@ -855,6 +889,9 @@ private fun FramrRoot(
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .zIndex(if (selectedTab == MainTab.ALBUMS) 1f else 0f)
+                                        .drawWithContent {
+                                            if (albAlpha > 0.005f) drawContent()
+                                        }
                                         .graphicsLayer {
                                             alpha = albAlpha
                                             scaleX = 0.985f + 0.015f * albAlpha
@@ -898,6 +935,9 @@ private fun FramrRoot(
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .zIndex(if (selectedTab == MainTab.SHARE) 1f else 0f)
+                                        .drawWithContent {
+                                            if (shareAlpha > 0.005f) drawContent()
+                                        }
                                         .graphicsLayer {
                                             alpha = shareAlpha
                                             scaleX = 0.985f + 0.015f * shareAlpha
@@ -932,6 +972,9 @@ private fun FramrRoot(
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .zIndex(if (selectedTab == MainTab.SETTINGS) 1f else 0f)
+                                        .drawWithContent {
+                                            if (setAlpha > 0.005f) drawContent()
+                                        }
                                         .graphicsLayer {
                                             alpha = setAlpha
                                             scaleX = 0.985f + 0.015f * setAlpha

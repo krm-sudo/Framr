@@ -136,6 +136,9 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -238,6 +241,8 @@ fun LibraryGrid(
     val appContext = LocalContext.current
     LaunchedEffect(gridState, items, cols) {
         if (items.isEmpty()) return@LaunchedEffect
+        // Let the initial visible viewport thumbnails decode first before offscreen prefetch
+        delay(180L)
         val imageLoader = Coil.imageLoader(appContext)
         val decodePx = if (cols >= 6) 128 else 200
         snapshotFlow {
@@ -275,10 +280,16 @@ fun LibraryGrid(
     val orderedMedia = remember(showMonthHeaders, monthSections, items) {
         if (showMonthHeaders) monthSections.flatMap { it.items } else items
     }
-    val keyToMediaIndex = remember(orderedMedia) {
-        HashMap<Any, Int>(orderedMedia.size * 2).apply {
-            orderedMedia.forEachIndexed { idx, m ->
-                put(m.id * 2 + if (m.isVideo) 1 else 0, idx)
+    val keyToMediaIndex by produceState<Map<Any, Int>>(initialValue = emptyMap(), orderedMedia) {
+        value = if (orderedMedia.isEmpty()) {
+            emptyMap()
+        } else {
+            withContext(Dispatchers.Default) {
+                HashMap<Any, Int>(orderedMedia.size * 2).apply {
+                    orderedMedia.forEachIndexed { idx, m ->
+                        put(m.id * 2 + if (m.isVideo) 1 else 0, idx)
+                    }
+                }
             }
         }
     }
@@ -308,18 +319,30 @@ fun LibraryGrid(
             leadingHeaderCount + items.size
         }
     }
-    val gridIndexToMedia = remember(leadingHeaderCount, showMonthHeaders, monthSections, items) {
-        val list = ArrayList<MediaItem?>()
-        repeat(leadingHeaderCount) { list.add(items.firstOrNull()) }
-        if (showMonthHeaders) {
-            for (sec in monthSections) {
-                list.add(sec.items.firstOrNull())
-                list.addAll(sec.items)
-            }
+    val gridIndexToMedia by produceState<List<MediaItem?>>(
+        initialValue = emptyList(),
+        leadingHeaderCount,
+        showMonthHeaders,
+        monthSections,
+        items
+    ) {
+        value = if (items.isEmpty()) {
+            emptyList()
         } else {
-            list.addAll(items)
+            withContext(Dispatchers.Default) {
+                val list = ArrayList<MediaItem?>(leadingHeaderCount + items.size + monthSections.size)
+                repeat(leadingHeaderCount) { list.add(items.firstOrNull()) }
+                if (showMonthHeaders) {
+                    for (sec in monthSections) {
+                        list.add(sec.items.firstOrNull())
+                        list.addAll(sec.items)
+                    }
+                } else {
+                    list.addAll(items)
+                }
+                list
+            }
         }
-        list
     }
 
     var isDraggingScrollbar by remember { mutableStateOf(false) }

@@ -115,7 +115,9 @@ import android.graphics.BitmapFactory
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
@@ -1632,28 +1634,25 @@ private fun IosReadinessGroup(
             .border(0.5.dp, cardBorder, RoundedCornerShape(22.dp))
     ) {
         IosReadinessRow(
-            icon = Icons.Rounded.WifiTethering,
-            badgeColor = Color(0xFF5856D6),
+            sfKind = 0,
             title = if (isId) "Akses Terdekat" else "Nearby Access",
             ready = accessReady,
             actionLabel = if (isId) "Izinkan" else "Allow",
             onBg = onBg,
             onClick = onTapAccess
         )
-        HorizontalDivider(thickness = 0.5.dp, color = dividerCol, modifier = Modifier.padding(start = 60.dp))
+        HorizontalDivider(thickness = 0.5.dp, color = dividerCol, modifier = Modifier.padding(start = 56.dp))
         IosReadinessRow(
-            icon = Icons.Rounded.Bluetooth,
-            badgeColor = Color(0xFF007AFF),
+            sfKind = 1,
             title = "Bluetooth",
             ready = readiness.isBluetoothOn,
             actionLabel = if (isId) "Aktifkan" else "Turn On",
             onBg = onBg,
             onClick = onTapBluetooth
         )
-        HorizontalDivider(thickness = 0.5.dp, color = dividerCol, modifier = Modifier.padding(start = 60.dp))
+        HorizontalDivider(thickness = 0.5.dp, color = dividerCol, modifier = Modifier.padding(start = 56.dp))
         IosReadinessRow(
-            icon = Icons.Rounded.Wifi,
-            badgeColor = Color(0xFF34C759),
+            sfKind = 2,
             title = "Wi-Fi",
             ready = readiness.isWifiOn,
             actionLabel = if (isId) "Aktifkan" else "Turn On",
@@ -1664,9 +1663,124 @@ private fun IosReadinessGroup(
 }
 
 @Composable
+private fun MinimalistSfIcon(
+    kind: Int,
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    // Exact Minimalist SF (No Box) vector icons matching C. Minimalist SF preview:
+    // 0 = AirDrop / Akses Terdekat (3 crisp concentric open-bottom arcs + center dot)
+    // 1 = Bluetooth (thin crisp SF Bluetooth rune)
+    // 2 = Wi-Fi (crisp 3-arc SF Wi-Fi + dot)
+    // 3 = Mode Standby (clean concentric pulse arcs + dot)
+    Canvas(modifier = modifier.size(24.dp)) {
+        val w = size.width
+        val h = size.height
+        val cx = w * 0.5f
+        val cy = h * 0.5f
+        when (kind) {
+            0 -> {
+                val sw = 1.65.dp.toPx()
+                val cyArc = h * 0.53f
+                val radii = floatArrayOf(w * 0.42f, w * 0.29f, w * 0.16f)
+                for (r in radii) {
+                    drawArc(
+                        color = tint,
+                        startAngle = 128f,
+                        sweepAngle = 284f,
+                        useCenter = false,
+                        topLeft = Offset(cx - r, cyArc - r),
+                        size = androidx.compose.ui.geometry.Size(r * 2f, r * 2f),
+                        style = Stroke(width = sw, cap = StrokeCap.Round)
+                    )
+                }
+                drawCircle(
+                    color = tint,
+                    radius = 1.55.dp.toPx(),
+                    center = Offset(cx, cyArc)
+                )
+            }
+            1 -> {
+                val sw = 1.65.dp.toPx()
+                val path = Path().apply {
+                    moveTo(w * 0.27f, h * 0.30f)
+                    lineTo(w * 0.72f, h * 0.69f)
+                    lineTo(w * 0.50f, h * 0.88f)
+                    lineTo(w * 0.50f, h * 0.12f)
+                    lineTo(w * 0.72f, h * 0.31f)
+                    lineTo(w * 0.27f, h * 0.70f)
+                }
+                drawPath(
+                    path = path,
+                    color = tint,
+                    style = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                )
+            }
+            2 -> {
+                val sw = 1.85.dp.toPx()
+                val baseY = h * 0.77f
+                val r1 = w * 0.52f
+                val r2 = w * 0.34f
+                drawArc(
+                    color = tint,
+                    startAngle = 225f,
+                    sweepAngle = 90f,
+                    useCenter = false,
+                    topLeft = Offset(cx - r1, baseY - r1),
+                    size = androidx.compose.ui.geometry.Size(r1 * 2f, r1 * 2f),
+                    style = Stroke(width = sw, cap = StrokeCap.Round)
+                )
+                drawArc(
+                    color = tint,
+                    startAngle = 225f,
+                    sweepAngle = 90f,
+                    useCenter = false,
+                    topLeft = Offset(cx - r2, baseY - r2),
+                    size = androidx.compose.ui.geometry.Size(r2 * 2f, r2 * 2f),
+                    style = Stroke(width = sw, cap = StrokeCap.Round)
+                )
+                drawCircle(
+                    color = tint,
+                    radius = 2.0.dp.toPx(),
+                    center = Offset(cx, baseY - 1.5.dp.toPx())
+                )
+            }
+            else -> {
+                val sw = 1.65.dp.toPx()
+                val cyArc = h * 0.52f
+                val outerR = w * 0.40f
+                val innerR = w * 0.24f
+                drawArc(
+                    color = tint,
+                    startAngle = 142f,
+                    sweepAngle = 256f,
+                    useCenter = false,
+                    topLeft = Offset(cx - outerR, cyArc - outerR),
+                    size = androidx.compose.ui.geometry.Size(outerR * 2f, outerR * 2f),
+                    style = Stroke(width = sw, cap = StrokeCap.Round)
+                )
+                drawArc(
+                    color = tint,
+                    startAngle = 148f,
+                    sweepAngle = 244f,
+                    useCenter = false,
+                    topLeft = Offset(cx - innerR, cyArc - innerR),
+                    size = androidx.compose.ui.geometry.Size(innerR * 2f, innerR * 2f),
+                    style = Stroke(width = sw, cap = StrokeCap.Round)
+                )
+                drawCircle(
+                    color = tint,
+                    radius = 1.8.dp.toPx(),
+                    center = Offset(cx, cyArc)
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun IosReadinessRow(
-    icon: ImageVector,
-    badgeColor: Color,
+    sfKind: Int,
     title: String,
     ready: Boolean,
     actionLabel: String,
@@ -1677,23 +1791,17 @@ private fun IosReadinessRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(enabled = !ready, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 13.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Uniform Apple iOS 26 Control Center circular icon badge
         Box(
-            modifier = Modifier
-                .size(32.dp)
-                .clip(CircleShape)
-                .background(badgeColor),
+            modifier = Modifier.size(26.dp),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(18.dp)
+            MinimalistSfIcon(
+                kind = sfKind,
+                tint = onBg
             )
         }
         Text(
@@ -2621,21 +2729,6 @@ fun FramrShareTabScreen(
                             val standbyAvailable = readiness.isReady
                             val effectiveStandby = standbyEnabled && standbyAvailable
                             val standbyInteraction = remember { MutableInteractionSource() }
-                            val standbyBadgeShape = RoundedCornerShape(10.dp)
-                            val standbyBadgeBrush = when {
-                                !standbyAvailable -> Brush.linearGradient(
-                                    listOf(Color(0xFF48484A), Color(0xFF2C2C2E))
-                                )
-                                effectiveStandby -> Brush.linearGradient(
-                                    listOf(Color(0xFF34C759), Color(0xFF00C7BE))
-                                )
-                                else -> Brush.linearGradient(
-                                    listOf(Color(0xFF5E5CE6), Color(0xFF0A84FF))
-                                )
-                            }
-                            val standbyRimBrush = Brush.linearGradient(
-                                listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.08f))
-                            )
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -2651,49 +2744,18 @@ fun FramrShareTabScreen(
                                         onToggleStandby(!effectiveStandby)
                                     }
                                     .alpha(if (standbyAvailable) 1f else 0.48f)
-                                    .padding(horizontal = 16.dp, vertical = 13.dp),
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
-                                // iOS 26 Beta luminous squircle icon badge with SF-Symbol concentric standby waves
                                 Box(
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(standbyBadgeShape)
-                                        .background(standbyBadgeBrush)
-                                        .border(0.8.dp, standbyRimBrush, standbyBadgeShape),
+                                    modifier = Modifier.size(26.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Canvas(modifier = Modifier.size(19.dp)) {
-                                        val cx = size.width * 0.5f
-                                        val cy = size.height * 0.54f
-                                        val sw = 1.9.dp.toPx()
-                                        val outerR = size.minDimension * 0.44f
-                                        val innerR = size.minDimension * 0.27f
-                                        drawArc(
-                                            color = Color.White,
-                                            startAngle = 145f,
-                                            sweepAngle = 250f,
-                                            useCenter = false,
-                                            topLeft = Offset(cx - outerR, cy - outerR),
-                                            size = androidx.compose.ui.geometry.Size(outerR * 2f, outerR * 2f),
-                                            style = Stroke(width = sw, cap = StrokeCap.Round)
-                                        )
-                                        drawArc(
-                                            color = Color.White.copy(alpha = 0.90f),
-                                            startAngle = 152f,
-                                            sweepAngle = 236f,
-                                            useCenter = false,
-                                            topLeft = Offset(cx - innerR, cy - innerR),
-                                            size = androidx.compose.ui.geometry.Size(innerR * 2f, innerR * 2f),
-                                            style = Stroke(width = sw * 0.92f, cap = StrokeCap.Round)
-                                        )
-                                        drawCircle(
-                                            color = Color.White,
-                                            radius = 2.1.dp.toPx(),
-                                            center = Offset(cx, cy)
-                                        )
-                                    }
+                                    MinimalistSfIcon(
+                                        kind = 3,
+                                        tint = if (effectiveStandby) ShareGreen else onBg
+                                    )
                                 }
                                 Text(
                                     text = if (isId) "Mode Standby" else "Standby Mode",
@@ -2726,17 +2788,14 @@ fun FramrShareTabScreen(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 Box(
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(CircleShape)
-                                        .background(ShareBlue),
+                                    modifier = Modifier.size(26.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = IosIcons.Share,
                                         contentDescription = null,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(18.dp)
+                                        tint = onBg,
+                                        modifier = Modifier.size(22.dp)
                                     )
                                 }
                                 Column(modifier = Modifier.weight(1f)) {

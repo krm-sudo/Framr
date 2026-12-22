@@ -11,15 +11,22 @@ import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import com.app.framr.data.HdTaskManager
 import com.app.framr.data.TrashCleanupWorker
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
 
 class FramrApp : Application(), ImageLoaderFactory {
 
+    private val appInitScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     override fun onCreate() {
         super.onCreate()
-        HdTaskManager.initOnAppStart(this)
-        scheduleTrashCleanup()
+        appInitScope.launch {
+            HdTaskManager.initOnAppStart(this@FramrApp)
+            scheduleTrashCleanup()
+        }
     }
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)

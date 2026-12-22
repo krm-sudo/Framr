@@ -2783,7 +2783,7 @@ fun MorphingLiquidGlassMenu(
             .clip(menuShape)
             .drawBackdrop(
                 backdrop = sharedBackdrop,
-                shape = { RoundedCornerShape((26f + 22f * (1f - morphAnim.value.coerceIn(0f, 1f))).dp) },
+                shape = { menuShape },
                 highlight = { ios26ButtonGlassHighlight(isDark) },
                 effects = {
                     vibrancy()
@@ -2822,26 +2822,30 @@ fun MorphingLiquidGlassMenu(
             .border(width = 0.9.dp, brush = rimBrush, shape = menuShape)
     }
 
+    val neckBrush = remember(neckShader) { neckShader?.let { ShaderBrush(it) } }
+
     Box(
         modifier = modifier,
         contentAlignment = Alignment.TopEnd
     ) {
-        // WWDC25 Liquid Meniscus Bridge connecting the top-right ... orb to the separating/melting menu
-        val neckP = morphAnim.value.coerceIn(0f, 1f)
-        if (neckShader != null && useRealBlur && neckP in 0.04f..0.72f) {
+        // WWDC25 Liquid Meniscus Bridge (100% draw-phase read -> ZERO per-frame recompositions!)
+        if (neckShader != null && neckBrush != null && useRealBlur) {
             Canvas(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .width(menuWidth)
                     .height(buttonSize + 58.dp)
             ) {
+                val m = morphAnim.value
+                val neckP = m.coerceIn(0f, 1f)
+                if (neckP !in 0.04f..0.72f) return@Canvas
+
                 val w = size.width
                 val btnPx = buttonSize.toPx()
                 val r1 = btnPx * 0.5f
                 val c1x = w - r1
                 val c1y = r1
 
-                val m = morphAnim.value
                 val baseSx = (0.30f + 0.70f * m).coerceIn(0.26f, 1.08f)
                 val b2x = (w * baseSx * 0.44f).coerceAtLeast(r1)
                 val b2y = 28.dp.toPx()
@@ -2864,7 +2868,7 @@ fun MorphingLiquidGlassMenu(
                     neckShader.setFloatUniform("smoothK", kPx)
                     neckShader.setFloatUniform("alphaScale", neckAlpha)
                     neckShader.setFloatUniform("isDark", if (isDark) 1f else 0f)
-                    drawRect(brush = ShaderBrush(neckShader), size = size)
+                    drawRect(brush = neckBrush, size = size)
                 }
             }
         }
@@ -2884,7 +2888,7 @@ fun MorphingLiquidGlassMenu(
                     translationX = (4f * (1f - p)).dp.toPx()
                     translationY = (-8f * (1f - p)).dp.toPx()
                     alpha = (p / 0.20f).coerceIn(0f, 1f)
-                    shape = RoundedCornerShape((26f + 22f * (1f - p)).dp)
+                    shape = menuShape
                     clip = true
                 }
                 .width(menuWidth)
@@ -2936,7 +2940,7 @@ fun LiquidMetaballUpwardMenu(
     menuContent: @Composable ColumnScope.() -> Unit,
     triggerPill: @Composable () -> Unit
 ) {
-    val morph by animateFloatAsState(
+    val morphState = animateFloatAsState(
         targetValue = if (expanded) 1f else 0f,
         animationSpec = if (expanded) {
             spring(dampingRatio = 0.80f, stiffness = 190f)
@@ -2945,45 +2949,52 @@ fun LiquidMetaballUpwardMenu(
         },
         label = "ios26GpuOcrMenu"
     )
-    val clampedP = morph.coerceIn(0f, 1f)
-    val showMenu = expanded || clampedP > 0.005f
-    val shape = RoundedCornerShape(22.dp)
+    val latestExpanded = rememberUpdatedState(expanded)
+    val showMenu by remember {
+        derivedStateOf { latestExpanded.value || morphState.value > 0.005f }
+    }
+    val shape = remember { RoundedCornerShape(22.dp) }
     val gapDp = 12.dp
     val density = LocalDensity.current
     val pullPx = with(density) { 24.dp.toPx() }
     val maxTugPx = with(density) { 4.5.dp.toPx() }
-    val (pillOffsetY, pillSx, pillSy) = computeLiquidButtonFeedback(morph, expanding = expanded, maxTugPx = maxTugPx, direction = -1f)
 
     val neckShader = remember {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             runCatching { RuntimeShader(LIQUID_NECK_BRIDGE_AGSL) }.getOrNull()
         } else null
     }
-
-    val midPulse = sin(clampedP * kotlin.math.PI.toFloat())
-    val overshoot = (morph - 1f).coerceIn(-0.08f, 0.08f)
-    val baseScale = (0.36f + 0.64f * morph).coerceAtLeast(0.32f)
-    val sx = baseScale * (1f - 0.045f * midPulse - overshoot * 0.14f)
-    val sy = baseScale * (1f + 0.055f * midPulse + overshoot * 0.16f)
-    val ty = pullPx * (1f - clampedP)
-    val menuAlpha = if (expanded) {
-        (clampedP / 0.28f).coerceIn(0f, 1f)
-    } else {
-        ((clampedP - 0.06f) / 0.34f).coerceIn(0f, 1f)
-    }
+    val neckBrush = remember(neckShader) { neckShader?.let { ShaderBrush(it) } }
 
     Box(
         modifier = modifier,
         contentAlignment = Alignment.BottomCenter
     ) {
-        // Ultra-lightweight GPU Liquid Meniscus Neck bridging bottom OCR pill <-> bottom edge of separating menu!
-        if (neckShader != null && clampedP in 0.04f..0.76f) {
+        // Ultra-lightweight GPU Liquid Meniscus Neck (100% draw-phase read -> ZERO per-frame recompositions!)
+        if (neckShader != null && neckBrush != null && showMenu) {
             Canvas(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .width(menuWidth)
                     .height(pillHeight + gapDp + 34.dp)
             ) {
+                val morph = morphState.value
+                val clampedP = morph.coerceIn(0f, 1f)
+                if (clampedP !in 0.04f..0.76f) return@Canvas
+
+                val exp = latestExpanded.value
+                val (pillOffsetY, pillSx, pillSy) = computeLiquidButtonFeedback(morph, expanding = exp, maxTugPx = maxTugPx, direction = -1f)
+                val midPulse = sin(clampedP * kotlin.math.PI.toFloat())
+                val overshoot = (morph - 1f).coerceIn(-0.08f, 0.08f)
+                val baseScale = (0.36f + 0.64f * morph).coerceAtLeast(0.32f)
+                val sx = baseScale * (1f - 0.045f * midPulse - overshoot * 0.14f)
+                val ty = pullPx * (1f - clampedP)
+                val menuAlpha = if (exp) {
+                    (clampedP / 0.28f).coerceIn(0f, 1f)
+                } else {
+                    ((clampedP - 0.06f) / 0.34f).coerceIn(0f, 1f)
+                }
+
                 val pillH = pillHeight.toPx()
                 val gapPx = gapDp.toPx()
                 val w = size.width
@@ -3020,7 +3031,7 @@ fun LiquidMetaballUpwardMenu(
                     neckShader.setFloatUniform("smoothK", kPx)
                     neckShader.setFloatUniform("alphaScale", neckAlpha)
                     neckShader.setFloatUniform("isDark", if (darkOverride) 1f else 0f)
-                    drawRect(brush = ShaderBrush(neckShader), size = size)
+                    drawRect(brush = neckBrush, size = size)
                 }
             }
         }
@@ -3034,6 +3045,19 @@ fun LiquidMetaballUpwardMenu(
                     modifier = Modifier
                         .width(menuWidth)
                         .graphicsLayer {
+                            val morph = morphState.value
+                            val clampedP = morph.coerceIn(0f, 1f)
+                            val midPulse = sin(clampedP * kotlin.math.PI.toFloat())
+                            val overshoot = (morph - 1f).coerceIn(-0.08f, 0.08f)
+                            val baseScale = (0.36f + 0.64f * morph).coerceAtLeast(0.32f)
+                            val sx = baseScale * (1f - 0.045f * midPulse - overshoot * 0.14f)
+                            val sy = baseScale * (1f + 0.055f * midPulse + overshoot * 0.16f)
+                            val ty = pullPx * (1f - clampedP)
+                            val menuAlpha = if (latestExpanded.value) {
+                                (clampedP / 0.28f).coerceIn(0f, 1f)
+                            } else {
+                                ((clampedP - 0.06f) / 0.34f).coerceIn(0f, 1f)
+                            }
                             alpha = menuAlpha
                             scaleX = sx
                             scaleY = sy
