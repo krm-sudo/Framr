@@ -44,7 +44,7 @@ enum class AiSrModel(
         sizeLabel = "5 MB",
         sha256 = "1940a93ee08283a0a7286183186357b1688fe9fa8ede74604b424586aaddf112",
         nativeScale = 4,
-        tileSize = 256,
+        tileSize = 384,
         maxNeuralInEdge = 1280
     )
 }
