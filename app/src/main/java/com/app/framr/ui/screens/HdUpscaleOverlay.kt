@@ -116,46 +116,127 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
- * Ultra-lightweight pure-white luminous scan/shimmer veil (zero-lag Compose Canvas, no AGSL blur).
- * Mimics clean OCR scan / Gemini white image-generation shimmer and runs ONLY during HD processing.
+ * ChatGPT / OpenAI-style Halftone Dot-Matrix Wave overlay (reference 308011.mp4).
+ * Pure Compose Canvas (zero per-frame allocations, 120fps):
+ * - Uniform halftone dot grid over dimmed photo preview.
+ * - Dual organic Gaussian spotlight waves glide across the grid, smoothly growing dot radius
+ *   (1.05.dp -> 4.1.dp) and brightening from dim slate-indigo to luminous periwinkle-white.
  */
 @Composable
-private fun LightWhiteScanOverlay(modifier: Modifier = Modifier) {
-    val transition = rememberInfiniteTransition(label = "hdWhiteScan")
-    val sweep by transition.animateFloat(
-        initialValue = -0.35f,
-        targetValue = 1.35f,
+private fun AiDotMatrixWaveOverlay(
+    progressPercent: Int,
+    modifier: Modifier = Modifier
+) {
+    val transition = rememberInfiniteTransition(label = "aiDotMatrixWave")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2.0 * PI).toFloat(),
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1550, easing = LinearEasing),
+            animation = tween(durationMillis = 3800, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
-        label = "hdWhiteSweep"
+        label = "aiDotPhase"
     )
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        if (w <= 1f || h <= 1f) return@Canvas
-        // Soft pure-white frost veil
-        drawRect(color = Color.White.copy(alpha = 0.14f))
-        // Clean diagonal pure-white light sweep
-        val band = w * 0.42f
-        val center = sweep * (w + h * 0.35f)
-        drawRect(
-            brush = Brush.linearGradient(
-                colors = listOf(
-                    Color.Transparent,
-                    Color.White.copy(alpha = 0.22f),
-                    Color.White.copy(alpha = 0.48f),
-                    Color.White.copy(alpha = 0.22f),
-                    Color.Transparent
-                ),
-                start = Offset(center - band, 0f),
-                end = Offset(center + band, h * 0.45f)
+    val dimColor = Color(0xFF5A688A)
+    val midColor = Color(0xFF96AEFF)
+    val peakColor = Color(0xFFEAF0FF)
+
+    Box(modifier = modifier) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            if (w <= 1f || h <= 1f) return@Canvas
+
+            // Dark translucent veil so the halftone dot matrix pops crisply over the photo
+            drawRect(color = Color.Black.copy(alpha = 0.58f))
+
+            val spacing = 13.dp.toPx().coerceAtLeast(18f)
+            val minR = 1.05.dp.toPx()
+            val maxR = 4.15.dp.toPx()
+
+            val cols = (w / spacing).toInt().coerceAtLeast(1)
+            val rows = (h / spacing).toInt().coerceAtLeast(1)
+            val startX = (w - (cols - 1) * spacing) * 0.5f
+            val startY = (h - (rows - 1) * spacing) * 0.5f
+
+            // Two smooth orbiting Gaussian spotlight waves (organic Lissajous sweep)
+            val t = phase.toDouble()
+            val cx1 = 0.50f + 0.34f * cos(t).toFloat()
+            val cy1 = 0.50f + 0.30f * sin(t * 1.0 + 0.6).toFloat()
+            val cx2 = 0.50f - 0.28f * sin(t * 1.0).toFloat()
+            val cy2 = 0.50f + 0.26f * cos(t * 1.0 + 1.1).toFloat()
+
+            val invW = 1f / w
+            val invH = 1f / h
+
+            for (r in 0 until rows) {
+                val y = startY + r * spacing
+                val ny = y * invH
+                val dy1 = ny - cy1
+                val dy2 = ny - cy2
+                val dy1Sq = dy1 * dy1
+                val dy2Sq = dy2 * dy2
+                for (c in 0 until cols) {
+                    val x = startX + c * spacing
+                    val nx = x * invW
+                    val dx1 = nx - cx1
+                    val dx2 = nx - cx2
+                    val d1Sq = dx1 * dx1 + dy1Sq
+                    val d2Sq = dx2 * dx2 + dy2Sq
+
+                    val w1 = exp((-d1Sq / 0.115f).toDouble()).toFloat()
+                    val w2 = 0.58f * exp((-d2Sq / 0.145f).toDouble()).toFloat()
+                    val intensity = (w1 + w2).coerceIn(0f, 1f)
+                    val shaped = intensity * intensity * (3f - 2f * intensity) // smoothstep
+
+                    val radius = minR + (maxR - minR) * shaped
+                    val alpha = 0.18f + 0.80f * shaped
+                    val dotColor = when {
+                        shaped < 0.5f -> androidx.compose.ui.graphics.lerp(dimColor, midColor, shaped * 2f)
+                        else -> androidx.compose.ui.graphics.lerp(midColor, peakColor, (shaped - 0.5f) * 2f)
+                    }.copy(alpha = alpha)
+
+                    if (shaped > 0.62f) {
+                        drawCircle(
+                            color = midColor.copy(alpha = (shaped - 0.62f) * 0.42f),
+                            radius = radius * 1.65f,
+                            center = Offset(x, y)
+                        )
+                    }
+                    drawCircle(
+                        color = dotColor,
+                        radius = radius,
+                        center = Offset(x, y)
+                    )
+                }
+            }
+        }
+
+        // Sleek bottom-right percentage pill matching 308011.mp4 ("40%" -> "91%")
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(14.dp)
+                .clip(CircleShape)
+                .background(Color(0xFF28282E).copy(alpha = 0.88f))
+                .border(0.6.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                .padding(horizontal = 14.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "${progressPercent.coerceIn(0, 100)}%",
+                color = Color.White,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.SemiBold
             )
-        )
+        }
     }
 }
 
@@ -489,17 +570,10 @@ fun HdUpscaleOverlay(
                                     exit = fadeOut(tween(300)),
                                     modifier = Modifier.fillMaxSize()
                                 ) {
-                                    Box(
-                                        modifier = Modifier.fillMaxSize(),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        LightWhiteScanOverlay(modifier = Modifier.fillMaxSize())
-                                        ModernAiLoader(
-                                            size = 48.dp,
-                                            color = Color.White,
-                                            showStar = true
-                                        )
-                                    }
+                                    AiDotMatrixWaveOverlay(
+                                        progressPercent = progressPercent,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
                                 }
                             }
                         }
