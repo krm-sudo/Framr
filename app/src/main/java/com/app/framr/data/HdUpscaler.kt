@@ -53,32 +53,32 @@ enum class HdPreset(
     SOFT(
         labelId = "Halus",
         labelEn = "Soft",
-        denoiseStrength = 0.40f,
-        sharpAmount = 0.52f,
-        clarityAmount = 0.14f,
-        sharpThreshold = 4,
-        saturationBoost = 1.02f,
-        detailRestore = 0.26f
+        denoiseStrength = 0.36f,
+        sharpAmount = 0.22f,
+        clarityAmount = 0.06f,
+        sharpThreshold = 5,
+        saturationBoost = 1.01f,
+        detailRestore = 0.0f
     ),
     BALANCED(
         labelId = "Seimbang",
         labelEn = "Balanced",
-        denoiseStrength = 0.24f,
-        sharpAmount = 0.86f,
-        clarityAmount = 0.24f,
-        sharpThreshold = 2,
-        saturationBoost = 1.04f,
-        detailRestore = 0.42f
+        denoiseStrength = 0.22f,
+        sharpAmount = 0.36f,
+        clarityAmount = 0.10f,
+        sharpThreshold = 4,
+        saturationBoost = 1.02f,
+        detailRestore = 0.08f
     ),
     CRISP(
         labelId = "Tajam",
         labelEn = "Crisp",
-        denoiseStrength = 0.12f,
-        sharpAmount = 1.15f,
-        clarityAmount = 0.34f,
-        sharpThreshold = 1,
-        saturationBoost = 1.06f,
-        detailRestore = 0.56f
+        denoiseStrength = 0.14f,
+        sharpAmount = 0.50f,
+        clarityAmount = 0.16f,
+        sharpThreshold = 3,
+        saturationBoost = 1.03f,
+        detailRestore = 0.14f
     )
 }
 
@@ -629,7 +629,9 @@ object HdUpscaler {
                             origTemp[yp1 + x] * 4f +
                             origTemp[yp2 + x]
                         ) * 0.0625f
-                        val hf = (origLuma[y0 + x] - origBlur).coerceIn(-20f, 20f)
+                        val rawHf = origLuma[y0 + x] - origBlur
+                        // Ignore low-amplitude JPEG compression grain so Real-ESRGAN stays clean & artifact-free
+                        val hf = if (abs(rawHf) < 2.5f) 0f else rawHf.coerceIn(-14f, 14f)
                         var delta = hf * restoreStrength
 
                         if (crispFinish) {
@@ -640,8 +642,9 @@ object HdUpscaler {
                                 neuralTemp[yp1 + x] * 4f +
                                 neuralTemp[yp2 + x]
                             ) * 0.0625f
-                            val nHf = (neuralLuma[y0 + x] - nBlur).coerceIn(-24f, 24f)
-                            delta += nHf * 0.22f
+                            val rawNHf = neuralLuma[y0 + x] - nBlur
+                            val nHf = if (abs(rawNHf) < 2.5f) 0f else rawNHf.coerceIn(-12f, 12f)
+                            delta += nHf * 0.07f
                         }
 
                         val px = neuralPx[y0 + x]

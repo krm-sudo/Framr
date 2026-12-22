@@ -104,6 +104,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.unit.Dp
@@ -2616,8 +2617,25 @@ fun FramrShareTabScreen(
 
                             Spacer(Modifier.height(12.dp))
 
-                            // FrDrop Mode Standby toggle: ON = receive on all pages via Dynamic Island; OFF = only on FrDrop tab
+                            // FrDrop Mode Standby toggle: enabled ONLY when all connection permissions are green
+                            val standbyAvailable = readiness.isReady
+                            val effectiveStandby = standbyEnabled && standbyAvailable
                             val standbyInteraction = remember { MutableInteractionSource() }
+                            val standbyBadgeShape = RoundedCornerShape(10.dp)
+                            val standbyBadgeBrush = when {
+                                !standbyAvailable -> Brush.linearGradient(
+                                    listOf(Color(0xFF48484A), Color(0xFF2C2C2E))
+                                )
+                                effectiveStandby -> Brush.linearGradient(
+                                    listOf(Color(0xFF34C759), Color(0xFF00C7BE))
+                                )
+                                else -> Brush.linearGradient(
+                                    listOf(Color(0xFF5E5CE6), Color(0xFF0A84FF))
+                                )
+                            }
+                            val standbyRimBrush = Brush.linearGradient(
+                                listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.08f))
+                            )
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -2625,53 +2643,70 @@ fun FramrShareTabScreen(
                                     .background(groupBg)
                                     .border(0.5.dp, cardBorder, RoundedCornerShape(22.dp))
                                     .clickable(
+                                        enabled = standbyAvailable,
                                         interactionSource = standbyInteraction,
                                         indication = null
                                     ) {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onToggleStandby(!standbyEnabled)
+                                        onToggleStandby(!effectiveStandby)
                                     }
+                                    .alpha(if (standbyAvailable) 1f else 0.48f)
                                     .padding(horizontal = 16.dp, vertical = 13.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
+                                // iOS 26 Beta luminous squircle icon badge with SF-Symbol concentric standby waves
                                 Box(
                                     modifier = Modifier
                                         .size(34.dp)
-                                        .clip(CircleShape)
-                                        .background(if (standbyEnabled) ShareGreen else ShareBlue.copy(alpha = 0.22f)),
+                                        .clip(standbyBadgeShape)
+                                        .background(standbyBadgeBrush)
+                                        .border(0.8.dp, standbyRimBrush, standbyBadgeShape),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.WifiTethering,
-                                        contentDescription = null,
-                                        tint = if (standbyEnabled) Color.White else ShareBlue,
-                                        modifier = Modifier.size(18.dp)
-                                    )
+                                    Canvas(modifier = Modifier.size(19.dp)) {
+                                        val cx = size.width * 0.5f
+                                        val cy = size.height * 0.54f
+                                        val sw = 1.9.dp.toPx()
+                                        val outerR = size.minDimension * 0.44f
+                                        val innerR = size.minDimension * 0.27f
+                                        drawArc(
+                                            color = Color.White,
+                                            startAngle = 145f,
+                                            sweepAngle = 250f,
+                                            useCenter = false,
+                                            topLeft = Offset(cx - outerR, cy - outerR),
+                                            size = androidx.compose.ui.geometry.Size(outerR * 2f, outerR * 2f),
+                                            style = Stroke(width = sw, cap = StrokeCap.Round)
+                                        )
+                                        drawArc(
+                                            color = Color.White.copy(alpha = 0.90f),
+                                            startAngle = 152f,
+                                            sweepAngle = 236f,
+                                            useCenter = false,
+                                            topLeft = Offset(cx - innerR, cy - innerR),
+                                            size = androidx.compose.ui.geometry.Size(innerR * 2f, innerR * 2f),
+                                            style = Stroke(width = sw * 0.92f, cap = StrokeCap.Round)
+                                        )
+                                        drawCircle(
+                                            color = Color.White,
+                                            radius = 2.1.dp.toPx(),
+                                            center = Offset(cx, cy)
+                                        )
+                                    }
                                 }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = if (isId) "Mode Standby" else "Standby Mode",
-                                        color = onBg,
-                                        fontSize = 15.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1
-                                    )
-                                    Text(
-                                        text = if (standbyEnabled) {
-                                            if (isId) "Aktif menerima di semua halaman" else "Receive on all pages"
-                                        } else {
-                                            if (isId) "Hanya aktif di halaman FrDrop" else "Active only on FrDrop tab"
-                                        },
-                                        color = muted,
-                                        fontSize = 12.5.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
+                                Text(
+                                    text = if (isId) "Mode Standby" else "Standby Mode",
+                                    color = onBg,
+                                    fontSize = 15.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    modifier = Modifier.weight(1f)
+                                )
                                 BouncyIosToggle(
-                                    checked = standbyEnabled,
-                                    onCheckedChange = { onToggleStandby(it) },
+                                    checked = effectiveStandby,
+                                    enabled = standbyAvailable,
+                                    onCheckedChange = { if (standbyAvailable) onToggleStandby(it) },
                                     interactionSource = standbyInteraction
                                 )
                             }

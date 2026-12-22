@@ -44,7 +44,7 @@ enum class AiSrModel(
         sizeLabel = "5 MB",
         sha256 = "1940a93ee08283a0a7286183186357b1688fe9fa8ede74604b424586aaddf112",
         nativeScale = 4,
-        tileSize = 352,
+        tileSize = 256,
         maxNeuralInEdge = 1280
     )
 }
@@ -258,7 +258,7 @@ object RealEsrganEngine {
 
         val outBitmap = Bitmap.createBitmap(rawOutW, rawOutH, Bitmap.Config.ARGB_8888)
         val tileSize = model.tileSize
-        val tilePad = 10
+        val tilePad = 8
         val tilesX = ceil(inW.toDouble() / tileSize).toInt()
         val tilesY = ceil(inH.toDouble() / tileSize).toInt()
         val totalTiles = tilesX * tilesY
