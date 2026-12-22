@@ -186,6 +186,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.ui.PlayerView
 import coil.request.CachePolicy
 import coil.request.ImageRequest
@@ -2372,6 +2373,7 @@ private fun CustomGlassVideoPlayer(
     var lastSeekTotalSec by remember(item.uri) { mutableIntStateOf(0) }
     var seekStreakNonce by remember(item.uri) { mutableIntStateOf(0) }
     var firstFrameRendered by remember(item.uri) { mutableStateOf(false) }
+    var useSoftwareDecoder by remember(item.uri) { mutableStateOf(false) }
     var playerViewRef by remember(item.uri) { mutableStateOf<PlayerView?>(null) }
 
     val videoHazeState = remember { HazeState() }
@@ -2382,12 +2384,34 @@ private fun CustomGlassVideoPlayer(
 
     // ONLY allocate & hold a hardware ExoPlayer when this video is the active page!
     // Prevents Android MediaCodec pool exhaustion (black screen on high-res 4K / long videos).
-    val player: ExoPlayer? = remember(item.uri, isActivePage) {
+    val player: ExoPlayer? = remember(item.uri, isActivePage, useSoftwareDecoder) {
         if (!isActivePage) {
             null
         } else {
             val renderersFactory = DefaultRenderersFactory(context)
                 .setEnableDecoderFallback(true)
+                .apply {
+                    if (useSoftwareDecoder) {
+                        setMediaCodecSelector(
+                            MediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
+                                val all = MediaCodecSelector.DEFAULT.getDecoderInfos(
+                                    mimeType,
+                                    requiresSecureDecoder,
+                                    requiresTunnelingDecoder
+                                )
+                                if (mimeType.startsWith("video/")) {
+                                    all.sortedByDescending { info ->
+                                        info.softwareOnly ||
+                                            info.name.startsWith("c2.android.", ignoreCase = true) ||
+                                            info.name.startsWith("OMX.google.", ignoreCase = true)
+                                    }
+                                } else {
+                                    all
+                                }
+                            }
+                        )
+                    }
+                }
             val audioAttrs = AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA)
                 .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
@@ -2448,6 +2472,15 @@ private fun CustomGlassVideoPlayer(
         }
     }
 
+    // Watchdog for Qualcomm/OEM hardware HEVC decoders that hang silently with 0 rendered frames on TextureView
+    LaunchedEffect(player, isActivePage, useSoftwareDecoder) {
+        if (player == null || !isActivePage || useSoftwareDecoder) return@LaunchedEffect
+        delay(1600L)
+        if (!firstFrameRendered && !useSoftwareDecoder) {
+            useSoftwareDecoder = true
+        }
+    }
+
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, player) {
         if (player == null) {
@@ -2460,15 +2493,20 @@ private fun CustomGlassVideoPlayer(
                     errorRetryCount = 0
                 }
                 override fun onPlayerError(error: PlaybackException) {
-                    // Auto-recover if hardware codec was revoked or hiccuped during app switch / seek
-                    if (errorRetryCount < 2) {
+                    // If hardware decoder failed (common on HEVC/hvc1 over TextureView), switch immediately to software decoder
+                    if (!useSoftwareDecoder) {
+                        useSoftwareDecoder = true
+                        return
+                    }
+                    // Otherwise retry once cleanly while preserving playback intent
+                    if (errorRetryCount < 1) {
                         errorRetryCount++
                         val resumeAt = savedPositionMs.coerceAtLeast(0L)
                         player.stop()
                         player.setMediaItem(ExoMediaItem.fromUri(item.uri))
                         if (resumeAt > 0L) player.seekTo(resumeAt)
                         player.prepare()
-                        player.playWhenReady = false
+                        player.playWhenReady = true
                     }
                 }
             }
