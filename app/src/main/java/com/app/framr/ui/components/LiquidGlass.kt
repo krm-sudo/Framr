@@ -1562,7 +1562,7 @@ fun FloatingGlassDock(
     val iosBlue = if (isDark) Color(0xFF0A84FF) else Color(0xFF007AFF)
     val glassContentColor = if (isDark) Color.White else Color.Black
     val indicatorColor = if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f)
-    val surfaceTintColor = if (isDark) Color.Black.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.18f)
+    val surfaceTintColor = if (isDark) Color.Black.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.10f)
 
     val useRealGlass = liquidGlassEnabled && !reduceDynamicBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     val pill = remember { GlassPillMotion(scope, selectedIndex) }
@@ -1827,7 +1827,7 @@ fun FloatingGlassDock(
                     }
                     tabs.forEachIndexed { idx, tab ->
                         val isSelected = idx == activeVisualIndex
-                        val tint = if (isSelected) iosBlue else glassContentColor.copy(alpha = if (isDark) 0.92f else 0.88f)
+                        val tint = if (isSelected) iosBlue else if (isDark) Color(0xFFD1D1D6).copy(alpha = 0.80f) else Color(0xFF48484A).copy(alpha = 0.78f)
                         val iconScale by animateFloatAsState(
                             targetValue = if (isSelected && !reduceAnimation) 1.06f else 1f,
                             animationSpec = spring(dampingRatio = 0.74f, stiffness = 560f),
@@ -1874,13 +1874,6 @@ fun FloatingGlassDock(
                                 fontSize = 10.5.sp,
                                 letterSpacing = 0.2.sp,
                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                style = androidx.compose.ui.text.TextStyle(
-                                    shadow = androidx.compose.ui.graphics.Shadow(
-                                        color = if (isDark) Color.Black.copy(alpha = 0.52f) else Color.White.copy(alpha = 0.62f),
-                                        offset = Offset(0f, 1f),
-                                        blurRadius = 4f
-                                    )
-                                ),
                                 maxLines = 1,
                                 softWrap = false
                             )
