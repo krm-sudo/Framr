@@ -41,6 +41,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +52,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -279,33 +281,7 @@ fun IosShareSheetOverlay(
                                 indication = null,
                                 onClick = {}
                             )
-                            .pointerInput(Unit) {
-                                detectVerticalDragGestures(
-                                    onDragEnd = {
-                                        scope.launch {
-                                            if (dragOffsetY.value > 180f) {
-                                                onDismiss()
-                                            } else {
-                                                dragOffsetY.animateTo(
-                                                    0f,
-                                                    spring(dampingRatio = 0.76f, stiffness = 230f)
-                                                )
-                                            }
-                                        }
-                                    },
-                                    onDragCancel = {
-                                        scope.launch {
-                                            dragOffsetY.animateTo(0f, spring(dampingRatio = 0.76f, stiffness = 230f))
-                                        }
-                                    },
-                                    onVerticalDrag = { _, dragAmount ->
-                                        scope.launch {
-                                            val next = (dragOffsetY.value + dragAmount).coerceAtLeast(0f)
-                                            dragOffsetY.snapTo(next)
-                                        }
-                                    }
-                                )
-                            }
+
                     ) {
                         // Subtle clean frosted hairline around the floating sheet
                         Canvas(modifier = Modifier.matchParentSize()) {
@@ -356,7 +332,35 @@ fun IosShareSheetOverlay(
                                     onBack = { showOptionsPage = false }
                                 )
                             } else {
+                                val headerDismissModifier = Modifier.pointerInput(Unit) {
+                                    detectVerticalDragGestures(
+                                        onDragEnd = {
+                                            scope.launch {
+                                                if (dragOffsetY.value > 160f) {
+                                                    onDismiss()
+                                                } else {
+                                                    dragOffsetY.animateTo(
+                                                        0f,
+                                                        spring(dampingRatio = 0.76f, stiffness = 230f)
+                                                    )
+                                                }
+                                            }
+                                        },
+                                        onDragCancel = {
+                                            scope.launch {
+                                                dragOffsetY.animateTo(0f, spring(dampingRatio = 0.76f, stiffness = 230f))
+                                            }
+                                        },
+                                        onVerticalDrag = { _, dragAmount ->
+                                            scope.launch {
+                                                val next = (dragOffsetY.value + dragAmount).coerceAtLeast(0f)
+                                                dragOffsetY.snapTo(next)
+                                            }
+                                        }
+                                    )
+                                }
                                 MainPhotosShareContent(
+                                    headerDismissModifier = headerDismissModifier,
                                     isDark = isDark,
                                     isId = isId,
                                     onBg = onBg,
@@ -488,6 +492,7 @@ fun IosShareSheetOverlay(
 
 @Composable
 private fun MainPhotosShareContent(
+    headerDismissModifier: Modifier = Modifier,
     isDark: Boolean,
     isId: Boolean,
     onBg: Color,
@@ -541,21 +546,25 @@ private fun MainPhotosShareContent(
             .verticalScroll(rememberScrollState())
             .padding(top = 20.dp, bottom = 22.dp)
     ) {
-        // 1. Apple Photos iOS 26 Header
+        // 1. Apple Photos iOS 26 Header (drag down here to dismiss; never fights horizontal rows)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .then(headerDismissModifier)
                 .padding(horizontal = 20.dp),
             verticalAlignment = Alignment.Top
         ) {
             if (primaryItem != null) {
-                AsyncImage(
-                    model = ImageRequest.Builder(context)
+                val headerThumbReq = remember(primaryItem.uri) {
+                    ImageRequest.Builder(context)
                         .data(primaryItem.uri)
                         .size(180)
                         .precision(Precision.INEXACT)
-                        .crossfade(120)
-                        .build(),
+                        .crossfade(false)
+                        .build()
+                }
+                AsyncImage(
+                    model = headerThumbReq,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
@@ -672,13 +681,16 @@ private fun MainPhotosShareContent(
                             .background(if (isDark) Color(0xFF26262A) else Color(0xFFE5E5EA))
                             .clickable { onToggleSelect(item) }
                     ) {
-                        AsyncImage(
-                            model = ImageRequest.Builder(context)
+                        val carouselReq = remember(item.uri) {
+                            ImageRequest.Builder(context)
                                 .data(item.uri)
                                 .size(640)
                                 .precision(Precision.INEXACT)
-                                .crossfade(120)
-                                .build(),
+                                .crossfade(false)
+                                .build()
+                        }
+                        AsyncImage(
+                            model = carouselReq,
                             contentDescription = item.displayName,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
@@ -717,73 +729,58 @@ private fun MainPhotosShareContent(
 
         Spacer(Modifier.height(26.dp))
 
-        // 3. Large Real Apple iOS 26 App Icons Row (fixed 104dp height = zero vertical jump on horizontal scroll!)
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 20.dp),
+        // 3. Large Real Apple iOS 26 App Icons Row (pre-composed 120fps horizontalScroll = zero mid-scroll PNG decode jank!)
+        val appRowScrollState = rememberScrollState()
+        Row(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.Top,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(104.dp)
+                .horizontalScroll(appRowScrollState)
+                .padding(horizontal = 20.dp)
         ) {
-            items(
-                items = shareTargets,
-                key = { "${it.app.name}_${it.packageName}" }
-            ) { target ->
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .width(78.dp)
-                        .height(104.dp)
-                        .animateItem(
-                            fadeInSpec = null,
-                            fadeOutSpec = null,
-                            placementSpec = spring(
-                                dampingRatio = 0.82f,
-                                stiffness = 280f
-                            )
-                        )
-                ) {
-                    Box(
+            shareTargets.forEach { target ->
+                key("${target.app.name}_${target.packageName}") {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable(onClick = { onTapAppTarget(target) })
+                            .width(78.dp)
+                            .height(104.dp)
                     ) {
-                        Ios27SocialAppIcon(
-                            app = target.app,
-                            size = 66.dp
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable(onClick = { onTapAppTarget(target) })
+                        ) {
+                            Ios27SocialAppIcon(
+                                app = target.app,
+                                size = 66.dp
+                            )
+                        }
+                        Spacer(Modifier.height(7.dp))
+                        Text(
+                            text = target.label,
+                            color = onBg.copy(alpha = if (isSharingBusy) 0.45f else 0.92f),
+                            fontSize = 11.5.sp,
+                            lineHeight = 13.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            minLines = 2,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center
                         )
                     }
-                    Spacer(Modifier.height(7.dp))
-                    Text(
-                        text = target.label,
-                        color = onBg.copy(alpha = if (isSharingBusy) 0.45f else 0.92f),
-                        fontSize = 11.5.sp,
-                        lineHeight = 13.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        minLines = 2,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center
-                    )
                 }
             }
 
             // Trailing "Lainnya" (•••) tile matching Apple Photos iOS 26
-            item(key = "more_apps_tile") {
+            key("more_apps_tile") {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
                         .width(78.dp)
                         .height(104.dp)
-                        .animateItem(
-                            fadeInSpec = null,
-                            fadeOutSpec = null,
-                            placementSpec = spring(
-                                dampingRatio = 0.82f,
-                                stiffness = 280f
-                            )
-                        )
                 ) {
                     Box(
                         modifier = Modifier
