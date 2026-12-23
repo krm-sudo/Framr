@@ -21,6 +21,7 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -31,12 +32,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -53,6 +57,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -80,6 +85,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -94,6 +100,7 @@ import com.app.framr.ui.components.GlassCircleButton
 import com.app.framr.ui.components.Ios27MoreAppIcon
 import com.app.framr.ui.components.Ios27SocialAppIcon
 import com.app.framr.ui.components.IosIcons
+import com.app.framr.ui.components.LocalLiquidBackdrop
 import com.app.framr.ui.components.liquidElasticInteractive
 import com.app.framr.ui.components.liquidGlass
 import com.app.framr.ui.i18n.LocalStrings
@@ -103,12 +110,12 @@ private val ShareIosBlue = Color(0xFF0A84FF)
 private val ShareIosGreen = Color(0xFF34C759)
 
 /**
- * Authentic Apple Photos iOS 26 / iOS 27 Floating Liquid Glass Share Sheet:
- * - Floating inset rounded container (10.dp horizontal/bottom margins, 36.dp corners)
- * - Apple Photos header: thumbnail + selection title + live Location status + Liquid Glass "Opsi >" pill + monochrome GlassCircleButton Close (×)
- * - Clean swipeable photo carousel without outer blue border (blue circular checkmark badge only)
- * - Horizontal row of Quick Share + auto-detected installed social media apps rendered with 4-layer iOS 27 Liquid Glass icons + "Lainnya" (•••)
- * - Bottom 4-button monochrome Liquid Glass circular action row (Salin, Favorit, Album, Brankas)
+ * Authentic Apple Photos iOS 26 Tall Frosted Share Sheet:
+ * - Isolated from LocalLiquidBackdrop so underlying photos never bleed/refract silhouettes into sheet buttons
+ * - Crisp frosted Apple sheet rising generously upward (~82% height like iOS 26 Photos)
+ * - Tall, prominent swipeable photo carousel (~214dp x 272dp) with blue checkmark badge
+ * - Large 66dp real Apple iOS 26 app icons row (Quick Share + installed apps + Lainnya)
+ * - Large 64dp clean frosted neutral gray circular quick-action buttons (Salin, Favorit, Album, Brankas)
  */
 @Composable
 fun IosShareSheetOverlay(
@@ -197,254 +204,263 @@ fun IosShareSheetOverlay(
         }
     }
 
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(tween(180)),
-        exit = fadeOut(tween(150))
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = if (isDark) 0.46f else 0.28f))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = { onDismiss() }
-                ),
-            contentAlignment = Alignment.BottomCenter
+    // Isolate modal sheet from behind-screen LiquidBackdrop so buttons stay clean frosted neutral gray with ZERO photo silhouette bleed
+    CompositionLocalProvider(LocalLiquidBackdrop provides null) {
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(150))
         ) {
-            AnimatedVisibility(
-                visible = visible,
-                enter = slideInVertically(
-                    animationSpec = spring(
-                        dampingRatio = 0.86f,
-                        stiffness = Spring.StiffnessMediumLow
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = if (isDark) 0.54f else 0.34f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = { onDismiss() }
                     ),
-                    initialOffsetY = { it / 2 }
-                ) + fadeIn(tween(160)),
-                exit = slideOutVertically(
-                    animationSpec = tween(160),
-                    targetOffsetY = { it / 2 }
-                ) + fadeOut(tween(130))
+                contentAlignment = Alignment.BottomCenter
             ) {
-                val sheetShape = RoundedCornerShape(36.dp)
-                val sheetBg = if (isDark) {
-                    Color(0xFF1A1A1E).copy(alpha = 0.94f)
-                } else {
-                    Color(0xFFF6F6FA).copy(alpha = 0.95f)
-                }
-                val onBg = if (isDark) Color.White else Color(0xFF111113)
-                val muted = if (isDark) Color(0xFF98989F) else Color(0xFF6E6E73)
-                val dividerColor = if (isDark) {
-                    Color.White.copy(alpha = 0.08f)
-                } else {
-                    Color.Black.copy(alpha = 0.07f)
-                }
+                val carouselHeight = (maxHeight * 0.35f).coerceIn(220.dp, 290.dp)
+                val carouselWidth = (carouselHeight * 0.78f).coerceIn(176.dp, 226.dp)
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(horizontal = 10.dp, vertical = 10.dp)
-                        .graphicsLayer {
-                            translationY = dragOffsetY.value.coerceAtLeast(0f)
-                        }
-                        .shadow(
-                            elevation = if (isDark) 24.dp else 14.dp,
-                            shape = sheetShape,
-                            ambientColor = Color.Black.copy(alpha = if (isDark) 0.48f else 0.16f),
-                            spotColor = Color.Black.copy(alpha = if (isDark) 0.50f else 0.18f)
-                        )
-                        .clip(sheetShape)
-                        .background(sheetBg)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = {}
-                        )
-                        .pointerInput(Unit) {
-                            detectVerticalDragGestures(
-                                onDragEnd = {
-                                    scope.launch {
-                                        if (dragOffsetY.value > 180f) {
-                                            onDismiss()
-                                        } else {
-                                            dragOffsetY.animateTo(
-                                                0f,
-                                                spring(dampingRatio = 0.80f, stiffness = 420f)
-                                            )
-                                        }
-                                    }
-                                },
-                                onDragCancel = {
-                                    scope.launch {
-                                        dragOffsetY.animateTo(0f, spring(dampingRatio = 0.80f, stiffness = 420f))
-                                    }
-                                },
-                                onVerticalDrag = { _, dragAmount ->
-                                    scope.launch {
-                                        val next = (dragOffsetY.value + dragAmount).coerceAtLeast(0f)
-                                        dragOffsetY.snapTo(next)
-                                    }
-                                }
-                            )
-                        }
+                AnimatedVisibility(
+                    visible = visible,
+                    enter = slideInVertically(
+                        animationSpec = spring(
+                            dampingRatio = 0.76f,
+                            stiffness = 220f
+                        ),
+                        initialOffsetY = { (it * 0.72f).toInt() }
+                    ) + fadeIn(tween(200)),
+                    exit = slideOutVertically(
+                        animationSpec = tween(160),
+                        targetOffsetY = { it / 2 }
+                    ) + fadeOut(tween(130))
                 ) {
-                    // Subtle iOS 26/27 Liquid Glass specular rim around the floating sheet
-                    Canvas(modifier = Modifier.matchParentSize()) {
-                        val cr = 36.dp.toPx()
-                        drawRoundRect(
-                            brush = Brush.verticalGradient(
-                                colorStops = arrayOf(
-                                    0.00f to Color.White.copy(alpha = if (isDark) 0.22f else 0.72f),
-                                    0.18f to Color.White.copy(alpha = if (isDark) 0.06f else 0.24f),
-                                    0.85f to Color.White.copy(alpha = if (isDark) 0.04f else 0.12f),
-                                    1.00f to Color.White.copy(alpha = if (isDark) 0.12f else 0.30f)
-                                )
-                            ),
-                            topLeft = Offset(0.75f, 0.75f),
-                            size = Size(size.width - 1.5f, size.height - 1.5f),
-                            cornerRadius = CornerRadius(cr, cr),
-                            style = Stroke(width = 1.5f)
-                        )
+                    val sheetShape = RoundedCornerShape(38.dp)
+                    // Clean, solid-frosted Apple iOS 26 sheet (no thin see-through text bleed)
+                    val sheetBg = if (isDark) {
+                        Color(0xFF1C1C1E).copy(alpha = 0.98f)
+                    } else {
+                        Color(0xFFF5F5F7).copy(alpha = 0.98f)
+                    }
+                    val onBg = if (isDark) Color.White else Color(0xFF111113)
+                    val muted = if (isDark) Color(0xFF98989F) else Color(0xFF6E6E73)
+                    val dividerColor = if (isDark) {
+                        Color.White.copy(alpha = 0.09f)
+                    } else {
+                        Color.Black.copy(alpha = 0.07f)
                     }
 
-                    AnimatedContent(
-                        targetState = showOptionsPage,
-                        transitionSpec = {
-                            fadeIn(tween(150)) togetherWith fadeOut(tween(110))
-                        },
-                        label = "shareSheetMode"
-                    ) { inOptions ->
-                        if (inOptions) {
-                            ShareOptionsSubSheet(
-                                isDark = isDark,
-                                isId = isId,
-                                onBg = onBg,
-                                muted = muted,
-                                includeLocation = includeLocation,
-                                liquidGlassEnabled = liquidGlassEnabled,
-                                reduceDynamicBlur = reduceDynamicBlur,
-                                onToggleLocation = { includeLocation = it },
-                                onBack = { showOptionsPage = false }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .navigationBarsPadding()
+                            .padding(start = 10.dp, end = 10.dp, top = 16.dp, bottom = 10.dp)
+                            .graphicsLayer {
+                                translationY = dragOffsetY.value.coerceAtLeast(0f)
+                            }
+                            .shadow(
+                                elevation = if (isDark) 20.dp else 12.dp,
+                                shape = sheetShape,
+                                ambientColor = Color.Black.copy(alpha = if (isDark) 0.42f else 0.14f),
+                                spotColor = Color.Black.copy(alpha = if (isDark) 0.44f else 0.16f)
                             )
-                        } else {
-                            MainPhotosShareContent(
-                                isDark = isDark,
-                                isId = isId,
-                                onBg = onBg,
-                                muted = muted,
-                                dividerColor = dividerColor,
-                                selectedItems = selectedItems,
-                                orderedCarousel = orderedCarousel,
-                                selectedPaths = selectedPaths,
-                                includeLocation = includeLocation,
-                                shareTargets = shareTargets,
-                                isSharingBusy = isSharingBusy,
-                                liquidGlassEnabled = liquidGlassEnabled,
-                                reduceDynamicBlur = reduceDynamicBlur,
-                                onToggleSelect = { item ->
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    val next = selectedPaths.toMutableSet()
-                                    if (item.path in next) {
-                                        if (next.size > 1) next.remove(item.path)
-                                    } else {
-                                        next.add(item.path)
-                                    }
-                                    selectedPaths = next
-                                },
-                                onOpenOptions = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    showOptionsPage = true
-                                },
-                                onTapAppTarget = { target ->
-                                    if (isSharingBusy || selectedItems.isEmpty()) return@MainPhotosShareContent
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    isSharingBusy = true
-                                    scope.launch {
-                                        val ok = PrivacyShareHelper.shareToTarget(
-                                            context = context,
-                                            items = selectedItems,
-                                            stripMetadata = !includeLocation,
-                                            targetPackage = target.packageName,
-                                            targetActivity = target.activityName
-                                        )
-                                        isSharingBusy = false
-                                        if (ok) {
-                                            onDismiss()
-                                        } else {
-                                            Toast.makeText(
-                                                context,
-                                                if (isId) "Tidak dapat membuka ${target.label}" else "Unable to open ${target.label}",
-                                                Toast.LENGTH_SHORT
-                                            ).show()
+                            .clip(sheetShape)
+                            .background(sheetBg)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = {}
+                            )
+                            .pointerInput(Unit) {
+                                detectVerticalDragGestures(
+                                    onDragEnd = {
+                                        scope.launch {
+                                            if (dragOffsetY.value > 180f) {
+                                                onDismiss()
+                                            } else {
+                                                dragOffsetY.animateTo(
+                                                    0f,
+                                                    spring(dampingRatio = 0.76f, stiffness = 230f)
+                                                )
+                                            }
+                                        }
+                                    },
+                                    onDragCancel = {
+                                        scope.launch {
+                                            dragOffsetY.animateTo(0f, spring(dampingRatio = 0.76f, stiffness = 230f))
+                                        }
+                                    },
+                                    onVerticalDrag = { _, dragAmount ->
+                                        scope.launch {
+                                            val next = (dragOffsetY.value + dragAmount).coerceAtLeast(0f)
+                                            dragOffsetY.snapTo(next)
                                         }
                                     }
-                                },
-                                onTapMoreApps = {
-                                    if (isSharingBusy || selectedItems.isEmpty()) return@MainPhotosShareContent
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    if (!includeLocation) {
+                                )
+                            }
+                    ) {
+                        // Subtle clean frosted hairline around the floating sheet
+                        Canvas(modifier = Modifier.matchParentSize()) {
+                            val cr = 38.dp.toPx()
+                            drawRoundRect(
+                                brush = Brush.verticalGradient(
+                                    colorStops = arrayOf(
+                                        0.00f to Color.White.copy(alpha = if (isDark) 0.14f else 0.80f),
+                                        0.20f to Color.White.copy(alpha = if (isDark) 0.05f else 0.28f),
+                                        1.00f to Color.White.copy(alpha = if (isDark) 0.06f else 0.18f)
+                                    )
+                                ),
+                                topLeft = Offset(0.75f, 0.75f),
+                                size = Size(size.width - 1.5f, size.height - 1.5f),
+                                cornerRadius = CornerRadius(cr, cr),
+                                style = Stroke(width = 1.2f)
+                            )
+                        }
+
+                        AnimatedContent(
+                            targetState = showOptionsPage,
+                            transitionSpec = {
+                                fadeIn(tween(150)) togetherWith fadeOut(tween(110))
+                            },
+                            label = "shareSheetMode"
+                        ) { inOptions ->
+                            if (inOptions) {
+                                ShareOptionsSubSheet(
+                                    isDark = isDark,
+                                    isId = isId,
+                                    onBg = onBg,
+                                    muted = muted,
+                                    includeLocation = includeLocation,
+                                    liquidGlassEnabled = liquidGlassEnabled,
+                                    reduceDynamicBlur = reduceDynamicBlur,
+                                    onToggleLocation = { includeLocation = it },
+                                    onBack = { showOptionsPage = false }
+                                )
+                            } else {
+                                MainPhotosShareContent(
+                                    isDark = isDark,
+                                    isId = isId,
+                                    onBg = onBg,
+                                    muted = muted,
+                                    dividerColor = dividerColor,
+                                    carouselWidth = carouselWidth,
+                                    carouselHeight = carouselHeight,
+                                    selectedItems = selectedItems,
+                                    orderedCarousel = orderedCarousel,
+                                    selectedPaths = selectedPaths,
+                                    includeLocation = includeLocation,
+                                    shareTargets = shareTargets,
+                                    isSharingBusy = isSharingBusy,
+                                    liquidGlassEnabled = liquidGlassEnabled,
+                                    reduceDynamicBlur = reduceDynamicBlur,
+                                    onToggleSelect = { item ->
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        val next = selectedPaths.toMutableSet()
+                                        if (item.path in next) {
+                                            if (next.size > 1) next.remove(item.path)
+                                        } else {
+                                            next.add(item.path)
+                                        }
+                                        selectedPaths = next
+                                    },
+                                    onOpenOptions = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        showOptionsPage = true
+                                    },
+                                    onTapAppTarget = { target ->
+                                        if (isSharingBusy || selectedItems.isEmpty()) return@MainPhotosShareContent
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         isSharingBusy = true
                                         scope.launch {
-                                            PrivacyShareHelper.shareWithChooser(
+                                            val ok = PrivacyShareHelper.shareToTarget(
                                                 context = context,
                                                 items = selectedItems,
-                                                stripMetadata = true,
-                                                chooserTitle = if (isId) "Bagikan Tanpa Lokasi" else "Share Without Location"
+                                                stripMetadata = !includeLocation,
+                                                targetPackage = target.packageName,
+                                                targetActivity = target.activityName
                                             )
                                             isSharingBusy = false
+                                            if (ok) {
+                                                onDismiss()
+                                            } else {
+                                                Toast.makeText(
+                                                    context,
+                                                    if (isId) "Tidak dapat membuka ${target.label}" else "Unable to open ${target.label}",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
+                                        }
+                                    },
+                                    onTapMoreApps = {
+                                        if (isSharingBusy || selectedItems.isEmpty()) return@MainPhotosShareContent
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        if (!includeLocation) {
+                                            isSharingBusy = true
+                                            scope.launch {
+                                                PrivacyShareHelper.shareWithChooser(
+                                                    context = context,
+                                                    items = selectedItems,
+                                                    stripMetadata = true,
+                                                    chooserTitle = if (isId) "Bagikan Tanpa Lokasi" else "Share Without Location"
+                                                )
+                                                isSharingBusy = false
+                                                onDismiss()
+                                            }
+                                        } else {
+                                            onSystemShare(selectedItems)
+                                        }
+                                    },
+                                    onQuickCopy = {
+                                        val first = selectedItems.firstOrNull() ?: return@MainPhotosShareContent
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        scope.launch {
+                                            val copied = PrivacyShareHelper.copyToClipboard(
+                                                context = context,
+                                                item = first,
+                                                stripMetadata = !includeLocation
+                                            )
+                                            Toast.makeText(
+                                                context,
+                                                if (copied) {
+                                                    if (isId) "Foto disalin ke papan klip" else "Photo copied to clipboard"
+                                                } else {
+                                                    if (isId) "Gagal menyalin foto" else "Failed to copy photo"
+                                                },
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                            if (copied) onDismiss()
+                                        }
+                                    },
+                                    onQuickFavorite = {
+                                        if (selectedItems.isNotEmpty()) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onQuickFavorite(selectedItems)
                                             onDismiss()
                                         }
-                                    } else {
-                                        onSystemShare(selectedItems)
-                                    }
-                                },
-                                onQuickCopy = {
-                                    val first = selectedItems.firstOrNull() ?: return@MainPhotosShareContent
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    scope.launch {
-                                        val copied = PrivacyShareHelper.copyToClipboard(
-                                            context = context,
-                                            item = first,
-                                            stripMetadata = !includeLocation
-                                        )
-                                        Toast.makeText(
-                                            context,
-                                            if (copied) {
-                                                if (isId) "Foto disalin ke papan klip" else "Photo copied to clipboard"
-                                            } else {
-                                                if (isId) "Gagal menyalin foto" else "Failed to copy photo"
-                                            },
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                        if (copied) onDismiss()
-                                    }
-                                },
-                                onQuickFavorite = {
-                                    if (selectedItems.isNotEmpty()) {
+                                    },
+                                    onQuickMoveAlbum = {
+                                        if (selectedItems.isNotEmpty()) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onQuickMoveAlbum(selectedItems)
+                                        }
+                                    },
+                                    onQuickHideVault = {
+                                        if (selectedItems.isNotEmpty()) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onQuickHideVault(selectedItems)
+                                        }
+                                    },
+                                    onDismiss = {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onQuickFavorite(selectedItems)
                                         onDismiss()
                                     }
-                                },
-                                onQuickMoveAlbum = {
-                                    if (selectedItems.isNotEmpty()) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onQuickMoveAlbum(selectedItems)
-                                    }
-                                },
-                                onQuickHideVault = {
-                                    if (selectedItems.isNotEmpty()) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onQuickHideVault(selectedItems)
-                                    }
-                                },
-                                onDismiss = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onDismiss()
-                                }
-                            )
+                                )
+                            }
                         }
                     }
                 }
@@ -460,6 +476,8 @@ private fun MainPhotosShareContent(
     onBg: Color,
     muted: Color,
     dividerColor: Color,
+    carouselWidth: Dp,
+    carouselHeight: Dp,
     selectedItems: List<MediaItem>,
     orderedCarousel: List<MediaItem>,
     selectedPaths: Set<String>,
@@ -502,45 +520,44 @@ private fun MainPhotosShareContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 18.dp, bottom = 16.dp)
+            .verticalScroll(rememberScrollState())
+            .padding(top = 20.dp, bottom = 22.dp)
     ) {
-        // 1. Apple Photos iOS 26/27 Header
+        // 1. Apple Photos iOS 26 Header
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp),
+                .padding(horizontal = 20.dp),
             verticalAlignment = Alignment.Top
         ) {
-            // Left rounded square thumbnail
             if (primaryItem != null) {
                 AsyncImage(
                     model = ImageRequest.Builder(context)
                         .data(primaryItem.uri)
-                        .size(160)
+                        .size(180)
                         .precision(Precision.INEXACT)
                         .crossfade(120)
                         .build(),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(11.dp))
+                        .size(54.dp)
+                        .clip(RoundedCornerShape(13.dp))
                         .background(if (isDark) Color(0xFF2C2C30) else Color(0xFFE5E5EA))
                 )
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(14.dp))
             }
 
-            // Center title + live Location status + real Liquid Glass "Opsi >" pill
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = countTitle,
                     color = onBg,
-                    fontSize = 15.5.sp,
+                    fontSize = 16.5.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(3.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -549,7 +566,7 @@ private fun MainPhotosShareContent(
                         imageVector = if (includeLocation) Icons.Rounded.NearMe else Icons.Rounded.LocationOff,
                         contentDescription = null,
                         tint = muted,
-                        modifier = Modifier.size(12.dp)
+                        modifier = Modifier.size(13.dp)
                     )
                     Text(
                         text = if (includeLocation) {
@@ -558,38 +575,31 @@ private fun MainPhotosShareContent(
                             if (isId) "Tanpa Lokasi" else "No Location"
                         },
                         color = muted,
-                        fontSize = 12.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1
                     )
                 }
-                Spacer(Modifier.height(7.dp))
+                Spacer(Modifier.height(9.dp))
 
-                // Real Framr Liquid Glass "Opsi >" pill (matches < and ••• design system)
+                // Clean neutral frosted gray "Opsi >" pill (zero silhouette, zero background color bleed)
                 Row(
                     modifier = Modifier
                         .liquidElasticInteractive(maxDragDp = 6.dp, onClick = onOpenOptions)
-                        .shadow(
-                            elevation = if (isDark) 8.dp else 3.dp,
-                            shape = CircleShape,
-                            ambientColor = Color.Black.copy(alpha = if (isDark) 0.30f else 0.07f),
-                            spotColor = Color.Black.copy(alpha = if (isDark) 0.32f else 0.09f)
-                        )
                         .liquidGlass(
                             hazeState = null,
                             shape = CircleShape,
                             liquidGlassEnabled = liquidGlassEnabled,
-                            reduceDynamicBlur = reduceDynamicBlur,
-                            elevatedPopover = !isDark
+                            reduceDynamicBlur = reduceDynamicBlur
                         )
-                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Text(
                         text = if (isId) "Opsi" else "Options",
                         color = onBg,
-                        fontSize = 12.5.sp,
+                        fontSize = 13.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1
                     )
@@ -597,14 +607,14 @@ private fun MainPhotosShareContent(
                         imageVector = Icons.Rounded.ChevronRight,
                         contentDescription = null,
                         tint = onBg.copy(alpha = 0.72f),
-                        modifier = Modifier.size(14.dp)
+                        modifier = Modifier.size(15.dp)
                     )
                 }
             }
 
             Spacer(Modifier.width(10.dp))
 
-            // Right monochrome Liquid Glass Close (×) button (identical to Viewer < and •••)
+            // Clean neutral frosted gray Close (×) button matching main screen •••
             GlassCircleButton(
                 icon = Icons.Rounded.Close,
                 contentDescription = if (isId) "Tutup" else "Close",
@@ -612,18 +622,18 @@ private fun MainPhotosShareContent(
                 liquidGlassEnabled = liquidGlassEnabled,
                 reduceDynamicBlur = reduceDynamicBlur,
                 onClick = onDismiss,
-                size = 42.dp,
+                size = 44.dp,
                 iconSize = 20.dp
             )
         }
 
-        // 2. Clean Apple Photos Carousel (NO outer blue border — blue circular checkmark badge only)
+        // 2. Large Prominent Apple Photos iOS 26 Carousel
         if (orderedCarousel.isNotEmpty()) {
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(20.dp))
             LazyRow(
                 state = carouselState,
-                contentPadding = PaddingValues(horizontal = 18.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 items(
@@ -631,11 +641,11 @@ private fun MainPhotosShareContent(
                     key = { it.path }
                 ) { item ->
                     val isSelected = item.path in selectedPaths
-                    val cardShape = RoundedCornerShape(20.dp)
+                    val cardShape = RoundedCornerShape(22.dp)
                     Box(
                         modifier = Modifier
-                            .width(150.dp)
-                            .height(188.dp)
+                            .width(carouselWidth)
+                            .height(carouselHeight)
                             .clip(cardShape)
                             .background(if (isDark) Color(0xFF26262A) else Color(0xFFE5E5EA))
                             .clickable { onToggleSelect(item) }
@@ -643,7 +653,7 @@ private fun MainPhotosShareContent(
                         AsyncImage(
                             model = ImageRequest.Builder(context)
                                 .data(item.uri)
-                                .size(420)
+                                .size(640)
                                 .precision(Precision.INEXACT)
                                 .crossfade(120)
                                 .build(),
@@ -656,14 +666,14 @@ private fun MainPhotosShareContent(
                         Box(
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
-                                .padding(10.dp)
-                                .size(24.dp)
+                                .padding(12.dp)
+                                .size(26.dp)
                                 .clip(CircleShape)
                                 .background(
                                     if (isSelected) ShareIosBlue else Color.Black.copy(alpha = 0.28f)
                                 )
                                 .border(
-                                    width = 1.6.dp,
+                                    width = 1.8.dp,
                                     color = Color.White,
                                     shape = CircleShape
                                 ),
@@ -674,7 +684,7 @@ private fun MainPhotosShareContent(
                                     imageVector = Icons.Rounded.Check,
                                     contentDescription = null,
                                     tint = Color.White,
-                                    modifier = Modifier.size(14.dp)
+                                    modifier = Modifier.size(15.dp)
                                 )
                             }
                         }
@@ -683,12 +693,12 @@ private fun MainPhotosShareContent(
             }
         }
 
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(26.dp))
 
-        // 3. Horizontal Auto-Detected Quick Share + Social Media Apps Row (4-Layer iOS 27 Liquid Glass Icons)
+        // 3. Large Real Apple iOS 26 App Icons Row (66dp icons, 4 clear icons across screen)
         LazyRow(
-            contentPadding = PaddingValues(horizontal = 18.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            contentPadding = PaddingValues(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             items(
@@ -697,56 +707,54 @@ private fun MainPhotosShareContent(
             ) { target ->
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.width(64.dp)
+                    modifier = Modifier.width(72.dp)
                 ) {
                     Box(
-                        modifier = Modifier.liquidElasticInteractive(
-                            maxDragDp = 7.dp,
-                            onClick = { onTapAppTarget(target) }
-                        )
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable(onClick = { onTapAppTarget(target) })
                     ) {
                         Ios27SocialAppIcon(
                             app = target.app,
-                            size = 60.dp
+                            size = 66.dp
                         )
                     }
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(7.dp))
                     Text(
                         text = target.label,
-                        color = onBg.copy(alpha = if (isSharingBusy) 0.45f else 0.90f),
-                        fontSize = 11.sp,
-                        lineHeight = 13.sp,
+                        color = onBg.copy(alpha = if (isSharingBusy) 0.45f else 0.92f),
+                        fontSize = 12.sp,
+                        lineHeight = 14.sp,
                         fontWeight = FontWeight.Medium,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center
                     )
                 }
             }
 
-            // Trailing "Lainnya" (•••) tile matching Apple Photos iOS 26/27
+            // Trailing "Lainnya" (•••) tile matching Apple Photos iOS 26
             item(key = "more_apps_tile") {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.width(64.dp)
+                    modifier = Modifier.width(72.dp)
                 ) {
                     Box(
-                        modifier = Modifier.liquidElasticInteractive(
-                            maxDragDp = 7.dp,
-                            onClick = onTapMoreApps
-                        )
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable(onClick = onTapMoreApps)
                     ) {
                         Ios27MoreAppIcon(
                             isDark = isDark,
-                            size = 60.dp
+                            size = 66.dp
                         )
                     }
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(7.dp))
                     Text(
                         text = if (isId) "Lainnya" else "More",
-                        color = onBg.copy(alpha = 0.90f),
-                        fontSize = 11.sp,
-                        lineHeight = 13.sp,
+                        color = onBg.copy(alpha = 0.92f),
+                        fontSize = 12.sp,
+                        lineHeight = 14.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -756,21 +764,21 @@ private fun MainPhotosShareContent(
             }
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(22.dp))
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp)
-                .height(0.7.dp)
+                .padding(horizontal = 20.dp)
+                .height(0.75.dp)
                 .background(dividerColor)
         )
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(20.dp))
 
-        // 4. Apple iOS 26/27 Bottom 4-Button Monochrome Liquid Glass Quick-Action Row
+        // 4. Large Bold Apple iOS 26 Bottom 4 Circular Quick-Action Buttons (64dp circles, 27dp icons)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp),
+                .padding(horizontal = 12.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.Top
         ) {
@@ -821,7 +829,7 @@ private fun ShareCircularQuickAction(
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.width(72.dp)
+        modifier = Modifier.width(80.dp)
     ) {
         GlassCircleButton(
             icon = icon,
@@ -830,17 +838,18 @@ private fun ShareCircularQuickAction(
             liquidGlassEnabled = liquidGlassEnabled,
             reduceDynamicBlur = reduceDynamicBlur,
             onClick = onClick,
-            size = 52.dp,
-            iconSize = 22.dp
+            size = 64.dp,
+            iconSize = 27.dp,
+            elasticDrag = false
         )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
         Text(
             text = label,
-            color = onBg.copy(alpha = 0.88f),
-            fontSize = 11.sp,
-            lineHeight = 13.sp,
+            color = onBg.copy(alpha = 0.90f),
+            fontSize = 12.sp,
+            lineHeight = 14.sp,
             fontWeight = FontWeight.Medium,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center
         )
@@ -859,12 +868,12 @@ private fun ShareOptionsSubSheet(
     onToggleLocation: (Boolean) -> Unit,
     onBack: () -> Unit
 ) {
-    val cardBg = if (isDark) Color(0xFF26262B) else Color.White
+    val cardBg = if (isDark) Color(0xFF28282C) else Color.White
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 18.dp, vertical = 18.dp)
+            .padding(horizontal = 20.dp, vertical = 20.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -877,14 +886,14 @@ private fun ShareOptionsSubSheet(
                 liquidGlassEnabled = liquidGlassEnabled,
                 reduceDynamicBlur = reduceDynamicBlur,
                 onClick = onBack,
-                size = 42.dp,
+                size = 44.dp,
                 iconSize = 22.dp
             )
             Spacer(Modifier.width(12.dp))
             Text(
                 text = if (isId) "Opsi Berbagi" else "Share Options",
                 color = onBg,
-                fontSize = 17.sp,
+                fontSize = 17.5.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f)
             )
@@ -895,12 +904,12 @@ private fun ShareOptionsSubSheet(
                 liquidGlassEnabled = liquidGlassEnabled,
                 reduceDynamicBlur = reduceDynamicBlur,
                 onClick = onBack,
-                size = 42.dp,
-                iconSize = 20.dp
+                size = 44.dp,
+                iconSize = 21.dp
             )
         }
 
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(20.dp))
 
         Text(
             text = if (isId) "SERTAKAN" else "INCLUDE",
@@ -914,7 +923,7 @@ private fun ShareOptionsSubSheet(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
+                .clip(RoundedCornerShape(22.dp))
                 .background(cardBg)
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -952,6 +961,6 @@ private fun ShareOptionsSubSheet(
             )
         }
 
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
     }
 }

@@ -176,17 +176,6 @@ fun FramrProfileAvatar(
             withContext(Dispatchers.IO) { File(avatarPath).exists() }
         }
     }
-    val initials = remember(name) {
-        val cleanWords = name.trim()
-            .split(Regex("\\s+"))
-            .map { w -> w.filter { it.isLetter() } }
-            .filter { it.isNotBlank() }
-        when {
-            cleanWords.size >= 2 -> "${cleanWords[0].first().uppercaseChar()}${cleanWords[1].first().uppercaseChar()}"
-            cleanWords.size == 1 -> cleanWords[0].take(2).uppercase(Locale.getDefault())
-            else -> name.filter { it.isLetterOrDigit() }.take(2).uppercase(Locale.getDefault())
-        }
-    }
 
     Box(
         modifier = modifier
@@ -216,15 +205,6 @@ fun FramrProfileAvatar(
                 contentDescription = name.ifBlank { "Profil" },
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
-            )
-        } else if (initials.isNotEmpty()) {
-            Text(
-                text = initials,
-                color = Color.White,
-                fontSize = (size.value * 0.37f).sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.3).sp,
-                maxLines = 1
             )
         } else {
             // Authentic Apple iOS person.crop.circle.fill proportioned head & full-bleed curved shoulders
@@ -408,7 +388,7 @@ fun IosProfileSheetOverlay(
     }
 
     fun openEditProfile() {
-        nameDraft = settings.profileName.ifBlank { (Build.MODEL?.trim()?.ifBlank { "Framr" } ?: "Framr") }
+        nameDraft = settings.profileName
         step = ProfileSheetStep.EDIT_PROFILE
     }
 
@@ -475,14 +455,14 @@ fun IosProfileSheetOverlay(
     }
 
     // Match SettingsScreen exact iOS 26 dark/light palette
-    val sheetBg = if (isDark) Color(0xFF101012) else Color(0xFFF2F2F7)
+    val sheetBg = if (isDark) Color(0xFF1C1C1E).copy(alpha = 0.98f) else Color(0xFFF5F5F7).copy(alpha = 0.98f)
     val cardBg = if (isDark) Color(0xFF1C1C1E) else Color.White
     val cardBorder = if (isDark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.05f)
     val dividerCol = if (isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.08f)
     val onBg = MaterialTheme.colorScheme.onBackground
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
 
-    val effectiveName = settings.profileName.ifBlank { (Build.MODEL?.trim()?.ifBlank { "Framr" } ?: "Framr") }
+    val effectiveName = settings.profileName.trim()
     val hasCustomAvatar by produceState(
         initialValue = false,
         settings.profileAvatarPath,
@@ -539,7 +519,7 @@ fun IosProfileSheetOverlay(
             visible = visible,
             enter = slideInVertically(
                 initialOffsetY = { it },
-                animationSpec = spring(dampingRatio = 0.94f, stiffness = 210f)
+                animationSpec = spring(dampingRatio = 0.76f, stiffness = 220f)
             ) + fadeIn(tween(220)),
             exit = slideOutVertically(
                 targetOffsetY = { it },
@@ -555,7 +535,7 @@ fun IosProfileSheetOverlay(
             val isExpandedStep = step == ProfileSheetStep.PICKER || step == ProfileSheetStep.ADJUST
             val mainHeightFraction by animateFloatAsState(
                 targetValue = if (isMainExpanded) 0.96f else 0.76f,
-                animationSpec = spring(dampingRatio = 0.94f, stiffness = 240f),
+                animationSpec = spring(dampingRatio = 0.76f, stiffness = 230f),
                 label = "profileMainDetent"
             )
             val sheetModifier = when {
@@ -606,7 +586,7 @@ fun IosProfileSheetOverlay(
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 isMainExpanded = false
                                                 scope.launch {
-                                                    dragOffsetY.animateTo(0f, spring(dampingRatio = 0.94f, stiffness = 250f))
+                                                    dragOffsetY.animateTo(0f, spring(dampingRatio = 0.76f, stiffness = 230f))
                                                 }
                                             } else {
                                                 onDismiss()
@@ -616,7 +596,7 @@ fun IosProfileSheetOverlay(
                                             scope.launch {
                                                 dragOffsetY.animateTo(
                                                     0f,
-                                                    spring(dampingRatio = 0.94f, stiffness = 250f)
+                                                    spring(dampingRatio = 0.76f, stiffness = 230f)
                                                 )
                                             }
                                         }
@@ -628,7 +608,7 @@ fun IosProfileSheetOverlay(
                                     scope.launch {
                                         dragOffsetY.animateTo(
                                             0f,
-                                            spring(dampingRatio = 0.94f, stiffness = 250f)
+                                            spring(dampingRatio = 0.76f, stiffness = 230f)
                                         )
                                     }
                                 }
@@ -649,7 +629,7 @@ fun IosProfileSheetOverlay(
                         visible = step != ProfileSheetStep.MAIN,
                         enter = fadeIn(tween(180)) + scaleIn(
                             initialScale = 0.90f,
-                            animationSpec = spring(dampingRatio = 0.94f, stiffness = 400f)
+                            animationSpec = spring(dampingRatio = 0.76f, stiffness = 240f)
                         ),
                         exit = fadeOut(tween(120)),
                         modifier = Modifier
@@ -707,12 +687,12 @@ fun IosProfileSheetOverlay(
                     targetState = step,
                     transitionSpec = {
                         ((fadeIn(tween(180)) +
-                            slideInVertically(spring(dampingRatio = 0.94f, stiffness = 240f)) { it / 18 }) togetherWith
+                            slideInVertically(spring(dampingRatio = 0.76f, stiffness = 230f)) { it / 18 }) togetherWith
                             (fadeOut(tween(130)) +
                                 slideOutVertically(tween(130)) { -it / 22 }))
                             .using(
                                 SizeTransform(clip = true) { _, _ ->
-                                    spring(dampingRatio = 0.95f, stiffness = 260f)
+                                    spring(dampingRatio = 0.78f, stiffness = 230f)
                                 }
                             )
                     },
@@ -965,7 +945,7 @@ fun IosProfileSheetOverlay(
                                 ) {
                                     if (nameDraft.isEmpty()) {
                                         Text(
-                                            text = if (isId) "Nama perangkat" else "Device name",
+                                            text = if (isId) "Nama profil" else "Profile name",
                                             color = muted,
                                             fontSize = 16.sp,
                                             fontWeight = FontWeight.Medium
@@ -978,7 +958,8 @@ fun IosProfileSheetOverlay(
                                         textStyle = TextStyle(
                                             color = onBg,
                                             fontSize = 16.sp,
-                                            fontWeight = FontWeight.SemiBold
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontFamily = MaterialTheme.typography.bodyLarge.fontFamily
                                         ),
                                         cursorBrush = SolidColor(ProfileIosBlue),
                                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
@@ -1126,37 +1107,33 @@ fun IosProfileSheetOverlay(
 
                                 Spacer(Modifier.height(12.dp))
 
-                                Text(
-                                    text = effectiveName,
-                                    color = onBg,
-                                    fontSize = 23.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = (-0.4).sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                if (effectiveName.isNotEmpty()) {
+                                    Text(
+                                        text = effectiveName,
+                                        color = onBg,
+                                        fontSize = 23.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = (-0.4).sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
 
                                 Spacer(Modifier.height(8.dp))
 
-                                // Unified Framr Liquid Glass "Edit profil" pill (matches Viewer < and •••)
+                                // Clean frosted neutral gray "Edit profil" pill (zero silhouette, zero shadow)
                                 Box(
                                     modifier = Modifier
                                         .liquidElasticInteractive(
                                             maxDragDp = 7.dp,
                                             onClick = { openEditProfile() }
                                         )
-                                        .shadow(
-                                            elevation = if (isDark) 8.dp else 3.dp,
-                                            shape = CircleShape,
-                                            ambientColor = Color.Black.copy(alpha = if (isDark) 0.30f else 0.07f),
-                                            spotColor = Color.Black.copy(alpha = if (isDark) 0.32f else 0.09f)
-                                        )
                                         .liquidGlass(
                                             hazeState = null,
                                             shape = CircleShape,
                                             liquidGlassEnabled = settings.liquidGlassEnabled,
                                             reduceDynamicBlur = settings.reduceDynamicBlur,
-                                            elevatedPopover = !isDark
+                                            elevatedPopover = false
                                         )
                                         .padding(horizontal = 16.dp, vertical = 7.dp),
                                     contentAlignment = Alignment.Center
@@ -1182,7 +1159,7 @@ fun IosProfileSheetOverlay(
                                 Spacer(Modifier.height(10.dp))
                                 val barProgress by animateFloatAsState(
                                     targetValue = storageInfo.usedFraction,
-                                    animationSpec = spring(dampingRatio = 0.94f, stiffness = 240f),
+                                    animationSpec = spring(dampingRatio = 0.76f, stiffness = 230f),
                                     label = "storageBarFill"
                                 )
                                 Box(
@@ -1363,7 +1340,7 @@ private fun ProfilePhotoCropStep(
 
     val animatedRotation by animateFloatAsState(
         targetValue = rotationDeg.toFloat(),
-        animationSpec = spring(dampingRatio = 0.94f, stiffness = 340f),
+        animationSpec = spring(dampingRatio = 0.76f, stiffness = 240f),
         label = "cropRotateAnim"
     )
 

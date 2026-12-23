@@ -97,6 +97,25 @@ enum class CuratedSocialApp(
         displayName = "Gmail",
         priority = 15,
         packages = setOf("com.google.android.gm")
+    ),
+    MESSAGES(
+        displayName = "Pesan",
+        priority = 16,
+        packages = setOf(
+            "com.google.android.apps.messaging",
+            "com.android.mms",
+            "com.samsung.android.messaging"
+        )
+    ),
+    GOOGLE_DRIVE(
+        displayName = "Drive",
+        priority = 17,
+        packages = setOf("com.google.android.apps.docs")
+    ),
+    REDDIT(
+        displayName = "Reddit",
+        priority = 18,
+        packages = setOf("com.reddit.frontpage")
     )
 }
 

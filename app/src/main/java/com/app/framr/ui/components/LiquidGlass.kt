@@ -508,17 +508,16 @@ fun Modifier.liquidGlass(
         )
     }
 
-    // Authentic Kyant0 Refractive Liquid Glass (iOS 26.1 Clear/Regular calibrated lensing & vibrancy!)
+    // Clean frosted neutral gray Liquid Glass matching main screen ••• (clear, zero silhouette in Dark & Light modes)
     if (useRealBlur && sharedBackdrop != null) {
         val surfaceTintColor = if (elevatedPopover) {
-            if (isDark) Color(0xFF262629).copy(alpha = 0.68f) else Color(0xFFF2F2F7).copy(alpha = 0.80f)
+            if (isDark) Color(0xFF28282C).copy(alpha = 0.72f) else Color(0xFFEAEAEF).copy(alpha = 0.84f)
         } else {
-            // Apple iOS 26.1 Beta .regular frosted neutral gray — clean legibility with zero white silhouette
-            if (isDark) Color(0xFF2C2C2E).copy(alpha = 0.52f) else Color(0xFFE5E5EA).copy(alpha = 0.64f)
+            if (isDark) Color(0xFF2C2C2E).copy(alpha = 0.56f) else Color(0xFFE5E5EA).copy(alpha = 0.72f)
         }
-        val blurDp = if (elevatedPopover) 20.dp else 12.dp
-        val lensHeightDp = if (elevatedPopover) 14.dp else 10.dp
-        val lensAmountDp = if (elevatedPopover) 14.dp else 14.dp
+        val blurDp = if (elevatedPopover) 20.dp else 14.dp
+        val lensHeightDp = if (elevatedPopover) 12.dp else 8.dp
+        val lensAmountDp = if (elevatedPopover) 10.dp else 8.dp
         return this
             .clip(shape)
             .drawBackdrop(
@@ -526,16 +525,15 @@ fun Modifier.liquidGlass(
                 shape = { shape },
                 highlight = { ios26ButtonGlassHighlight(isDark) },
                 effects = {
-                    vibrancy()
                     blur(blurDp.toPx())
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         val minDim = size.minDimension.coerceAtLeast(1f)
-                        val safeLensH = lensHeightDp.toPx().coerceAtMost(minDim * 0.32f)
-                        val safeLensAmt = lensAmountDp.toPx().coerceAtMost(minDim * 0.44f)
+                        val safeLensH = lensHeightDp.toPx().coerceAtMost(minDim * 0.24f)
+                        val safeLensAmt = lensAmountDp.toPx().coerceAtMost(minDim * 0.28f)
                         lens(
                             refractionHeight = safeLensH,
                             refractionAmount = safeLensAmt,
-                            depthEffect = true,
+                            depthEffect = false,
                             chromaticAberration = false
                         )
                     }
@@ -546,39 +544,13 @@ fun Modifier.liquidGlass(
             )
     }
 
-    val tintAlpha = if (useRealBlur) {
-        if (elevatedPopover) {
-            if (isDark) 0.74f else 0.86f
-        } else {
-            if (isDark) 0.28f else 0.34f
-        }
+    // Clean frosted neutral gray surface for modal sheets (zero silhouette, zero shadow, zero backdrop bleed)
+    val sheetNeutralBg = if (isDark) {
+        Color(0xFF2E2E32).copy(alpha = if (elevatedPopover) 0.94f else 0.92f)
     } else {
-        if (isDark) 0.88f else 0.94f
+        Color(0xFFE5E5EA).copy(alpha = if (elevatedPopover) 0.94f else 0.92f)
     }
-
-    // 45-degree iOS 26 directional specular rim (bright top-left & bottom-right catchlights)
-    val rimBrush = if (isDark) {
-        Brush.linearGradient(
-            0.0f to Color.White.copy(alpha = 0.52f),
-            0.22f to Color.White.copy(alpha = 0.16f),
-            0.50f to Color.White.copy(alpha = 0.06f),
-            0.78f to Color.White.copy(alpha = 0.18f),
-            1.0f to Color.White.copy(alpha = 0.38f),
-            start = Offset(0f, 0f),
-            end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
-        )
-    } else {
-        Brush.linearGradient(
-            0.0f to Color.White.copy(alpha = 0.98f),
-            0.30f to Color.White.copy(alpha = 0.55f),
-            0.65f to Color.Black.copy(alpha = 0.06f),
-            1.0f to Color.White.copy(alpha = 0.85f),
-            start = Offset(0f, 0f),
-            end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
-        )
-    }
-
-    val outerStroke = if (isDark) Color.Black.copy(alpha = 0.28f) else Color.Black.copy(alpha = 0.07f)
+    val softRimColor = Color.Transparent
 
     val blurMod = if (useRealBlur && hazeState != null) {
         this
@@ -586,21 +558,20 @@ fun Modifier.liquidGlass(
             .hazeEffect(
                 state = hazeState,
                 style = HazeStyle(
-                    backgroundColor = baseTint,
-                    tint = HazeTint(baseTint.copy(alpha = tintAlpha)),
-                    blurRadius = if (elevatedPopover) 28.dp else 8.dp,
+                    backgroundColor = sheetNeutralBg,
+                    tint = HazeTint(sheetNeutralBg),
+                    blurRadius = if (elevatedPopover) 24.dp else 12.dp,
                     noiseFactor = 0f
                 )
             )
     } else {
         this
             .clip(shape)
-            .background(baseTint.copy(alpha = tintAlpha))
+            .background(sheetNeutralBg)
     }
 
     return blurMod
-        .border(width = 0.85.dp, brush = rimBrush, shape = shape)
-        .border(width = 0.35.dp, color = outerStroke, shape = shape)
+        .border(width = 0.75.dp, color = softRimColor, shape = shape)
 }
 
 /**
@@ -619,7 +590,8 @@ fun GlassCircleButton(
     size: Dp = 48.dp,
     iconSize: Dp = 25.dp,
     darkOverride: Boolean? = null,
-    iconTintOverride: Color? = null
+    iconTintOverride: Color? = null,
+    elasticDrag: Boolean = true
 ) {
     val isDark = darkOverride ?: (MaterialTheme.colorScheme.background.luminance() < 0.5f)
     val iconTint = iconTintOverride ?: if (isDark) Color.White else Color(0xFF111113)
@@ -630,19 +602,18 @@ fun GlassCircleButton(
         reduceDynamicBlur = reduceDynamicBlur,
         shape = CircleShape,
         darkOverride = darkOverride,
-        elevatedPopover = !isDark
+        elevatedPopover = false
     )
+    val tapMod = if (elasticDrag) {
+        Modifier.liquidElasticInteractive(maxDragDp = 9.5.dp, onClick = onClick)
+    } else {
+        Modifier.bouncyClickable(pressedScale = 0.94f, onClick = onClick)
+    }
 
     Box(
         modifier = modifier
             .size(size)
-            .liquidElasticInteractive(maxDragDp = 9.5.dp, onClick = onClick)
-            .shadow(
-                elevation = if (isDark) 12.dp else 4.dp,
-                shape = CircleShape,
-                ambientColor = Color.Black.copy(alpha = if (isDark) 0.38f else 0.09f),
-                spotColor = Color.Black.copy(alpha = if (isDark) 0.38f else 0.11f)
-            )
+            .then(tapMod)
             .then(glassMod),
         contentAlignment = Alignment.Center
     ) {
@@ -699,19 +670,13 @@ fun GlassPillButton(
         reduceDynamicBlur = reduceDynamicBlur,
         shape = CircleShape,
         darkOverride = darkOverride,
-        elevatedPopover = !isDark
+        elevatedPopover = false
     )
 
     Row(
         modifier = modifier
             .height(44.dp)
             .liquidElasticInteractive(maxDragDp = 8.dp, onClick = onClick)
-            .shadow(
-                elevation = if (isDark) 10.dp else 3.dp,
-                shape = CircleShape,
-                ambientColor = Color.Black.copy(alpha = if (isDark) 0.34f else 0.07f),
-                spotColor = Color.Black.copy(alpha = if (isDark) 0.34f else 0.09f)
-            )
             .then(glassMod)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -758,7 +723,7 @@ fun LiquidGlassModalOverlay(
             launch {
                 scaleAnim.animateTo(
                     targetValue = 1f,
-                    animationSpec = spring(dampingRatio = 0.86f, stiffness = 390f)
+                    animationSpec = spring(dampingRatio = 0.74f, stiffness = 230f)
                 )
             }
             launch {
@@ -1414,12 +1379,12 @@ enum class MainTab(val label: String) {
  * - Authentic semi-implicit Euler physics (GlassPillMotion) with acceleration squash & handover.
  * - Pure black/white adaptive contrast tint on glass (0.65 alpha unselected).
  */
-private val DOCK_WIDTH = 268.dp
+private val DOCK_WIDTH = 254.dp
 private val DOCK_PILL_INSET = 4.dp
 private val DOCK_NAV_LIFT = 12.dp
 private val DOCK_TAB_VERTICAL_PADDING = 6.dp
 private val DOCK_ICON_LABEL_GAP = 1.5.dp
-private val DOCK_ICON_SIZE = 26.dp
+private val DOCK_ICON_SIZE = 28.dp
 
 /**
  * Exact directional 45° glass rim highlight shader ported from Kyant0/backdrop (BitChord Highlight.Default).
@@ -1483,17 +1448,17 @@ internal fun ios26GlassHighlight(isDark: Boolean): Highlight =
 internal fun ios26ButtonGlassHighlight(isDark: Boolean): Highlight =
     if (isDark) {
         Highlight(
-            width = 0.50f.dp,
-            blurRadius = 0.35f.dp,
-            alpha = 0.24f,
-            style = HighlightStyle.Ambient(intensity = 0.28f)
+            width = 0.45f.dp,
+            blurRadius = 0.25f.dp,
+            alpha = 0.11f,
+            style = HighlightStyle.Ambient(intensity = 0.14f)
         )
     } else {
         Highlight(
-            width = 0.50f.dp,
-            blurRadius = 0.30f.dp,
-            alpha = 0.42f,
-            style = HighlightStyle.Default(angle = 45f, falloff = 2.2f)
+            width = 0.45f.dp,
+            blurRadius = 0.25f.dp,
+            alpha = 0.14f,
+            style = HighlightStyle.Ambient(intensity = 0.12f)
         )
     }
 
@@ -1560,9 +1525,10 @@ fun FloatingGlassDock(
 
     val pillShape = remember { RoundedCornerShape(percent = 50) }
     val iosBlue = if (isDark) Color(0xFF0A84FF) else Color(0xFF007AFF)
-    val glassContentColor = if (isDark) Color.White else Color.Black
-    val indicatorColor = if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f)
-    val surfaceTintColor = if (isDark) Color.Black.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.10f)
+    val dockInactiveColor = if (isDark) Color(0xFFF2F2F7).copy(alpha = 0.86f) else Color(0xFF1C1C1E).copy(alpha = 0.84f)
+    val glassContentColor = dockInactiveColor
+    val indicatorColor = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
+    val surfaceTintColor = if (isDark) Color(0xFF1C1C1E).copy(alpha = 0.46f) else Color(0xFFF5F5F7).copy(alpha = 0.64f)
 
     val useRealGlass = liquidGlassEnabled && !reduceDynamicBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     val pill = remember { GlassPillMotion(scope, selectedIndex) }
@@ -1611,10 +1577,10 @@ fun FloatingGlassDock(
 
     val collapseProgress by animateFloatAsState(
         targetValue = if (isCollapsed) 1f else 0f,
-        animationSpec = if (reduceAnimation) tween(180) else spring(dampingRatio = 0.66f, stiffness = 220f),
+        animationSpec = if (reduceAnimation) tween(220) else spring(dampingRatio = 0.68f, stiffness = 155f),
         label = "dockCenterMorph"
     )
-    val collapsedOrbSize = 66.dp
+    val collapsedOrbSize = 72.dp
     val currentDockWidth = DOCK_WIDTH - (DOCK_WIDTH - collapsedOrbSize) * collapseProgress
     val expandedTabsAlpha = (1f - collapseProgress * 1.55f).coerceIn(0f, 1f)
     val collapsedIconAlpha = ((collapseProgress - 0.38f) / 0.62f).coerceIn(0f, 1f)
@@ -1827,7 +1793,7 @@ fun FloatingGlassDock(
                     }
                     tabs.forEachIndexed { idx, tab ->
                         val isSelected = idx == activeVisualIndex
-                        val tint = if (isSelected) iosBlue else if (isDark) Color(0xFFD1D1D6).copy(alpha = 0.80f) else Color(0xFF48484A).copy(alpha = 0.78f)
+                        val tint = if (isSelected) iosBlue else dockInactiveColor
                         val iconScale by animateFloatAsState(
                             targetValue = if (isSelected && !reduceAnimation) 1.06f else 1f,
                             animationSpec = spring(dampingRatio = 0.74f, stiffness = 560f),
@@ -1870,8 +1836,8 @@ fun FloatingGlassDock(
                                                 MainTab.SETTINGS -> LocalStrings.current.tabSettings
                                             },
                                 color = tint,
-                                fontSize = 10.5.sp,
-                                lineHeight = 12.sp,
+                                fontSize = 11.sp,
+                                lineHeight = 12.5.sp,
                                 letterSpacing = 0.2.sp,
                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                                 maxLines = 1,
@@ -1971,8 +1937,8 @@ fun FloatingGlassDock(
                     Icon(
                         imageVector = IosIcons.Search,
                         contentDescription = LocalStrings.current.search,
-                        tint = glassContentColor,
-                        modifier = Modifier.size(25.dp)
+                        tint = dockInactiveColor,
+                        modifier = Modifier.size(27.dp)
                     )
                 }
             }

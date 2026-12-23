@@ -2831,16 +2831,16 @@ private fun CustomGlassVideoPlayer(
                 // live centisecond elapsed (00:02,55) + remaining (00:03) appear above the full-width track!
                 val scrubT by animateFloatAsState(
                     targetValue = if (isScrubbing) 1f else 0f,
-                    animationSpec = spring(dampingRatio = 0.70f, stiffness = 320f),
+                    animationSpec = spring(dampingRatio = 0.74f, stiffness = 175f),
                     label = "ios261ScrubMorph"
                 )
                 val capsuleHeight = (54f + 24f * scrubT).dp
                 val capsuleCorner = (27f - 3f * scrubT).dp
                 val capsuleShape = RoundedCornerShape(capsuleCorner)
                 val sideSlotWidth = (40f * (1f - scrubT)).coerceAtLeast(0f).dp
-                val sideAlpha = (1f - scrubT * 2.4f).coerceIn(0f, 1f)
-                val sideScale = (1f - 0.35f * scrubT).coerceIn(0.65f, 1f)
-                val tsAlpha = ((scrubT - 0.14f) / 0.60f).coerceIn(0f, 1f)
+                val sideAlpha = (1f - scrubT * 1.6f).coerceIn(0f, 1f)
+                val sideScale = (1f - 0.30f * scrubT).coerceIn(0.70f, 1f)
+                val tsAlpha = ((scrubT - 0.35f) / 0.55f).coerceIn(0f, 1f)
                 val tsRowHeight = (20f * scrubT).coerceAtLeast(0f).dp
                 val scrubOverlayBg = if (isDarkTheme) {
                     Color(0xFF2C2C2E).copy(alpha = 0.46f * scrubT)
@@ -3127,12 +3127,12 @@ private fun IosScrubberBar(
     // Apple iOS 26.1 Beta sleek pill scrubber: slim 6.dp resting bar -> elastic 12.dp expansion + subtle stretch while scrubbing
     val trackHeight by animateDpAsState(
         targetValue = if (isScrubbing) 12.dp else 6.dp,
-        animationSpec = spring(dampingRatio = 0.62f, stiffness = 320f),
+        animationSpec = spring(dampingRatio = 0.70f, stiffness = 185f),
         label = "scrubberHeight"
     )
     val scrubScaleX by animateFloatAsState(
         targetValue = if (isScrubbing) 1.025f else 1f,
-        animationSpec = spring(dampingRatio = 0.62f, stiffness = 320f),
+        animationSpec = spring(dampingRatio = 0.70f, stiffness = 185f),
         label = "scrubberScaleX"
     )
     val trackAlpha by animateFloatAsState(

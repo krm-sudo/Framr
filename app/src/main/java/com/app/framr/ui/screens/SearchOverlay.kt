@@ -3,6 +3,13 @@ package com.app.framr.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.spring
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import com.app.framr.ui.components.LocalLiquidBackdrop
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.lazy.itemsIndexed as lazyRowItemsIndexed
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -113,15 +120,13 @@ fun SearchOverlay(
         onClose()
     }
 
+    CompositionLocalProvider(LocalLiquidBackdrop provides null) {
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(180)) + scaleIn(
-            initialScale = 0.94f,
-            animationSpec = spring(dampingRatio = 0.76f, stiffness = 420f)
-        ),
-        exit = fadeOut(tween(140)) + scaleOut(
-            targetScale = 0.96f,
-            animationSpec = tween(140)
+        enter = fadeIn(tween(200)),
+        exit = fadeOut(tween(150)) + scaleOut(
+            targetScale = 0.97f,
+            animationSpec = tween(150)
         )
     ) {
         val bg = MaterialTheme.colorScheme.background
@@ -132,8 +137,27 @@ fun SearchOverlay(
         var query by remember { mutableStateOf("") }
         val focusRequester = remember { FocusRequester() }
 
+        // Choreographed iOS 26 Search entrance animations (GPU-only via graphicsLayer)
+        val searchBarAnim = remember { Animatable(0f) }
+        val cancelBtnAnim = remember { Animatable(0f) }
+
         LaunchedEffect(visible) {
             if (visible) {
+                searchBarAnim.snapTo(0f)
+                cancelBtnAnim.snapTo(0f)
+                launch {
+                    searchBarAnim.animateTo(
+                        1f,
+                        spring(dampingRatio = 0.74f, stiffness = 250f)
+                    )
+                }
+                launch {
+                    delay(35L)
+                    cancelBtnAnim.animateTo(
+                        1f,
+                        spring(dampingRatio = 0.72f, stiffness = 260f)
+                    )
+                }
                 runCatching { focusRequester.requestFocus() }
             }
         }
@@ -145,7 +169,7 @@ fun SearchOverlay(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(bg.copy(alpha = if (isDark) 0.96f else 0.97f))
+                .background(bg.copy(alpha = if (isDark) 0.97f else 0.98f))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -155,7 +179,7 @@ fun SearchOverlay(
                 .navigationBarsPadding()
                 .imePadding()
         ) {
-            // Top Liquid Glass search bar + Batal pill
+            // Top frosted neutral gray search bar + Batal pill with smooth iOS spring entrance
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -167,13 +191,20 @@ fun SearchOverlay(
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
-                        .shadow(10.dp, CircleShape, ambientColor = Color.Black.copy(alpha = if (isDark) 0.35f else 0.10f))
+                        .graphicsLayer {
+                            val t = searchBarAnim.value
+                            alpha = t.coerceIn(0f, 1f)
+                            translationY = -18.dp.toPx() * (1f - t)
+                            val sc = 0.94f + 0.06f * t
+                            scaleX = sc
+                            scaleY = sc
+                        }
                         .liquidGlass(
-                            hazeState = hazeState,
+                            hazeState = null,
                             liquidGlassEnabled = liquidGlassEnabled,
                             reduceDynamicBlur = reduceDynamicBlur,
                             shape = CircleShape,
-                            elevatedPopover = true
+                            elevatedPopover = false
                         )
                         .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -201,7 +232,8 @@ fun SearchOverlay(
                             textStyle = TextStyle(
                                 color = onBg,
                                 fontSize = 15.sp,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.Medium,
+                                fontFamily = MaterialTheme.typography.bodyLarge.fontFamily
                             ),
                             cursorBrush = SolidColor(onBg),
                             modifier = Modifier
@@ -231,10 +263,17 @@ fun SearchOverlay(
                 Box(
                     modifier = Modifier
                         .height(44.dp)
+                        .graphicsLayer {
+                            val t = cancelBtnAnim.value
+                            alpha = t.coerceIn(0f, 1f)
+                            translationX = 22.dp.toPx() * (1f - t)
+                            val sc = 0.90f + 0.10f * t
+                            scaleX = sc
+                            scaleY = sc
+                        }
                         .clip(CircleShape)
-                        .background(onBg.copy(alpha = if (isDark) 0.10f else 0.07f))
-                        .border(0.6.dp, onBg.copy(alpha = 0.12f), CircleShape)
-                        .bouncyClickable(pressedScale = 0.90f) { onClose() }
+                        .background(if (isDark) Color(0xFF2E2E32) else Color(0xFFE5E5EA))
+                        .bouncyClickable(pressedScale = 0.92f) { onClose() }
                         .padding(horizontal = 15.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -247,26 +286,40 @@ fun SearchOverlay(
                 }
             }
 
-            // Quick filter chips
+            // Quick filter chips with staggered cascading iOS spring entrance
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                lazyRowItems(QUICK_CHIPS, key = { it.label }) { chip ->
+                lazyRowItemsIndexed(QUICK_CHIPS, key = { _, chip -> chip.label }) { index, chip ->
                     val active = query.trim().equals(chip.query, ignoreCase = true)
+                    val chipAnim = remember(visible) { Animatable(0f) }
+                    LaunchedEffect(visible) {
+                        if (visible) {
+                            chipAnim.snapTo(0f)
+                            delay(40L + (index.coerceAtMost(6) * 30L))
+                            chipAnim.animateTo(
+                                1f,
+                                spring(dampingRatio = 0.72f, stiffness = 270f)
+                            )
+                        }
+                    }
                     Box(
                         modifier = Modifier
+                            .graphicsLayer {
+                                val t = chipAnim.value
+                                alpha = t.coerceIn(0f, 1f)
+                                translationY = 14.dp.toPx() * (1f - t)
+                                val sc = 0.90f + 0.10f * t
+                                scaleX = sc
+                                scaleY = sc
+                            }
                             .clip(CircleShape)
                             .background(
                                 if (active) onBg
-                                else onBg.copy(alpha = if (isDark) 0.10f else 0.06f)
+                                else if (isDark) Color(0xFF2E2E32) else Color(0xFFE5E5EA)
                             )
-                            .border(
-                                0.6.dp,
-                                onBg.copy(alpha = if (active) 0f else 0.12f),
-                                CircleShape
-                            )
-                            .bouncyClickable(pressedScale = 0.90f) {
+                            .bouncyClickable(pressedScale = 0.92f) {
                                 query = if (active) "" else chip.query
                             }
                             .padding(horizontal = 13.dp, vertical = 7.dp)
@@ -398,6 +451,7 @@ fun SearchOverlay(
                 }
             }
         }
+    }
     }
 }
 
