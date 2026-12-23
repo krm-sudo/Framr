@@ -240,7 +240,7 @@ fun LibraryGrid(
         }
             .distinctUntilChanged()
             .collect { lastIdx ->
-                val aheadCount = (cols * 2).coerceAtMost(12)
+                val aheadCount = (cols * 3).coerceAtMost(18)
                 val start = (lastIdx + 1).coerceAtLeast(0)
                 val end = (start + aheadCount).coerceAtMost(items.size)
                 for (i in start until end) {
@@ -555,16 +555,19 @@ fun LibraryGrid(
                     columns = GridCells.Fixed(cols),
                     modifier = Modifier
                         .fillMaxSize()
-                        .offset { IntOffset(0, (animatedPullPx * 0.48f).roundToInt()) }
+                        .graphicsLayer { translationY = animatedPullPx * 0.48f }
                         .pointerInput(Unit) {
                             val touchSlop = viewConfiguration.touchSlop
-                            val inSelectHoldMs = 175L
-                            val enterSelectHoldMs = 260L
+                            val inSelectHoldMs = 220L
+                            val enterSelectHoldMs = maxOf(450L, viewConfiguration.longPressTimeoutMillis)
+                            val holdMoveCancelPx = (touchSlop * 0.65f).coerceAtLeast(10f)
                             val autoScrollZonePx = 88.dp.toPx()
                             val maxAutoScrollPx = 26.dp.toPx()
 
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)
+                                // Never enter selection mode when touching to stop/brake a fling scroll
+                                if (gridState.isScrollInProgress) return@awaitEachGesture
                                 val downId = down.id
                                 val downPos = down.position
                                 val anchorHit = hitTestMediaAt(downPos) ?: return@awaitEachGesture
@@ -573,10 +576,10 @@ fun LibraryGrid(
                                 val wasInSelectMode = latestInSelectionMode
 
                                 // Decide whether to enter Paint/Brush Drag-Select:
-                                // - If ALREADY in selection mode: slide horizontally past touchSlop OR hold 175ms.
-                                //   Immediate vertical swipes pass straight through to LazyVerticalGrid scroll!
-                                // - If NOT in selection mode: hold steady 260ms -> enters select mode immediately
-                                //   and lets you keep sliding your finger without lifting!
+                                // - If ALREADY in selection mode: slide clearly horizontally past touchSlop OR hold 220ms.
+                                //   Vertical/diagonal swipes pass straight through to LazyVerticalGrid scroll!
+                                // - If NOT in selection mode: hold steady >= 450ms (standard gallery long-press) with
+                                //   minimal finger drift -> enters select mode and lets you keep sliding without lifting!
                                 val holdTimeout = if (wasInSelectMode) inSelectHoldMs else enterSelectHoldMs
                                 val waitResult = withTimeoutOrNull(holdTimeout) {
                                     while (true) {
@@ -585,12 +588,16 @@ fun LibraryGrid(
                                         if (pressed.size != 1) return@withTimeoutOrNull false
                                         val ch = ev.changes.firstOrNull { it.id == downId }
                                         if (ch == null || !ch.pressed) return@withTimeoutOrNull false
+                                        if (gridState.isScrollInProgress) return@withTimeoutOrNull false
                                         currentPos = ch.position
                                         val dx = abs(ch.position.x - downPos.x)
                                         val dy = abs(ch.position.y - downPos.y)
                                         val dist = hypot(dx.toDouble(), dy.toDouble()).toFloat()
-                                        if (dist > touchSlop) {
-                                            if (wasInSelectMode && dx > dy * 1.15f) {
+                                        if (!wasInSelectMode && dist > holdMoveCancelPx) {
+                                            return@withTimeoutOrNull false
+                                        }
+                                        if (wasInSelectMode && dist > touchSlop) {
+                                            if (dx > dy * 1.4f) {
                                                 ch.consume()
                                                 return@withTimeoutOrNull true
                                             } else {
@@ -1428,13 +1435,13 @@ fun MediaThumbTile(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val tileScale = if (inSelectionMode) {
+    val tileScaleState = if (inSelectionMode) {
         animateFloatAsState(
             targetValue = if (isSelected) 0.90f else 1f,
-            animationSpec = spring(dampingRatio = 0.6f, stiffness = 420f),
+            animationSpec = spring(dampingRatio = 0.62f, stiffness = 460f),
             label = "selectScale"
-        ).value
-    } else 1f
+        )
+    } else null
     val decodeSize = if (compactMode) 128 else 200
     val request = remember(item.uri, item.isVideo, decodeSize) {
         ImageRequest.Builder(context)
@@ -1454,6 +1461,7 @@ fun MediaThumbTile(
         modifier = modifier
             .aspectRatio(1f)
             .clip(if (isSelected) TileCornerSelected else TileCornerRest)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -1461,14 +1469,15 @@ fun MediaThumbTile(
             )
     ) {
         if (!isScrubbing || !item.isVideo) {
-            val imgMod = if (inSelectionMode && tileScale != 1f) {
+            val imgMod = if (tileScaleState != null) {
                 Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        scaleX = tileScale
-                        scaleY = tileScale
+                        val s = tileScaleState.value
+                        scaleX = s
+                        scaleY = s
                     }
-                    .clip(TileCornerSelected)
+                    .clip(if (isSelected) TileCornerSelected else TileCornerRest)
             } else {
                 Modifier.fillMaxSize()
             }
@@ -1489,9 +1498,9 @@ fun MediaThumbTile(
         }
 
         if (inSelectionMode) {
-            val checkPopScale by animateFloatAsState(
+            val checkPopScaleState = animateFloatAsState(
                 targetValue = if (isSelected) 1.08f else 0.94f,
-                animationSpec = spring(dampingRatio = 0.48f, stiffness = 520f),
+                animationSpec = spring(dampingRatio = 0.50f, stiffness = 540f),
                 label = "checkPop"
             )
             Box(
@@ -1500,8 +1509,9 @@ fun MediaThumbTile(
                     .padding(6.dp)
                     .size(22.dp)
                     .graphicsLayer {
-                        scaleX = checkPopScale
-                        scaleY = checkPopScale
+                        val s = checkPopScaleState.value
+                        scaleX = s
+                        scaleY = s
                     },
                 contentAlignment = Alignment.Center
             ) {
