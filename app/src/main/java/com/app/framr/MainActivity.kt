@@ -807,7 +807,7 @@ private fun FramrRoot(
             // iOS UINavigationController parallax push on the always-alive Warm 4-Tab Host
             val subParallaxProgress by animateFloatAsState(
                 targetValue = if (activeSubRoute != null && !settings.reduceAnimation) 1f else 0f,
-                animationSpec = spring(dampingRatio = 0.90f, stiffness = 460f),
+                animationSpec = spring(dampingRatio = 0.86f, stiffness = 320f),
                 label = "iosSubParallax"
             )
             // Base Layer: ALWAYS ALIVE Warm 4-Tab Host (ZERO grid remount, ZERO GPU draw when covered by opaque sub-page!)
@@ -828,17 +828,17 @@ private fun FramrRoot(
                         // Warm 4-Tab Host: LibraryGrid stays alive in memory — ZERO GPU draw on alpha=0 inactive tabs!
                         val libAlpha by animateFloatAsState(
                             targetValue = if (selectedTab == MainTab.LIBRARY) 1f else 0f,
-                            animationSpec = tween(130, easing = FastOutSlowInEasing),
+                            animationSpec = spring(dampingRatio = 0.86f, stiffness = 300f),
                             label = "tabLibAlpha"
                         )
                         val albAlpha by animateFloatAsState(
                             targetValue = if (selectedTab == MainTab.ALBUMS) 1f else 0f,
-                            animationSpec = tween(130, easing = FastOutSlowInEasing),
+                            animationSpec = spring(dampingRatio = 0.86f, stiffness = 300f),
                             label = "tabAlbAlpha"
                         )
                         val setAlpha by animateFloatAsState(
                             targetValue = if (selectedTab == MainTab.SETTINGS) 1f else 0f,
-                            animationSpec = tween(130, easing = FastOutSlowInEasing),
+                            animationSpec = spring(dampingRatio = 0.86f, stiffness = 300f),
                             label = "tabSetAlpha"
                         )
                         Box(modifier = Modifier.fillMaxSize()) {
@@ -1052,17 +1052,17 @@ private fun FramrRoot(
                     fadeIn(tween(120, easing = FastOutSlowInEasing))
                 } else {
                     slideInHorizontally(
-                        animationSpec = spring(dampingRatio = 0.88f, stiffness = 460f),
+                        animationSpec = spring(dampingRatio = 0.86f, stiffness = 320f),
                         initialOffsetX = { it }
-                    ) + fadeIn(tween(120, easing = FastOutSlowInEasing))
+                    ) + fadeIn(tween(190, easing = FastOutSlowInEasing))
                 },
                 exit = if (settings.reduceAnimation) {
-                    fadeOut(tween(100, easing = FastOutSlowInEasing))
+                    fadeOut(tween(140, easing = FastOutSlowInEasing))
                 } else {
                     slideOutHorizontally(
-                        animationSpec = spring(dampingRatio = 0.94f, stiffness = 500f),
+                        animationSpec = spring(dampingRatio = 0.88f, stiffness = 340f),
                         targetOffsetX = { it }
-                    ) + fadeOut(tween(140, easing = FastOutSlowInEasing))
+                    ) + fadeOut(tween(180, easing = FastOutSlowInEasing))
                 },
                 modifier = Modifier.fillMaxSize()
             ) {
@@ -1312,18 +1312,18 @@ private fun FramrRoot(
             visible = showBottomDock,
             enter = slideInVertically(
                 initialOffsetY = { it },
-                animationSpec = spring(dampingRatio = 0.72f, stiffness = 360f)
+                animationSpec = spring(dampingRatio = 0.78f, stiffness = 280f)
             ) + scaleIn(
-                initialScale = 0.90f,
-                animationSpec = spring(dampingRatio = 0.72f, stiffness = 360f)
-            ) + fadeIn(tween(180)),
+                initialScale = 0.92f,
+                animationSpec = spring(dampingRatio = 0.78f, stiffness = 280f)
+            ) + fadeIn(tween(200, easing = FastOutSlowInEasing)),
             exit = slideOutVertically(
                 targetOffsetY = { it },
-                animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f)
+                animationSpec = spring(dampingRatio = 0.84f, stiffness = 320f)
             ) + scaleOut(
-                targetScale = 0.92f,
-                animationSpec = tween(140)
-            ) + fadeOut(tween(140)),
+                targetScale = 0.94f,
+                animationSpec = tween(160, easing = FastOutSlowInEasing)
+            ) + fadeOut(tween(160, easing = FastOutSlowInEasing)),
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
             FloatingGlassDock(

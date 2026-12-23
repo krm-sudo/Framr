@@ -747,10 +747,10 @@ fun ViewerScreen(
                     visible = showFilmstrip && items.size > 1,
                     enter = fadeIn(tween(180)) + expandVertically(
                         expandFrom = Alignment.Bottom,
-                        animationSpec = spring(dampingRatio = 0.58f, stiffness = 300f)
+                        animationSpec = spring(dampingRatio = 0.76f, stiffness = 280f)
                     ) + slideInVertically(
                         initialOffsetY = { it / 2 },
-                        animationSpec = spring(dampingRatio = 0.58f, stiffness = 300f)
+                        animationSpec = spring(dampingRatio = 0.76f, stiffness = 280f)
                     ),
                     exit = fadeOut(tween(200)) + shrinkVertically(
                         shrinkTowards = Alignment.Bottom,

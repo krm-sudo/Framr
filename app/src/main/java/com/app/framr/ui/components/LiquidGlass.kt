@@ -1517,10 +1517,10 @@ fun FloatingGlassDock(
 
     val pillShape = remember { RoundedCornerShape(percent = 50) }
     val iosBlue = if (isDark) Color(0xFF0A84FF) else Color(0xFF007AFF)
-    val dockInactiveColor = if (isDark) Color(0xFFF2F2F7).copy(alpha = 0.86f) else Color(0xFF1C1C1E).copy(alpha = 0.84f)
+    val dockInactiveColor = if (isDark) Color.White.copy(alpha = 0.94f) else Color(0xFF111113).copy(alpha = 0.90f)
     val glassContentColor = dockInactiveColor
-    val indicatorColor = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
-    val surfaceTintColor = if (isDark) Color(0xFF1C1C1E).copy(alpha = 0.46f) else Color(0xFFF5F5F7).copy(alpha = 0.64f)
+    val indicatorColor = if (isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.08f)
+    val surfaceTintColor = if (isDark) Color(0xFF141416).copy(alpha = 0.16f) else Color(0xFFFFFFFF).copy(alpha = 0.22f)
 
     val useRealGlass = liquidGlassEnabled && !reduceDynamicBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     val pill = remember { GlassPillMotion(scope, selectedIndex) }
@@ -1569,7 +1569,7 @@ fun FloatingGlassDock(
 
     val collapseProgress by animateFloatAsState(
         targetValue = if (isCollapsed) 1f else 0f,
-        animationSpec = if (reduceAnimation) tween(220) else spring(dampingRatio = 0.68f, stiffness = 155f),
+        animationSpec = if (reduceAnimation) tween(220) else spring(dampingRatio = 0.74f, stiffness = 175f),
         label = "dockCenterMorph"
     )
     val collapsedOrbSize = 72.dp
@@ -1635,7 +1635,7 @@ fun FloatingGlassDock(
                             highlight = { ios26GlassHighlight(isDark) },
                             effects = {
                                 vibrancy()
-                                blur(2.dp.toPx())
+                                blur(1.2.dp.toPx())
                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                     lens(
                                         refractionHeight = 20.dp.toPx(),
@@ -1899,7 +1899,7 @@ fun FloatingGlassDock(
                             highlight = { ios26GlassHighlight(isDark) },
                             effects = {
                                 vibrancy()
-                                blur(2.dp.toPx())
+                                blur(1.2.dp.toPx())
                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                     lens(
                                         refractionHeight = 20.dp.toPx(),

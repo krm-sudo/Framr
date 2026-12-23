@@ -831,9 +831,9 @@ fun LibraryGrid(
                                     onClick = { onItemClick(item) },
                                     onLongClick = { if (inSelectionMode) onItemLongClick(item) },
                                     modifier = Modifier.animateItem(
-                                        fadeInSpec = spring(dampingRatio = 0.80f, stiffness = 300f),
-                                        placementSpec = spring(dampingRatio = 0.72f, stiffness = 280f),
-                                        fadeOutSpec = tween(220)
+                                        fadeInSpec = null,
+                                        placementSpec = spring(dampingRatio = 0.84f, stiffness = 340f),
+                                        fadeOutSpec = null
                                     )
                                 )
                             }
@@ -854,9 +854,9 @@ fun LibraryGrid(
                                 onClick = { onItemClick(item) },
                                 onLongClick = { if (inSelectionMode) onItemLongClick(item) },
                                 modifier = Modifier.animateItem(
-                                    fadeInSpec = spring(dampingRatio = 0.80f, stiffness = 300f),
-                                    placementSpec = spring(dampingRatio = 0.72f, stiffness = 280f),
-                                    fadeOutSpec = tween(220)
+                                    fadeInSpec = null,
+                                    placementSpec = spring(dampingRatio = 0.84f, stiffness = 340f),
+                                    fadeOutSpec = null
                                 )
                             )
                         }

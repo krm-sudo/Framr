@@ -327,7 +327,7 @@ fun IosShareSheetOverlay(
                         AnimatedContent(
                             targetState = showOptionsPage,
                             transitionSpec = {
-                                fadeIn(tween(150)) togetherWith fadeOut(tween(110))
+                                fadeIn(tween(200, easing = FastOutSlowInEasing)) togetherWith fadeOut(tween(150, easing = FastOutSlowInEasing))
                             },
                             label = "shareSheetMode"
                         ) { inOptions ->
@@ -716,11 +716,14 @@ private fun MainPhotosShareContent(
 
         Spacer(Modifier.height(26.dp))
 
-        // 3. Large Real Apple iOS 26 App Icons Row (most-used glides smoothly to the left!)
+        // 3. Large Real Apple iOS 26 App Icons Row (fixed 104dp height = zero vertical jump on horizontal scroll!)
         LazyRow(
             contentPadding = PaddingValues(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
-            modifier = Modifier.fillMaxWidth()
+            verticalAlignment = Alignment.Top,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(104.dp)
         ) {
             items(
                 items = shareTargets,
@@ -730,10 +733,13 @@ private fun MainPhotosShareContent(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
                         .width(78.dp)
+                        .height(104.dp)
                         .animateItem(
+                            fadeInSpec = null,
+                            fadeOutSpec = null,
                             placementSpec = spring(
-                                dampingRatio = 0.78f,
-                                stiffness = 240f
+                                dampingRatio = 0.82f,
+                                stiffness = 280f
                             )
                         )
                 ) {
@@ -754,6 +760,7 @@ private fun MainPhotosShareContent(
                         fontSize = 11.5.sp,
                         lineHeight = 13.5.sp,
                         fontWeight = FontWeight.Medium,
+                        minLines = 2,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center
@@ -767,10 +774,13 @@ private fun MainPhotosShareContent(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
                         .width(78.dp)
+                        .height(104.dp)
                         .animateItem(
+                            fadeInSpec = null,
+                            fadeOutSpec = null,
                             placementSpec = spring(
-                                dampingRatio = 0.78f,
-                                stiffness = 240f
+                                dampingRatio = 0.82f,
+                                stiffness = 280f
                             )
                         )
                 ) {
@@ -788,10 +798,11 @@ private fun MainPhotosShareContent(
                     Text(
                         text = if (isId) "Lainnya" else "More",
                         color = onBg.copy(alpha = 0.92f),
-                        fontSize = 12.sp,
-                        lineHeight = 14.sp,
+                        fontSize = 11.5.sp,
+                        lineHeight = 13.5.sp,
                         fontWeight = FontWeight.Medium,
-                        maxLines = 1,
+                        minLines = 2,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center
                     )

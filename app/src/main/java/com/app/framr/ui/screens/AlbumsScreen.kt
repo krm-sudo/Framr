@@ -469,7 +469,7 @@ private fun CollectionSectionHeader(
 ) {
     val chevronRot by animateFloatAsState(
         targetValue = if (expanded) 0f else -90f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 380f),
+        animationSpec = spring(dampingRatio = 0.80f, stiffness = 300f),
         label = "sectionChevron"
     )
     Row(
