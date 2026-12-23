@@ -38,11 +38,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -82,9 +77,6 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.offset
-import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.OpenInFull
-import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -382,7 +374,7 @@ fun HdManagerScreen(
                                     )
                                 } else {
                                     Icon(
-                                        imageVector = Icons.Outlined.AutoAwesome,
+                                        imageVector = IosIcons.Sparkles,
                                         contentDescription = null,
                                         tint = accent,
                                         modifier = Modifier.size(22.dp)
@@ -537,7 +529,7 @@ fun HdManagerScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.AutoAwesome,
+                            imageVector = IosIcons.Sparkles,
                             contentDescription = null,
                             tint = muted.copy(alpha = 0.55f),
                             modifier = Modifier.size(44.dp)
@@ -665,7 +657,7 @@ fun HdManagerScreen(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
-                                            imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                                            imageVector = if (isSelected) IosIcons.CheckCircleFill else IosIcons.CircleOutline,
                                             contentDescription = null,
                                             tint = if (isSelected) iosBlue else Color.White,
                                             modifier = Modifier.size(24.dp)
@@ -757,7 +749,7 @@ fun HdManagerScreen(
                                 horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.DeleteOutline,
+                                    imageVector = IosIcons.Trash,
                                     contentDescription = null,
                                     tint = Color.White,
                                     modifier = Modifier.size(17.dp)
@@ -993,7 +985,7 @@ private fun HdBeforeAfterOverlay(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Code,
+                        imageVector = IosIcons.CodeChevrons,
                         contentDescription = null,
                         tint = Color.White,
                         modifier = Modifier.size(20.dp)
@@ -1123,7 +1115,7 @@ private fun HdBeforeAfterOverlay(
                 }
 
                 GlassCircleButton(
-                    icon = Icons.Rounded.OpenInFull,
+                    icon = IosIcons.ExpandFull,
                     contentDescription = if (isId) "Buka di Viewer" else "Open in Viewer",
                     hazeState = hazeState,
                     liquidGlassEnabled = liquidGlassEnabled,
@@ -1175,7 +1167,7 @@ private fun HdBeforeAfterOverlay(
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.ZoomIn,
+                        imageVector = IosIcons.ZoomIn,
                         contentDescription = null,
                         tint = Color.White,
                         modifier = Modifier.size(14.dp)

@@ -1,4 +1,5 @@
 package com.app.framr.ui.screens
+import com.app.framr.ui.components.IosIcons
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -34,10 +35,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -428,7 +425,7 @@ fun AlbumsScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.PushPin,
+                                imageVector = IosIcons.PinFill,
                                 contentDescription = if (isId) "Album disematkan" else "Pinned album",
                                 tint = Color.White,
                                 modifier = Modifier.size(13.dp)
@@ -494,7 +491,7 @@ private fun CollectionSectionHeader(
                 color = MaterialTheme.colorScheme.onBackground
             )
             Icon(
-                imageVector = Icons.Rounded.KeyboardArrowRight,
+                imageVector = IosIcons.ChevronRight,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp)
@@ -521,7 +518,7 @@ private fun CollectionSectionHeader(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = Icons.Rounded.KeyboardArrowDown,
+                imageVector = IosIcons.ChevronDown,
                 contentDescription = if (expanded) (if (LocalStrings.current.language == AppLanguage.INDONESIAN) "Tutup bagian" else "Collapse section") else (if (LocalStrings.current.language == AppLanguage.INDONESIAN) "Buka bagian" else "Expand section"),
                 tint = if (isDark) Color.White.copy(alpha = 0.85f) else Color(0xFF007AFF),
                 modifier = Modifier

@@ -41,16 +41,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.FolderCopy
-import androidx.compose.material.icons.rounded.LocationOff
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.NearMe
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -141,8 +131,19 @@ fun IosShareSheetOverlay(
         mutableStateOf(initialItems.map { it.path }.toSet())
     }
     var includeLocation by remember(visible) { mutableStateOf(true) }
+    var privacyMode by remember(visible) { mutableStateOf(false) }
+    var originalFormat by remember(visible) { mutableStateOf(false) }
     var showOptionsPage by remember(visible) { mutableStateOf(false) }
-    var shareTargets by remember { mutableStateOf<List<DiscoveredShareTarget>>(emptyList()) }
+    var shareTargets by remember {
+        mutableStateOf(
+            SocialShareDiscovery.getCachedTargets(
+                context = context,
+                isMultiple = initialItems.size > 1,
+                hasVideo = initialItems.any { it.isVideo },
+                hasImage = initialItems.any { !it.isVideo }
+            )
+        )
+    }
     var isSharingBusy by remember { mutableStateOf(false) }
 
     val orderedCarousel = remember(visible, initialItems, carouselPool) {
@@ -225,19 +226,20 @@ fun IosShareSheetOverlay(
                 val carouselHeight = (maxHeight * 0.35f).coerceIn(220.dp, 290.dp)
                 val carouselWidth = (carouselHeight * 0.78f).coerceIn(176.dp, 226.dp)
 
-                AnimatedVisibility(
-                    visible = visible,
-                    enter = slideInVertically(
-                        animationSpec = spring(
-                            dampingRatio = 0.76f,
-                            stiffness = 220f
-                        ),
-                        initialOffsetY = { (it * 0.72f).toInt() }
-                    ) + fadeIn(tween(200)),
-                    exit = slideOutVertically(
-                        animationSpec = tween(160),
-                        targetOffsetY = { it / 2 }
-                    ) + fadeOut(tween(130))
+                Box(
+                    modifier = Modifier.animateEnterExit(
+                        enter = slideInVertically(
+                            animationSpec = spring(
+                                dampingRatio = 0.76f,
+                                stiffness = 220f
+                            ),
+                            initialOffsetY = { (it * 0.72f).toInt() }
+                        ) + fadeIn(tween(180)),
+                        exit = slideOutVertically(
+                            animationSpec = tween(150),
+                            targetOffsetY = { it / 2 }
+                        ) + fadeOut(tween(120))
+                    )
                 ) {
                     val sheetShape = RoundedCornerShape(38.dp)
                     // Clean, solid-frosted Apple iOS 26 sheet (no thin see-through text bleed)
@@ -329,6 +331,7 @@ fun IosShareSheetOverlay(
                             },
                             label = "shareSheetMode"
                         ) { inOptions ->
+                            val shouldStrip = privacyMode || !includeLocation
                             if (inOptions) {
                                 ShareOptionsSubSheet(
                                     isDark = isDark,
@@ -336,9 +339,19 @@ fun IosShareSheetOverlay(
                                     onBg = onBg,
                                     muted = muted,
                                     includeLocation = includeLocation,
+                                    privacyMode = privacyMode,
+                                    originalFormat = originalFormat,
                                     liquidGlassEnabled = liquidGlassEnabled,
                                     reduceDynamicBlur = reduceDynamicBlur,
-                                    onToggleLocation = { includeLocation = it },
+                                    onToggleLocation = { enabled ->
+                                        includeLocation = enabled
+                                        if (enabled) privacyMode = false
+                                    },
+                                    onTogglePrivacyMode = { enabled ->
+                                        privacyMode = enabled
+                                        if (enabled) includeLocation = false
+                                    },
+                                    onSelectOriginalFormat = { originalFormat = it },
                                     onBack = { showOptionsPage = false }
                                 )
                             } else {
@@ -354,6 +367,7 @@ fun IosShareSheetOverlay(
                                     orderedCarousel = orderedCarousel,
                                     selectedPaths = selectedPaths,
                                     includeLocation = includeLocation,
+                                    privacyMode = privacyMode,
                                     shareTargets = shareTargets,
                                     isSharingBusy = isSharingBusy,
                                     liquidGlassEnabled = liquidGlassEnabled,
@@ -375,12 +389,14 @@ fun IosShareSheetOverlay(
                                     onTapAppTarget = { target ->
                                         if (isSharingBusy || selectedItems.isEmpty()) return@MainPhotosShareContent
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        SocialShareDiscovery.recordUsage(context, target.app)
+                                        shareTargets = SocialShareDiscovery.sortTargetsByUsage(context, shareTargets)
                                         isSharingBusy = true
                                         scope.launch {
                                             val ok = PrivacyShareHelper.shareToTarget(
                                                 context = context,
                                                 items = selectedItems,
-                                                stripMetadata = !includeLocation,
+                                                stripMetadata = shouldStrip,
                                                 targetPackage = target.packageName,
                                                 targetActivity = target.activityName
                                             )
@@ -399,14 +415,14 @@ fun IosShareSheetOverlay(
                                     onTapMoreApps = {
                                         if (isSharingBusy || selectedItems.isEmpty()) return@MainPhotosShareContent
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        if (!includeLocation) {
+                                        if (shouldStrip) {
                                             isSharingBusy = true
                                             scope.launch {
                                                 PrivacyShareHelper.shareWithChooser(
                                                     context = context,
                                                     items = selectedItems,
                                                     stripMetadata = true,
-                                                    chooserTitle = if (isId) "Bagikan Tanpa Lokasi" else "Share Without Location"
+                                                    chooserTitle = if (isId) "Mode Privasi" else "Privacy Share"
                                                 )
                                                 isSharingBusy = false
                                                 onDismiss()
@@ -422,7 +438,7 @@ fun IosShareSheetOverlay(
                                             val copied = PrivacyShareHelper.copyToClipboard(
                                                 context = context,
                                                 item = first,
-                                                stripMetadata = !includeLocation
+                                                stripMetadata = shouldStrip
                                             )
                                             Toast.makeText(
                                                 context,
@@ -482,6 +498,7 @@ private fun MainPhotosShareContent(
     orderedCarousel: List<MediaItem>,
     selectedPaths: Set<String>,
     includeLocation: Boolean,
+    privacyMode: Boolean,
     shareTargets: List<DiscoveredShareTarget>,
     isSharingBusy: Boolean,
     liquidGlassEnabled: Boolean,
@@ -563,16 +580,20 @@ private fun MainPhotosShareContent(
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Icon(
-                        imageVector = if (includeLocation) Icons.Rounded.NearMe else Icons.Rounded.LocationOff,
+                        imageVector = when {
+                            privacyMode -> IosIcons.PrivacyShield
+                            includeLocation -> IosIcons.LocationFill
+                            else -> IosIcons.LocationSlash
+                        },
                         contentDescription = null,
-                        tint = muted,
+                        tint = if (privacyMode) ShareIosGreen else muted,
                         modifier = Modifier.size(13.dp)
                     )
                     Text(
-                        text = if (includeLocation) {
-                            if (isId) "Lokasi Disertakan" else "Location Included"
-                        } else {
-                            if (isId) "Tanpa Lokasi" else "No Location"
+                        text = when {
+                            privacyMode -> if (isId) "Mode Privasi Aktif" else "Privacy Mode On"
+                            includeLocation -> if (isId) "Lokasi Disertakan" else "Location Included"
+                            else -> if (isId) "Tanpa Lokasi" else "No Location"
                         },
                         color = muted,
                         fontSize = 13.sp,
@@ -604,7 +625,7 @@ private fun MainPhotosShareContent(
                         maxLines = 1
                     )
                     Icon(
-                        imageVector = Icons.Rounded.ChevronRight,
+                        imageVector = IosIcons.ChevronRight,
                         contentDescription = null,
                         tint = onBg.copy(alpha = 0.72f),
                         modifier = Modifier.size(15.dp)
@@ -616,7 +637,7 @@ private fun MainPhotosShareContent(
 
             // Clean neutral frosted gray Close (×) button matching main screen •••
             GlassCircleButton(
-                icon = Icons.Rounded.Close,
+                icon = IosIcons.Close,
                 contentDescription = if (isId) "Tutup" else "Close",
                 hazeState = null,
                 liquidGlassEnabled = liquidGlassEnabled,
@@ -681,7 +702,7 @@ private fun MainPhotosShareContent(
                         ) {
                             if (isSelected) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Check,
+                                    imageVector = IosIcons.Check,
                                     contentDescription = null,
                                     tint = Color.White,
                                     modifier = Modifier.size(15.dp)
@@ -695,10 +716,10 @@ private fun MainPhotosShareContent(
 
         Spacer(Modifier.height(26.dp))
 
-        // 3. Large Real Apple iOS 26 App Icons Row (66dp icons, 4 clear icons across screen)
+        // 3. Large Real Apple iOS 26 App Icons Row (most-used glides smoothly to the left!)
         LazyRow(
             contentPadding = PaddingValues(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(18.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             items(
@@ -707,7 +728,14 @@ private fun MainPhotosShareContent(
             ) { target ->
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.width(72.dp)
+                    modifier = Modifier
+                        .width(78.dp)
+                        .animateItem(
+                            placementSpec = spring(
+                                dampingRatio = 0.78f,
+                                stiffness = 240f
+                            )
+                        )
                 ) {
                     Box(
                         modifier = Modifier
@@ -723,8 +751,8 @@ private fun MainPhotosShareContent(
                     Text(
                         text = target.label,
                         color = onBg.copy(alpha = if (isSharingBusy) 0.45f else 0.92f),
-                        fontSize = 12.sp,
-                        lineHeight = 14.sp,
+                        fontSize = 11.5.sp,
+                        lineHeight = 13.5.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -737,7 +765,14 @@ private fun MainPhotosShareContent(
             item(key = "more_apps_tile") {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.width(72.dp)
+                    modifier = Modifier
+                        .width(78.dp)
+                        .animateItem(
+                            placementSpec = spring(
+                                dampingRatio = 0.78f,
+                                stiffness = 240f
+                            )
+                        )
                 ) {
                     Box(
                         modifier = Modifier
@@ -783,7 +818,7 @@ private fun MainPhotosShareContent(
             verticalAlignment = Alignment.Top
         ) {
             ShareCircularQuickAction(
-                icon = Icons.Rounded.ContentCopy,
+                icon = IosIcons.Copy,
                 label = if (isId) "Salin" else "Copy",
                 onBg = onBg,
                 liquidGlassEnabled = liquidGlassEnabled,
@@ -791,7 +826,7 @@ private fun MainPhotosShareContent(
                 onClick = onQuickCopy
             )
             ShareCircularQuickAction(
-                icon = Icons.Rounded.FavoriteBorder,
+                icon = IosIcons.Heart,
                 label = if (isId) "Favorit" else "Favorite",
                 onBg = onBg,
                 liquidGlassEnabled = liquidGlassEnabled,
@@ -799,7 +834,7 @@ private fun MainPhotosShareContent(
                 onClick = onQuickFavorite
             )
             ShareCircularQuickAction(
-                icon = Icons.Rounded.FolderCopy,
+                icon = IosIcons.FolderMove,
                 label = if (isId) "Album" else "Album",
                 onBg = onBg,
                 liquidGlassEnabled = liquidGlassEnabled,
@@ -807,7 +842,7 @@ private fun MainPhotosShareContent(
                 onClick = onQuickMoveAlbum
             )
             ShareCircularQuickAction(
-                icon = Icons.Rounded.Lock,
+                icon = IosIcons.LockFill,
                 label = if (isId) "Brankas" else "Vault",
                 onBg = onBg,
                 liquidGlassEnabled = liquidGlassEnabled,
@@ -863,16 +898,29 @@ private fun ShareOptionsSubSheet(
     onBg: Color,
     muted: Color,
     includeLocation: Boolean,
+    privacyMode: Boolean,
+    originalFormat: Boolean,
     liquidGlassEnabled: Boolean,
     reduceDynamicBlur: Boolean,
     onToggleLocation: (Boolean) -> Unit,
+    onTogglePrivacyMode: (Boolean) -> Unit,
+    onSelectOriginalFormat: (Boolean) -> Unit,
     onBack: () -> Unit
 ) {
     val cardBg = if (isDark) Color(0xFF28282C) else Color.White
+    val divColor = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.07f)
+    val switchColors = SwitchDefaults.colors(
+        checkedThumbColor = Color.White,
+        checkedTrackColor = ShareIosGreen,
+        uncheckedThumbColor = Color.White,
+        uncheckedTrackColor = if (isDark) Color(0xFF3A3A3F) else Color(0xFFD1D1D6),
+        uncheckedBorderColor = Color.Transparent
+    )
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 20.dp)
     ) {
         Row(
@@ -898,21 +946,21 @@ private fun ShareOptionsSubSheet(
                 modifier = Modifier.weight(1f)
             )
             GlassCircleButton(
-                icon = Icons.Rounded.Check,
+                icon = IosIcons.Check,
                 contentDescription = if (isId) "Selesai" else "Done",
                 hazeState = null,
                 liquidGlassEnabled = liquidGlassEnabled,
                 reduceDynamicBlur = reduceDynamicBlur,
                 onClick = onBack,
                 size = 44.dp,
-                iconSize = 21.dp
+                iconSize = 20.dp
             )
         }
 
         Spacer(Modifier.height(20.dp))
 
         Text(
-            text = if (isId) "SERTAKAN" else "INCLUDE",
+            text = if (isId) "PRIVASI & DATA" else "PRIVACY & DATA",
             color = muted,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
@@ -920,45 +968,172 @@ private fun ShareOptionsSubSheet(
             modifier = Modifier.padding(start = 8.dp, bottom = 8.dp)
         )
 
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(22.dp))
                 .background(cardBg)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = if (isId) "Lokasi" else "Location",
-                    color = onBg,
-                    fontSize = 15.5.sp,
-                    fontWeight = FontWeight.Medium
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = if (includeLocation) {
-                        if (isId) "Koordinat GPS & data asli disertakan" else "GPS coordinates & original metadata included"
-                    } else {
-                        if (isId) "GPS & metadata kamera dihapus saat mengirim" else "GPS & camera metadata stripped when sharing"
-                    },
-                    color = muted,
-                    fontSize = 12.5.sp,
-                    lineHeight = 16.sp
+            // 1. Mode Privasi (Clean Share — strips GPS + camera/EXIF metadata)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = IosIcons.PrivacyShield,
+                            contentDescription = null,
+                            tint = if (privacyMode) ShareIosGreen else ShareIosBlue,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = if (isId) "Mode Privasi" else "Privacy Mode",
+                            color = onBg,
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = if (isId) {
+                            "Bersihkan koordinat GPS, model kamera, & seluruh metadata EXIF sebelum dikirim"
+                        } else {
+                            "Strip GPS coordinates, camera info, & all EXIF metadata before sharing"
+                        },
+                        color = muted,
+                        fontSize = 12.5.sp,
+                        lineHeight = 16.sp
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Switch(
+                    checked = privacyMode,
+                    onCheckedChange = onTogglePrivacyMode,
+                    colors = switchColors
                 )
             }
-            Spacer(Modifier.width(12.dp))
-            Switch(
-                checked = includeLocation,
-                onCheckedChange = onToggleLocation,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = Color.White,
-                    checkedTrackColor = ShareIosGreen,
-                    uncheckedThumbColor = Color.White,
-                    uncheckedTrackColor = if (isDark) Color(0xFF3A3A3F) else Color(0xFFD1D1D6),
-                    uncheckedBorderColor = Color.Transparent
-                )
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp)
+                    .height(0.75.dp)
+                    .background(divColor)
             )
+
+            // 2. Lokasi (GPS coordinates)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (isId) "Sertakan Lokasi" else "Include Location",
+                        color = onBg,
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = if (includeLocation && !privacyMode) {
+                            if (isId) "Koordinat GPS & data asli disertakan" else "GPS coordinates & original data included"
+                        } else {
+                            if (isId) "Lokasi foto disembunyikan saat mengirim" else "Photo location hidden when sharing"
+                        },
+                        color = muted,
+                        fontSize = 12.5.sp,
+                        lineHeight = 16.sp
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Switch(
+                    checked = includeLocation && !privacyMode,
+                    onCheckedChange = onToggleLocation,
+                    colors = switchColors
+                )
+            }
+        }
+
+        Spacer(Modifier.height(20.dp))
+
+        Text(
+            text = "FORMAT",
+            color = muted,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.4.sp,
+            modifier = Modifier.padding(start = 8.dp, bottom = 8.dp)
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(22.dp))
+                .background(cardBg)
+        ) {
+            listOf(
+                Triple(
+                    false,
+                    if (isId) "Otomatis" else "Automatic",
+                    if (isId) "Format paling kompatibel untuk semua aplikasi" else "Most compatible format across all apps"
+                ),
+                Triple(
+                    true,
+                    if (isId) "Kualitas Asli" else "Original Quality",
+                    if (isId) "Pertahankan file & resolusi penuh tanpa ubahan" else "Keep original file & full resolution untouched"
+                )
+            ).forEachIndexed { idx, (isOrig, title, desc) ->
+                if (idx > 0) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp)
+                            .height(0.75.dp)
+                            .background(divColor)
+                    )
+                }
+                val selected = originalFormat == isOrig
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onSelectOriginalFormat(isOrig) }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = title,
+                            color = onBg,
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = desc,
+                            color = muted,
+                            fontSize = 12.5.sp,
+                            lineHeight = 16.sp
+                        )
+                    }
+                    if (selected) {
+                        Spacer(Modifier.width(10.dp))
+                        Icon(
+                            imageVector = IosIcons.Check,
+                            contentDescription = null,
+                            tint = ShareIosBlue,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
         }
 
         Spacer(Modifier.height(12.dp))

@@ -23,10 +23,9 @@ import com.composables.sfsymbols.monochrome.SFSquareAndArrowUp
 import com.composables.sfsymbols.monochrome.SFTrash
 
 /**
- * Authentic Apple SF Symbols icon set for Framr (iOS 26 Photos style).
- * Uses genuine SF Symbols Compose vectors normalized on a shared 31-unit optical canvas
- * with crisp iOS Semibold/Bold stroke weight, plus exact 512-unit SF font glyph outlines
- * for dock tabs (Library, Collections, Search).
+ * Authentic Apple SF Symbols 27 icon set for Framr (iOS 26/27 Photos style).
+ * Combines genuine Apple SF Symbols 27 512-unit vector glyph outlines extracted directly
+ * from SF-Pro-Display-Medium.otf (SF Symbols 27) with normalized SF Symbols Compose vectors.
  */
 object IosIcons {
     private val Fill = SolidColor(Color.White)
@@ -134,67 +133,19 @@ object IosIcons {
             pathFillType = PathFillType.EvenOdd,
         ).build()
 
-    // 1. Library tab — authentic Apple SF Symbol `photo.fill.on.rectangle.fill`
-    // Filled rounded back card peeking top-left + filled rounded front card bottom-right
-    // with negative-space sun & dual-peak mountain cutout matching iOS 26 Photos.
+    // 1. Library tab — authentic Apple SF Symbol 27 `photo.fill.on.rectangle.fill`
     val Photos: ImageVector by lazy {
-        ImageVector.Builder(
-            name = "sf_photo_fill_on_rectangle_fill",
-            defaultWidth = 24.dp,
-            defaultHeight = 24.dp,
-            viewportWidth = 26f,
-            viewportHeight = 26f,
-        ).apply {
-            // Back card L-strip peeking behind top-left (separated by crisp 1.3u gap)
-            path(fill = Fill) {
-                moveTo(5.1f, 3.6f)
-                horizontalLineTo(17.9f)
-                curveTo(19.3f, 3.6f, 20.1f, 4.4f, 20.1f, 5.75f)
-                verticalLineTo(6.35f)
-                horizontalLineTo(8.3f)
-                curveTo(6.55f, 6.35f, 5.55f, 7.35f, 5.55f, 9.1f)
-                verticalLineTo(18.0f)
-                horizontalLineTo(5.1f)
-                curveTo(3.7f, 18.0f, 2.8f, 17.1f, 2.8f, 15.7f)
-                verticalLineTo(5.9f)
-                curveTo(2.8f, 4.5f, 3.7f, 3.6f, 5.1f, 3.6f)
-                close()
-            }
-            // Front photo card with crisp EvenOdd negative-space sun + mountain cutout
-            path(fill = Fill, pathFillType = PathFillType.EvenOdd) {
-                // Outer rounded rectangle
-                moveTo(9.2f, 7.8f)
-                horizontalLineTo(21.1f)
-                curveTo(22.5f, 7.8f, 23.4f, 8.7f, 23.4f, 10.1f)
-                verticalLineTo(19.7f)
-                curveTo(23.4f, 21.1f, 22.5f, 22.0f, 21.1f, 22.0f)
-                horizontalLineTo(9.2f)
-                curveTo(7.8f, 22.0f, 6.9f, 21.1f, 6.9f, 19.7f)
-                verticalLineTo(10.1f)
-                curveTo(6.9f, 8.7f, 7.8f, 7.8f, 9.2f, 7.8f)
-                close()
-
-                // Negative-space sun dot (top-left inside front card)
-                moveTo(11.35f, 11.45f)
-                arcTo(1.55f, 1.55f, 0f, isMoreThanHalf = true, isPositiveArc = true, 11.34f, 11.45f)
-                close()
-
-                // Negative-space Apple Photos dual mountain silhouette
-                moveTo(8.55f, 19.8f)
-                curveTo(8.25f, 19.8f, 8.15f, 19.45f, 8.35f, 19.18f)
-                lineTo(10.55f, 16.55f)
-                curveTo(10.95f, 16.08f, 11.55f, 16.08f, 11.95f, 16.55f)
-                lineTo(13.15f, 17.95f)
-                lineTo(16.65f, 13.75f)
-                curveTo(17.08f, 13.22f, 17.78f, 13.22f, 18.22f, 13.75f)
-                lineTo(21.85f, 19.18f)
-                curveTo(22.05f, 19.48f, 21.9f, 19.8f, 21.55f, 19.8f)
-                close()
-            }
-        }.build()
+        fontGlyph(
+            "sf27_photo_fill_on_rectangle_fill",
+            "M183.1 136.1H384.3V133.8C383.8 98.5 364.8 80.2 328.9 80.2H97.6C61 80.2 42 99 42 135.3V296.2C42 332.3 60.6 351 96.7 351.3H102.8V215.8C102.8 165.8 133 136.1 183.1" +
+                " 136.1ZM183.1 431.8H414.4C451 431.8 470 413 470 376.7V215.8C470 179.7 451 160.9 414.4 160.9H183.1C146.5 160.9 127.6 179.7 127.6 215.8V376.7C127.6 413 146.5 431." +
+                "8 183.1 431.8ZM245.5 299.6C225.8 299.6 209.7 283.5 209.7 263.9C209.7 244.4 225.8 228 245.5 228C265 228 281.1 244.4 281.1 263.9C281.1 283.5 265 299.6 245.5 299.6" +
+                "ZM179.6 401.6C165.7 401.6 157.2 393.2 157.2 379.3V370.8L198.6 333.7C204.7 328.1 211.3 325.4 217.7 325.4C224.8 325.4 231.8 328.3 237.9 333.7L264.8 358.1L331.7 29" +
+                "8.6C338.7 292.5 346 289.8 354.1 289.8C362.2 289.8 369.9 292.7 376.5 298.8L440.5 358.4V379.4C440.5 393.3 431.9 401.6 418.5 401.6Z",
+        )
     }
 
-    // 2. Collections tab — exact 512-unit SF Symbol `rectangle.stack.fill` (identical to BitChord Library & iOS 26 Collections)
+    // 2. Collections tab — exact 512-unit SF Symbol `rectangle.stack.fill`
     val Albums: ImageVector by lazy {
         fontGlyph(
             "sf_rectangle_stack_fill",
@@ -207,31 +158,20 @@ object IosIcons {
     // 3. Settings / Viewer Edit Sliders — genuine SF Symbol `slider.horizontal.3`
     val Settings: ImageVector by lazy { sfIcon(SfSymbols.Monochrome.SFSliderHorizontal3, extraStroke = 0f, targetFill = 0.90f) }
 
-    // 4. Back Button — genuine SF Symbol `chevron.backward` (large, crisp, slender iOS 26 chevron)
+    // 4. Back Button — genuine SF Symbol `chevron.backward`
     val ChevronLeft: ImageVector by lazy { sfIcon(SfSymbols.Monochrome.SFChevronBackward, extraStroke = 0.08f, targetFill = 0.84f, offsetX = -0.65f) }
 
-    // 5. More Button — authentic SF Symbol `ellipsis` (3 crisp solid dots, dead-center at y = 12f)
+    // 5. More Button — authentic SF Symbol 27 `ellipsis`
     val Ellipsis: ImageVector by lazy {
-        ImageVector.Builder(
-            name = "sf_ellipsis",
-            defaultWidth = 24.dp,
-            defaultHeight = 24.dp,
-            viewportWidth = 24f,
-            viewportHeight = 24f,
-        ).apply {
-            path(fill = Fill) {
-                val r = 1.75f
-                for (cx in floatArrayOf(5.6f, 12.0f, 18.4f)) {
-                    moveTo(cx - r, 12f)
-                    arcTo(r, r, 0f, true, true, cx + r, 12f)
-                    arcTo(r, r, 0f, true, true, cx - r, 12f)
-                    close()
-                }
-            }
-        }.build()
+        fontGlyph(
+            "sf27_ellipsis",
+            "M87.5 301.5C112.8 301.5 133.1 281.2 133.1 256C133.1 230.8 112.8 210.5 87.5 210.5C62.3 210.5 42 230.8 42 256C42 281.2 62.3 301.5 87.5 301.5ZM256.1 301.5C281.1 30" +
+                "1.5 301.6 281.2 301.6 256C301.6 230.8 281.1 210.5 256.1 210.5C230.9 210.5 210.6 230.8 210.6 256C210.6 281.2 230.9 301.5 256.1 301.5ZM424.5 301.5C449.7 301.5 470" +
+                " 281.2 470 256C470 230.8 449.7 210.5 424.5 210.5C399.2 210.5 378.9 230.8 378.9 256C378.9 281.2 399.2 301.5 424.5 301.5Z",
+        )
     }
 
-    // 6. Viewer Share — genuine SF Symbol `square.and.arrow.up` (large & balanced matching iOS 26 Photos)
+    // 6. Viewer Share — genuine SF Symbol `square.and.arrow.up`
     val Share: ImageVector by lazy { sfIcon(SfSymbols.Monochrome.SFSquareAndArrowUp, extraStroke = 0f, targetFill = 0.94f, offsetY = -0.35f) }
 
     // 7. Viewer Favorite — genuine SF Symbol `heart` & `heart.fill`
@@ -256,246 +196,84 @@ object IosIcons {
         )
     }
 
-    // 12. Private Vault Lock — genuine SF Symbol `lock`
+    // 12. Private Vault Lock — genuine SF Symbol `lock`, `lock.fill`, & `lock.open`
     val Lock: ImageVector by lazy { sfIcon(SfSymbols.Monochrome.SFLock, extraStroke = 0f, targetFill = 0.82f) }
 
-    val LockOpen: ImageVector by lazy {
-        ImageVector.Builder(
-            name = "sf_lock_open",
-            defaultWidth = 24.dp,
-            defaultHeight = 24.dp,
-            viewportWidth = 24f,
-            viewportHeight = 24f,
-        ).apply {
-            path(
-                stroke = Fill,
-                strokeLineWidth = 1.45f,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round,
-            ) {
-                moveTo(6.2f, 10.6f)
-                horizontalLineTo(17.8f)
-                curveTo(18.8f, 10.6f, 19.6f, 11.4f, 19.6f, 12.4f)
-                verticalLineTo(18.8f)
-                curveTo(19.6f, 19.8f, 18.8f, 20.6f, 17.8f, 20.6f)
-                horizontalLineTo(6.2f)
-                curveTo(5.2f, 20.6f, 4.4f, 19.8f, 4.4f, 18.8f)
-                verticalLineTo(12.4f)
-                curveTo(4.4f, 11.4f, 5.2f, 10.6f, 6.2f, 10.6f)
-                close()
-                moveTo(8.5f, 10.6f)
-                verticalLineTo(7.4f)
-                curveTo(8.5f, 5.2f, 10.1f, 3.6f, 12.2f, 3.6f)
-                curveTo(13.9f, 3.6f, 15.2f, 4.6f, 15.7f, 6.1f)
-            }
-        }.build()
+    val LockFill: ImageVector by lazy {
+        fontGlyph(
+            "sf27_lock_fill",
+            "M155.3 470H356.7C389.3 470 406.3 452.6 406.3 417.4V265C406.3 234.1 393 216.9 367.2 213.5V162.3C367.2 83 314.8 42 256.1 42C197.5 42 145 83 145 162.3V213.2C119.2 " +
+                "216.7 105.7 234.1 105.7 265V417.4C105.7 452.6 122.7 470 155.3 470ZM185.2 158.5C185.2 108 217.6 80.5 256.1 80.5C294.4 80.5 327 108 327 158.5V212.6H185.2Z",
+        )
     }
 
-    // 13. Video Player Controls — genuine SF Symbols `play.fill`, `pause.fill`, `speaker.wave.2`, `speaker.slash`
+    val LockOpen: ImageVector by lazy {
+        fontGlyph(
+            "sf27_lock_open",
+            "M89.7 461.8H283.3C314.7 461.8 331 445.1 331 411.2V265C331 235.9 318.8 219.3 295 215.4V161.9C295 113.6 326.2 87.1 363.2 87.1C400 87.1 431.4 113.6 431.4 161.9V207" +
+                ".8C431.4 221 440 228.6 450.8 228.6C461.3 228.6 470 221.6 470 207.8V165.6C470 89.4 419.6 50.2 363.2 50.2C306.8 50.2 256.4 89.4 256.4 165.6V214.6H89.7C58.3 214.6 " +
+                "42 231.3 42 265V411.2C42 445.1 58.3 461.8 89.7 461.8ZM95.7 424.9C87.2 424.9 82.1 419.7 82.1 409.8V266.4C82.1 256.5 87.2 251.6 95.7 251.6H277.5C286.2 251.6 290.9" +
+                " 256.5 290.9 266.4V409.8C290.9 419.7 286.2 424.9 277.5 424.9Z",
+        )
+    }
+
+    // 13. Video Player Controls — genuine SF Symbols 27 `play.fill`, `pause.fill`, `speaker.wave.3.fill`, `speaker.slash.fill`
     val PlayFill: ImageVector by lazy {
-        ImageVector.Builder(
-            name = "sf_play_fill",
-            defaultWidth = 24.dp,
-            defaultHeight = 24.dp,
-            viewportWidth = 24f,
-            viewportHeight = 24f,
-        ).apply {
-            path(fill = Fill) {
-                moveTo(7.2f, 5.15f)
-                curveTo(7.2f, 4.2f, 8.2f, 3.6f, 9.05f, 4.08f)
-                lineTo(19.35f, 10.92f)
-                curveTo(20.12f, 11.42f, 20.12f, 12.58f, 19.35f, 13.08f)
-                lineTo(9.05f, 19.92f)
-                curveTo(8.2f, 20.4f, 7.2f, 19.8f, 7.2f, 18.85f)
-                close()
-            }
-        }.build()
+        fontGlyph(
+            "sf27_play_fill",
+            "M65.4 430.1C65.4 456.9 81.4 470 100.4 470C108.8 470 117.4 467.5 125.8 462.9L416.8 293.1C438 280.8 446.6 271.2 446.6 256.1C446.6 240.8 438 231.5 416.8 219.2L125." +
+                "8 49.1C117.4 44.5 108.8 42 100.4 42C81.4 42 65.4 55.1 65.4 82.2Z",
+        )
     }
 
     val PauseFill: ImageVector by lazy {
-        ImageVector.Builder(
-            name = "sf_pause_fill",
-            defaultWidth = 24.dp,
-            defaultHeight = 24.dp,
-            viewportWidth = 24f,
-            viewportHeight = 24f,
-        ).apply {
-            path(fill = Fill) {
-                moveTo(6.2f, 4.7f)
-                horizontalLineTo(9.1f)
-                curveTo(9.8f, 4.7f, 10.3f, 5.2f, 10.3f, 5.9f)
-                verticalLineTo(18.1f)
-                curveTo(10.3f, 18.8f, 9.8f, 19.3f, 9.1f, 19.3f)
-                horizontalLineTo(6.2f)
-                curveTo(5.5f, 19.3f, 5.0f, 18.8f, 5.0f, 18.1f)
-                verticalLineTo(5.9f)
-                curveTo(5.0f, 5.2f, 5.5f, 4.7f, 6.2f, 4.7f)
-                close()
-                moveTo(14.9f, 4.7f)
-                horizontalLineTo(17.8f)
-                curveTo(18.5f, 4.7f, 19.0f, 5.2f, 19.0f, 5.9f)
-                verticalLineTo(18.1f)
-                curveTo(19.0f, 18.8f, 18.5f, 19.3f, 17.8f, 19.3f)
-                horizontalLineTo(14.9f)
-                curveTo(14.2f, 19.3f, 13.7f, 18.8f, 13.7f, 18.1f)
-                verticalLineTo(5.9f)
-                curveTo(13.7f, 5.2f, 14.2f, 4.7f, 14.9f, 4.7f)
-                close()
-            }
-        }.build()
+        fontGlyph(
+            "sf27_pause_fill",
+            "M131.8 470H190.5C214.3 470 226.3 457.7 226.3 433.9V77.8C226.3 53.5 214.3 42 190.5 42H131.8C108.3 42 96 54.3 96 77.8V433.9C96 457.7 108 470 131.8 470ZM321.5 470H" +
+                "380.2C403.7 470 416 457.7 416 433.9V77.8C416 53.5 403.7 42 380.2 42H321.5C297.7 42 285.7 54.3 285.7 77.8V433.9C285.7 457.7 297.7 470 321.5 470Z",
+        )
     }
 
-    // Apple iOS 26 SF Symbols `speaker.wave.3.fill` — solid filled speaker cone + 3 crisp curved waves
     val VolumeOn: ImageVector by lazy {
-        ImageVector.Builder(
-            name = "sf_speaker_wave_3_fill",
-            defaultWidth = 24.dp,
-            defaultHeight = 24.dp,
-            viewportWidth = 24f,
-            viewportHeight = 24f,
-        ).apply {
-            // Solid filled rounded speaker body & horn
-            path(fill = Fill) {
-                moveTo(2.4f, 9.2f)
-                horizontalLineTo(5.6f)
-                lineTo(10.5f, 5.15f)
-                curveTo(11.15f, 4.6f, 12.1f, 5.05f, 12.1f, 5.9f)
-                verticalLineTo(18.1f)
-                curveTo(12.1f, 18.95f, 11.15f, 19.4f, 10.5f, 18.85f)
-                lineTo(5.6f, 14.8f)
-                horizontalLineTo(2.4f)
-                curveTo(1.75f, 14.8f, 1.25f, 14.3f, 1.25f, 13.65f)
-                verticalLineTo(10.35f)
-                curveTo(1.25f, 9.7f, 1.75f, 9.2f, 2.4f, 9.2f)
-                close()
-            }
-            // 3 bold Apple-style concentric sound wave arcs
-            path(
-                stroke = Fill,
-                strokeLineWidth = 1.75f,
-                strokeLineCap = StrokeCap.Round,
-            ) {
-                // Wave 1 (inner)
-                moveTo(14.7f, 9.35f)
-                curveTo(15.65f, 10.25f, 16.15f, 11.1f, 16.15f, 12.0f)
-                curveTo(16.15f, 12.9f, 15.65f, 13.75f, 14.7f, 14.65f)
-
-                // Wave 2 (middle)
-                moveTo(17.1f, 7.25f)
-                curveTo(18.55f, 8.6f, 19.35f, 10.2f, 19.35f, 12.0f)
-                curveTo(19.35f, 13.8f, 18.55f, 15.4f, 17.1f, 16.75f)
-
-                // Wave 3 (outer)
-                moveTo(19.55f, 5.1f)
-                curveTo(21.45f, 6.95f, 22.5f, 9.3f, 22.5f, 12.0f)
-                curveTo(22.5f, 14.7f, 21.45f, 17.05f, 19.55f, 18.9f)
-            }
-        }.build()
+        fontGlyph(
+            "sf27_speaker_wave_3_fill",
+            "M406.6 406.2C413.2 410.7 422.1 408.8 427 401.5C453.9 361.2 470 311.1 470 255.9C470 200.9 453.5 151 427 110.6C422.1 103.1 413.2 101.4 406.6 105.8C399.4 110.4 398" +
+                ".3 119.3 403.4 127.3C426.8 162.8 441.4 207.1 441.4 255.9C441.4 304.8 426.8 349.4 403.4 384.8C398.3 392.7 399.4 401.6 406.6 406.2ZM209.6 393C220.9 393 229.2 384." +
+                "8 229.2 373.4V139.5C229.2 128.2 220.9 119 209.3 119C201.5 119 196 122.2 187.5 130.2L123.5 190.4C122.6 191.1 121.4 191.6 120 191.6H76.5C54.1 191.6 42 204 42 227." +
+                "8V284.7C42 308.3 54.1 320.9 76.5 320.9H120C121.4 320.9 122.6 321.2 123.5 322.1L187.5 382.6C195.2 390 201.6 393 209.6 393ZM345 364.9C351.9 369.1 360.3 367.6 365." +
+                "1 360.6C385.1 332.4 396.6 294.7 396.6 255.9C396.6 217.2 385.1 179.2 365.1 151.3C360.3 144.3 351.9 142.6 345 147C337.8 151.6 336.7 160.5 342.1 168.5C358.5 192.4 " +
+                "367.8 223.5 367.8 255.9C367.8 288.3 358.2 319.4 342.1 343.4C336.9 351.4 337.8 360.3 345 364.9ZM283.7 324C290.2 328.1 298.7 326.7 303.3 320C315.7 303.6 322.9 280" +
+                ".1 322.9 255.9C322.9 231.7 315.7 208.5 303.3 191.8C298.7 185.2 290.2 183.6 283.7 188.1C276.4 193 275 201.9 280.8 210.4C289.4 222.5 294.1 238.8 294.1 255.9C294.1" +
+                " 272.9 289.2 289.2 280.8 301.4C275.1 310.2 276.4 318.9 283.7 324Z",
+        )
     }
 
-    // Apple iOS 26 SF Symbols `speaker.slash.fill` — solid filled speaker + crisp diagonal mute slash
     val VolumeOff: ImageVector by lazy {
-        ImageVector.Builder(
-            name = "sf_speaker_slash_fill",
-            defaultWidth = 24.dp,
-            defaultHeight = 24.dp,
-            viewportWidth = 24f,
-            viewportHeight = 24f,
-        ).apply {
-            // Upper-right solid speaker horn piece (above slash)
-            path(fill = Fill) {
-                moveTo(9.45f, 7.2f)
-                lineTo(13.1f, 4.45f)
-                curveTo(13.75f, 3.95f, 14.7f, 4.4f, 14.7f, 5.25f)
-                verticalLineTo(12.2f)
-                lineTo(9.45f, 7.2f)
-                close()
-            }
-            // Lower-left solid speaker body & bottom horn piece (below slash)
-            path(fill = Fill) {
-                moveTo(4.0f, 9.2f)
-                horizontalLineTo(7.1f)
-                lineTo(14.7f, 16.45f)
-                verticalLineTo(18.75f)
-                curveTo(14.7f, 19.6f, 13.75f, 20.05f, 13.1f, 19.55f)
-                lineTo(8.1f, 15.2f)
-                horizontalLineTo(4.0f)
-                curveTo(3.35f, 15.2f, 2.85f, 14.7f, 2.85f, 14.05f)
-                verticalLineTo(10.35f)
-                curveTo(2.85f, 9.7f, 3.35f, 9.2f, 4.0f, 9.2f)
-                close()
-            }
-            // Clean diagonal mute slash
-            path(
-                stroke = Fill,
-                strokeLineWidth = 1.9f,
-                strokeLineCap = StrokeCap.Round,
-            ) {
-                moveTo(4.0f, 4.0f)
-                lineTo(20.0f, 20.0f)
-            }
-        }.build()
+        fontGlyph(
+            "sf27_speaker_slash_fill",
+            "M361.3 297.3V72C361.3 55.5 348.9 42 331.9 42C320.5 42 312.4 46.9 300.1 58.4L213.1 139.3C212.2 140.2 210.9 140.9 209.7 140.9H204.4ZM439.5 464.8C446.5 471.7 457.9" +
+                " 471.7 464.6 464.8C471.6 457.8 471.6 446.6 464.6 439.7L72.5 47.8C65.6 40.9 54.2 40.9 47.2 47.8C40.5 54.6 40.5 66.2 47.2 73.2ZM136.7 337.5H199.9C202.1 337.5 203." +
+                "7 337.9 205 339.3L300.1 427.8C311.5 438.6 320.7 443 332.1 443C344.9 443 354.8 436.8 359 423.5L98.5 163.1C90.9 171.3 87.1 183.9 87.1 200.3V285.5C87.1 320.2 103.9" +
+                " 337.5 136.7 337.5Z",
+        )
     }
 
-    // 14. Video Frame Screenshot — SF `camera.viewfinder` style
+    // 14. Video Frame Screenshot — genuine SF Symbol 27 `camera.viewfinder`
     val CameraFrame: ImageVector by lazy {
-        ImageVector.Builder(
-            name = "sf_camera_viewfinder",
-            defaultWidth = 24.dp,
-            defaultHeight = 24.dp,
-            viewportWidth = 24f,
-            viewportHeight = 24f,
-        ).apply {
-            path(
-                stroke = Fill,
-                strokeLineWidth = 1.45f,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round,
-            ) {
-                // 4 rounded viewfinder corner brackets
-                moveTo(3.5f, 7.6f)
-                verticalLineTo(5.6f)
-                curveTo(3.5f, 4.45f, 4.45f, 3.5f, 5.6f, 3.5f)
-                horizontalLineTo(7.6f)
-
-                moveTo(16.4f, 3.5f)
-                horizontalLineTo(18.4f)
-                curveTo(19.55f, 3.5f, 20.5f, 4.45f, 20.5f, 5.6f)
-                verticalLineTo(7.6f)
-
-                moveTo(20.5f, 16.4f)
-                verticalLineTo(18.4f)
-                curveTo(20.5f, 19.55f, 19.55f, 20.5f, 18.4f, 20.5f)
-                horizontalLineTo(16.4f)
-
-                moveTo(7.6f, 20.5f)
-                horizontalLineTo(5.6f)
-                curveTo(4.45f, 20.5f, 3.5f, 19.55f, 3.5f, 18.4f)
-                verticalLineTo(16.4f)
-
-                // Crisp centered camera body
-                moveTo(8.1f, 9.3f)
-                horizontalLineTo(9.4f)
-                lineTo(10.1f, 8.1f)
-                horizontalLineTo(13.9f)
-                lineTo(14.6f, 9.3f)
-                horizontalLineTo(15.9f)
-                curveTo(16.7f, 9.3f, 17.3f, 9.9f, 17.3f, 10.7f)
-                verticalLineTo(14.9f)
-                curveTo(17.3f, 15.7f, 16.7f, 16.3f, 15.9f, 16.3f)
-                horizontalLineTo(8.1f)
-                curveTo(7.3f, 16.3f, 6.7f, 15.7f, 6.7f, 14.9f)
-                verticalLineTo(10.7f)
-                curveTo(6.7f, 9.9f, 7.3f, 9.3f, 8.1f, 9.3f)
-                close()
-
-                // Lens circle (dead-center at 12, 12.8)
-                moveTo(10.35f, 12.8f)
-                arcTo(1.65f, 1.65f, 0f, true, true, 13.65f, 12.8f)
-                arcTo(1.65f, 1.65f, 0f, true, true, 10.35f, 12.8f)
-                close()
-            }
-        }.build()
+        fontGlyph(
+            "sf27_camera_viewfinder",
+            "M42 164.7C42 176 51.3 185.5 62.7 185.5C74.2 185.5 83.5 176 83.5 164.7V123.9C83.5 98.6 98.4 83.5 123.9 83.5H165.6C177 83.5 186.3 74.2 186.3 62.7C186.3 51.3 177 4" +
+                "2 165.6 42H123.9C73.3 42 42 73.5 42 123.9ZM470 164.7V123.9C470 73.5 438.7 42 388.1 42H346.4C335 42 325.7 51.3 325.7 62.7C325.7 74.2 335 83.5 346.4 83.5H388.1C41" +
+                "3.6 83.5 428.5 98.6 428.5 123.9V164.7C428.5 176 438 185.5 449.3 185.5C460.7 185.5 470 176 470 164.7ZM161.9 352.5H350.3C373.2 352.5 385.3 340.8 385.3 318.1V206C3" +
+                "85.3 183.1 373.2 171.4 350.3 171.4H324.4C316 171.4 313.4 169.9 308.2 164.5L299.8 155.2C294.1 149.6 288.5 146.6 277.7 146.6H233.9C223.1 146.6 217.4 149.4 212 155" +
+                ".2L203.4 164.5C198.2 169.7 195.6 171.4 187.4 171.4H161.9C139 171.4 126.9 183.1 126.9 206V318.1C126.9 340.8 139 352.5 161.9 352.5ZM256.3 323.9C221.3 323.9 193.2 " +
+                "296.1 193.2 260.9C193.2 226.1 221.3 198 256.3 198C291.3 198 319.2 226.1 319.2 260.9C319.2 296.7 291.3 323.9 256.3 323.9ZM344.9 228.7C336.9 228.7 330.2 222 330.2" +
+                " 213.8C330.2 205.8 336.9 199.1 344.9 199.1C353.1 199.1 359.8 205.8 359.8 213.8C359.8 222 353.1 228.7 344.9 228.7ZM256.1 303C279.2 303 298.2 284.4 298.2 260.9C29" +
+                "8.2 237.7 279.2 218.9 256.1 218.9C233 218.9 214.2 237.7 214.2 260.9C214.2 284.4 233 303 256.1 303ZM42 347.3V388.1C42 438.5 73.3 470 123.9 470H165.6C177 470 186." +
+                "3 460.7 186.3 449.3C186.3 437.8 177 428.5 165.6 428.5H123.9C98.4 428.5 83.5 413.4 83.5 388.1V347.3C83.5 336 74.2 326.5 62.7 326.5C51.3 326.5 42 336 42 347.3ZM47" +
+                "0 347.3C470 336 460.7 326.5 449.3 326.5C438 326.5 428.5 336 428.5 347.3V388.1C428.5 413.4 413.6 428.5 388.1 428.5H346.4C335 428.5 325.7 437.8 325.7 449.3C325.7 " +
+                "460.7 335 470 346.4 470H388.1C438.7 470 470 438.5 470 388.1Z",
+        )
     }
 
     // 15. Video Landscape / Portrait Rotation — crisp minimalist iOS SF-style rotate icon
@@ -513,7 +291,6 @@ object IosIcons {
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round,
             ) {
-                // Clean tilted rounded device screen (modern iOS rotate-screen silhouette)
                 moveTo(10.2f, 5.4f)
                 lineTo(18.6f, 13.8f)
                 curveTo(19.4f, 14.6f, 19.4f, 15.8f, 18.6f, 16.6f)
@@ -524,11 +301,8 @@ object IosIcons {
                 lineTo(7.4f, 5.4f)
                 curveTo(8.2f, 4.6f, 9.4f, 4.6f, 10.2f, 5.4f)
                 close()
-
-                // Sleek single curved rotation arrow at top-right
                 moveTo(14.6f, 3.8f)
                 curveTo(17.9f, 4.1f, 20.4f, 6.7f, 20.7f, 10.0f)
-                // Crisp arrowhead
                 moveTo(18.7f, 8.7f)
                 lineTo(20.7f, 10.4f)
                 lineTo(22.1f, 8.2f)
@@ -536,7 +310,7 @@ object IosIcons {
         }.build()
     }
 
-    // 16. Live Text OCR — authentic iOS `text.viewfinder` (4 corner brackets + 3 crisp text lines)
+    // 16. Live Text OCR — authentic iOS `text.viewfinder`
     val LiveText: ImageVector by lazy {
         ImageVector.Builder(
             name = "sf_text_viewfinder",
@@ -551,28 +325,22 @@ object IosIcons {
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round,
             ) {
-                // Top-left bracket
                 moveTo(3.5f, 7.6f)
                 verticalLineTo(5.6f)
                 curveTo(3.5f, 4.45f, 4.45f, 3.5f, 5.6f, 3.5f)
                 horizontalLineTo(7.6f)
-                // Top-right bracket
                 moveTo(16.4f, 3.5f)
                 horizontalLineTo(18.4f)
                 curveTo(19.55f, 3.5f, 20.5f, 4.45f, 20.5f, 5.6f)
                 verticalLineTo(7.6f)
-                // Bottom-right bracket
                 moveTo(20.5f, 16.4f)
                 verticalLineTo(18.4f)
                 curveTo(20.5f, 19.55f, 19.55f, 20.5f, 18.4f, 20.5f)
                 horizontalLineTo(16.4f)
-                // Bottom-left bracket
                 moveTo(7.6f, 20.5f)
                 horizontalLineTo(5.6f)
                 curveTo(4.45f, 20.5f, 3.5f, 19.55f, 3.5f, 18.4f)
                 verticalLineTo(16.4f)
-
-                // 3 crisp iOS text lines centered inside
                 moveTo(7.6f, 9.0f)
                 horizontalLineTo(16.4f)
                 moveTo(7.6f, 12.0f)
@@ -582,6 +350,268 @@ object IosIcons {
             }
         }.build()
     }
+
+    // 17. Authentic Apple SF Symbols 27 Extended UI Suite (extracted from SF-Pro-Display-Medium.otf)
+    val PhotoWallpaper: ImageVector by lazy {
+        fontGlyph("sf27_photo_on_rectangle", "M97.6 351.2H127.6V376.8C127.6 413.1 146.5 431.7 183.1 431.7H414.4C451 431.7 470 412.9 470 376.8V215.8C470 179.6 451 160.8 414.4 160.8H384.4V135.4C384.4 99.1 365" +
+                ".3 80.3 328.9 80.3H97.6C61 80.3 42 99.1 42 135.4V296.3C42 332.4 61 351.2 97.6 351.2ZM99.6 318C83.9 318 75.2 309.9 75.2 293.4V138.1C75.2 121.6 83.9 113.5 99.6 11" +
+                "3.5H326.8C342.4 113.5 351.2 121.6 351.2 138.1V160.8H183.1C146.5 160.8 127.6 179.6 127.6 215.8V318ZM160.8 218.7C160.8 202.3 169.4 194 185.2 194H412.4C428 194 436" +
+                ".8 202.3 436.8 218.7V349.7L374.8 291.4C368.5 285.3 360.7 282.4 352.6 282.4C344.4 282.4 337.2 285.1 330.4 291.2L263.6 350.4L237 326.3C230.8 320.6 224 318 217 318" +
+                "C210.4 318 204.2 320.7 197.9 326.1L160.8 358.7ZM252.4 295C271.9 295 288 278.7 288 259C288 239.7 271.9 223.5 252.4 223.5C232.8 223.5 216.9 239.7 216.9 259C216.9 " +
+                "278.7 232.8 295 252.4 295Z")
+    }
+
+    val Copy: ImageVector by lazy {
+        fontGlyph("sf27_doc_on_doc", "M81 414.8C81 451.1 99.6 470 135.7 470H293.2C329.2 470 347.7 451 347.7 414.8V383.7H376.3C412.4 383.7 431 364.8 431 328.5V195.2C431 173.1 426.5 159 413.2 145.3L32" +
+                "9.2 59.8C316.6 46.9 301.6 42 282.3 42H218.8C183 42 164.1 60.9 164.1 97.2V128.2H135.7C99.6 128.2 81 147.2 81 183.4ZM330.9 237.9 239.7 145.2C226.7 132 215.8 128.5" +
+                " 197.1 128.3V99.1C197.1 83.6 205.3 75 221.7 75H292V155.4C292 176.3 303.1 187.1 323.8 187.1H398V326.4C398 342.1 390 350.7 373.5 350.7H347.7V285.4C347.7 262.6 345" +
+                " 252.2 330.9 237.9ZM319.6 151.2V88.6L389.5 159.5H327.9C322.1 159.5 319.6 157.1 319.6 151.2ZM114 412.8V185.4C114 169.9 122 161.2 138.4 161.2H190V253.4C190 277.5 " +
+                "202 289.2 225.9 289.2H314.7V412.8C314.7 428.4 306.7 437 290.3 437H138.4C122 437 114 428.4 114 412.8ZM229.1 260.1C222.2 260.1 219.1 257.1 219.1 250.2V167.6L310.2" +
+                " 260.1Z")
+    }
+
+    val Close: ImageVector by lazy {
+        fontGlyph("sf27_xmark", "M434.7 398.2 292.6 255.9 434.7 113.9C444.4 104.2 444.6 87.3 434.4 77.6C424.5 67.7 408.1 67.4 397.9 77.4L255.9 219.4L113.9 77.4C104.4 67.7 87.3 67.4 77.4 77.4C67" +
+                ".7 87.5 67.7 104.4 77.4 113.9L219.4 255.9L77.4 398.2C67.7 407.6 67.4 424.7 77.4 434.4C87.5 444.4 104.4 444.1 113.9 434.7L255.9 292.6L397.9 434.7C407.9 444.4 424" +
+                ".5 444.6 434.4 434.4C444.4 424.5 444.4 407.9 434.7 398.2Z")
+    }
+
+    val Check: ImageVector by lazy {
+        fontGlyph("sf27_checkmark", "M212.3 438.6C223.5 438.6 231.9 434 238 424.9L435.9 116.3C440.3 109.6 442 103.7 442 98C442 83.5 431.9 73.4 417.2 73.4C406.8 73.4 400.7 76.9 394.4 86.8L211.5 377." +
+                "4L117.2 256.3C111.1 248.1 104.7 244.7 95.5 244.7C80.7 244.7 70 255.3 70 269.8C70 276.1 72.3 282.2 77.6 288.7L186.6 425.2C194 434.2 201.8 438.6 212.3 438.6Z")
+    }
+
+    val CheckCircleFill: ImageVector by lazy {
+        fontGlyph("sf27_checkmark_circle_fill", "M256 470C374.1 470 470 374.1 470 256C470 137.9 374.1 42 256 42C137.9 42 42 137.9 42 256C42 374.1 137.9 470 256 470ZM233 358.3C225.1 358.3 218.7 354.8 212.9 347." +
+                "4L162.2 285.6C158.4 281.1 156.6 276.1 156.6 270.9C156.6 260.4 164.8 251.6 175.6 251.6C182 251.6 187 254.1 192.2 260.8L232.2 311.5L317.9 174.4C322.3 167.1 328.1 " +
+                "163.6 334.7 163.6C345.1 163.6 354.4 170.9 354.4 181.6C354.4 186.4 351.9 191.6 349 196.1L252.1 347.4C247.3 354.4 240.7 358.3 233 358.3Z")
+    }
+
+    val Sparkles: ImageVector by lazy {
+        fontGlyph("sf27_sparkles", "M244 133.4C246.6 133.4 248.1 131.7 248.6 129.3C253.9 99.5 253.5 98.2 285.7 92.3C288.1 91.9 289.8 90.2 289.8 87.8C289.8 85.2 288.1 83.5 285.7 83.1C253.5 77.6 253" +
+                ".9 76.3 248.6 46.1C248.1 43.7 246.6 42 244 42C241.4 42 239.9 43.7 239.5 46.1C234.1 76.1 234.7 77.2 202.3 83.1C199.9 83.7 198.2 85.2 198.2 87.8C198.2 90.2 199.9 " +
+                "91.9 202.5 92.3C234.5 98 234.1 99.3 239.5 129.3C239.9 131.7 241.4 133.4 244 133.4ZM153.9 263.5C157.6 263.5 160.4 260.9 160.8 257.2C167.3 207.9 168.8 207.7 220.2" +
+                " 198C223.9 197.5 226.5 194.8 226.5 191.1C226.5 187.2 223.7 184.4 220.2 184C169 177 167.3 175.3 160.8 125C160.4 121.1 157.6 118.5 153.9 118.5C150 118.5 147.2 121" +
+                ".1 146.8 125.2C140.7 174.6 138.4 174.6 87.4 184C83.7 184.6 81.1 187.2 81.1 191.1C81.1 195 83.7 197.5 88.2 198C138.6 206 140.7 207.5 146.8 256.8C147.2 260.9 150 " +
+                "263.5 153.9 263.5ZM282.5 470C288.3 470 292.6 465.9 293.5 459.9C306.9 359 321.1 343.8 420.5 332.8C426.6 332 430.9 327.6 430.9 321.6C430.9 315.9 426.6 311.4 420.5" +
+                " 310.6C321.3 299.1 307.5 284.4 293.5 183.5C292.6 177.5 288.3 173.4 282.5 173.4C276.8 173.4 272.5 177.5 271.5 183.5C258.1 284.4 244 299.7 144.8 310.6C138.4 311.4" +
+                " 134.2 315.9 134.2 321.6C134.2 327.4 138.4 332 144.6 332.8C243.6 346 257.2 359 271.5 459.9C272.5 465.9 276.9 470 282.5 470Z")
+    }
+
+    val PrivacyShield: ImageVector by lazy {
+        fontGlyph("sf27_shield_lefthalf_fill", "M78.3 292.8C78.3 369.4 120.6 399.5 241.4 465.6C246.6 468.5 252.3 470 256.1 470C259.7 470 265.4 468.5 270.8 465.6C391.8 399.7 433.7 369.4 433.7 292.8V133.5C433.7" +
+                " 108.7 424 99.9 403.2 91C379.8 81.1 300.9 53.4 278 45.8C271 43.5 263 42 256.1 42C249 42 241 43.9 234.2 45.8C211.3 52.1 132.2 81.3 108.8 91C88.2 99.7 78.3 108.7 " +
+                "78.3 133.5ZM259.7 425.2V82C261.6 82.2 263.7 82.8 267 83.9C295.2 95 355.2 116.3 386.8 127.6C392.7 129.7 394.1 132.9 394.1 140.3V284.8C394.1 346.9 363.2 363.7 268" +
+                ".1 421C264.5 423.3 262 424.5 259.7 425.2Z")
+    }
+
+    val LocationFill: ImageVector by lazy {
+        fontGlyph("sf27_location_fill", "M75.2 273.2 234.7 273.9C237.6 273.9 238.7 274.8 238.7 277.6L238.9 436.3C238.9 473.6 285.5 482.2 302.3 446L464.9 94.3C482.1 56.9 453 31.3 416.7 48.1L63.3 211.1C3" +
+                "0.1 226.4 37 273 75.2 273.2Z")
+    }
+
+    val LocationSlash: ImageVector by lazy {
+        fontGlyph("sf27_location_slash", "M440.5 412.5C447.5 419.5 458.5 419.5 465 412.5C471.5 405.8 471.8 395 465 388.2L125.9 49.1C119.1 42.3 107.8 42.3 101.1 49.1C94.6 55.6 94.6 66.8 101.1 73.4ZM381.7" +
+                " 267.1 459.2 99.4C476.3 62.3 447.5 35.6 410.6 52.7L243.7 129.8L275.2 161.2L410.4 99.2C411.9 98.7 412.7 99.2 411.9 100.9L350 235.7ZM75.5 275.6 232.4 276.3C234.8 " +
+                "276.3 235.2 276.5 235.2 278.9L235.4 434.9C235.7 473.3 283.2 480.5 299.5 444.9L342.9 351.1L311.6 319.7L277.3 393.9C276.9 394.7 276 394.7 276 393.9L276.7 284.9L22" +
+                "5.9 234.2L117.2 234.8C116.1 234.8 115.9 233.7 117 233.3L191.2 199.4L159.9 168.2L63.4 212.9C29.1 228.7 38.2 275.4 75.5 275.6Z")
+    }
+
+    val ChevronRight: ImageVector by lazy {
+        fontGlyph("sf27_chevron_right", "M362.9 256C362.9 248.9 360.1 242.8 354.7 237.3L190.7 76.9C186.1 72.3 180.4 70 173.7 70C160.1 70 149.1 80.5 149.1 94.2C149.1 100.9 151.9 107 156.5 111.8L304.4 25" +
+                "6L156.5 400.2C152.1 404.8 149.1 410.9 149.1 417.6C149.1 431.5 160.1 442 173.7 442C180.4 442 186.1 439.7 190.7 435.1L354.7 274.7C360.3 269.2 362.9 263.1 362.9 25" +
+                "6Z")
+    }
+
+    val ChevronDown: ImageVector by lazy {
+        fontGlyph("sf27_chevron_down", "M256.1 362.8C263.2 362.8 269.8 360.1 275 354.4L435.1 190.8C439.7 186.2 442 180.5 442 173.6C442 159.9 431.3 149.2 417.8 149.2C411.1 149.2 404.8 151.9 400.2 156.5" +
+                "L256.1 304.2L112 156.5C107.2 151.9 101.1 149.2 94.4 149.2C80.7 149.2 70 159.9 70 173.6C70 180.3 72.5 186.2 77.1 190.8L237.2 354.4C242.7 360.1 249 362.8 256.1 36" +
+                "2.8Z")
+    }
+
+    val ChevronUpDown: ImageVector by lazy {
+        fontGlyph("sf27_chevron_up_chevron_down", "M256.1 42C248.6 42 242.4 45 236.5 50.5L115.1 167.2C110.2 171.9 107 177.8 107 185.3C107 199.6 118.4 210.1 131.8 210.1C137.8 210.1 144.2 208.4 149.7 202.8L256.1 9" +
+                "8.8L362.3 202.8C367.8 208.2 374.2 210.1 380.2 210.1C393.6 210.1 405 199.6 405 185.3C405 177.8 401.8 171.9 397.1 167.2L275.5 50.5C269.6 45 263.4 42 256.1 42ZM256" +
+                ".1 470C263.4 470 269.6 467 275.5 461.2L397.1 344.8C401.8 340.1 405 334.2 405 326.7C405 312.4 393.6 301.9 380.2 301.9C374.2 301.9 367.8 303.8 362.3 309.2L256.1 4" +
+                "13L149.7 309.2C144.2 303.6 137.8 301.9 131.8 301.9C118.4 301.9 107 312.4 107 326.7C107 334.2 110.2 340.1 115.1 344.8L236.5 461.2C242.4 467 248.6 470 256.1 470Z")
+    }
+
+    val EditPencil: ImageVector by lazy {
+        fontGlyph("sf27_pencil", "M431.2 131.1 459 103.8C472.9 89.9 473.7 74.7 461.1 61.9L451 51.8C438.4 39.2 423 40.5 409.3 53.9L381.2 81.4ZM117.1 444.7 406.5 155.3 357 105.9 67.7 395 42.7 455." +
+                "5C39.6 463 47.6 471.2 55 468.4Z")
+    }
+
+    val PinFill: ImageVector by lazy {
+        fontGlyph("sf27_pin_fill", "M113.7 306.7C113.7 322.9 124.7 333.7 141.8 333.7H238.2V419C238.2 444.4 251 470 256.1 470C261 470 273.8 444.4 273.8 419V333.7H370.2C387.3 333.7 398.3 322.9 398.3" +
+                " 306.7C398.3 267.9 367.5 228.1 316.7 209.3L310.7 125.5C337.6 110.1 358.9 93.4 368.2 81.5C373.1 75 375.6 68.5 375.6 62.7C375.6 50.8 366.4 42 352.9 42H159.1C145.6" +
+                " 42 136.4 50.8 136.4 62.7C136.4 68.5 138.9 75 143.8 81.5C153.1 93.4 174.4 110.1 201.3 125.5L195.5 209.3C144.5 228.1 113.7 267.9 113.7 306.7Z")
+    }
+
+    val ExpandFull: ImageVector by lazy {
+        fontGlyph("sf27_arrow_up_left_and_arrow_down_right", "M90.6 187.7 84.9 116.9 137.7 172.6 201.7 237.2C206.4 241.9 212.4 244.1 218.8 244.1C233.7 244.1 244.3 234.1 244.3 219.2C244.3 212.4 241.7 206.4 237 201.7L172.8 1" +
+                "37.5L116.9 84.9L188.4 90.2H205.5C219.2 90.2 229.7 80.2 229.7 66.2C229.7 52.2 219.5 42 205.5 42H82.2C56.9 42 42.2 56.9 42.2 82.2V203.7C42.2 217.5 52.7 227.7 66.7" +
+                " 227.7C80.4 227.7 90.6 217.7 90.6 203.7ZM421.4 324.3 426.9 395.4 374 339.4 310.1 275C305.6 270.3 299.6 267.9 293.2 267.9C278.3 267.9 267.7 278.1 267.7 293C267.7" +
+                " 299.6 270.1 305.9 274.8 310.5L339.2 374.7L395.1 427.4L323.6 421.8H306.5C292.8 421.8 282.3 431.8 282.3 445.8C282.3 459.8 292.5 470 306.5 470H429.6C455.1 470 469" +
+                ".8 455.3 469.8 430V308.5C469.8 294.8 459.3 284.3 445.3 284.3C431.6 284.3 421.4 294.5 421.4 308.5Z")
+    }
+
+    val CollapseFull: ImageVector by lazy {
+        fontGlyph("sf27_arrow_down_right_and_arrow_up_left", "M197.3 98.4 202.8 169.5 149.9 113.5 86 49.1C81.5 44.4 75.5 42 69.1 42C54.2 42 43.6 52.2 43.6 67.1C43.6 73.8 46 80 50.7 84.6L115.1 148.8L171 201.5L99.5 195.9H82." +
+                "4C68.7 195.9 58.2 205.9 58.2 219.9C58.2 234.1 68.4 244.1 82.4 244.1H205.5C231 244.1 245.7 229.5 245.7 204.1V82.6C245.7 68.9 235.2 58.4 221.2 58.4C207.5 58.4 197" +
+                ".3 68.7 197.3 82.6ZM314.7 413.6 309.2 342.7 362.1 398.5 426 463.1C430.5 467.8 436.5 470 442.9 470C457.8 470 468.4 460 468.4 445.1C468.4 438.2 466 432.2 461.3 42" +
+                "7.6L396.9 363.4L341 310.5L412.5 316.1H429.6C443.3 316.1 453.8 306.1 453.8 292.1C453.8 278.1 443.6 267.9 429.6 267.9H306.3C281 267.9 266.3 282.8 266.3 308.1V429." +
+                "6C266.3 443.3 276.8 453.6 290.8 453.6C304.5 453.6 314.7 443.6 314.7 429.6Z")
+    }
+
+    val RotateRight: ImageVector by lazy {
+        fontGlyph("sf27_rotate_right", "M161.7 130.4C161.7 144.7 173.5 148.6 184.6 140.4L234.6 103.3C242.8 97.2 242.6 89.8 234.6 83.7L184.6 46.4C173.3 38 161.7 41.7 161.7 56.4V80.4H155.8C99.9 80.4 61." +
+                "5 118.6 61.5 174.9V205.1C61.5 212.5 67.8 218.8 75.2 218.8C82.9 218.8 89 212.5 89 205.1V174.9C89 134.6 115.3 106 155.6 106H161.7ZM397.8 470C432.4 470 450.5 452.6" +
+                " 450.5 417.3V228.9C450.5 193.6 432.4 176.2 397.8 176.2H209C174.5 176.2 156.4 193.6 156.4 228.9V417.3C156.4 452.6 174.5 470 209 470ZM395.7 433.4H211.1C198.5 433." +
+                "4 193 428.4 193 415.2V231C193 217.8 198.5 212.9 211.1 212.9H395.7C408.3 212.9 413.9 217.8 413.9 231V415.2C413.9 428.4 408.3 433.4 395.7 433.4Z")
+    }
+
+    val SpeedGauge: ImageVector by lazy {
+        fontGlyph("sf27_gauge", "M256 470C374.1 470 470 374.1 470 256C470 137.9 374.1 42 256 42C137.9 42 42 137.9 42 256C42 374.1 137.9 470 256 470ZM256 427.7C160.9 427.7 84.1 351.1 84.1 256C84" +
+                ".1 160.9 160.9 84.1 256 84.1C351.1 84.1 427.9 160.9 427.9 256C427.9 351.1 351.1 427.7 256 427.7ZM255.8 158.6C266.6 158.6 275.3 149.9 275.3 139.2C275.3 128.6 266" +
+                ".6 119.7 255.8 119.7C245.2 119.7 236.3 128.6 236.3 139.2C236.3 149.9 245.2 158.6 255.8 158.6ZM190.5 178.5C201.1 178.5 210 169.8 210 159C210 148.5 201.1 139.6 19" +
+                "0.5 139.6C179.8 139.6 171.1 148.5 171.1 159C171.1 169.8 179.8 178.5 190.5 178.5ZM321.3 178.5C331.8 178.5 340.7 169.8 340.7 159C340.7 148.5 331.8 139.6 321.3 139" +
+                ".6C310.5 139.6 301.8 148.5 301.8 159C301.8 169.8 310.5 178.5 321.3 178.5ZM146.2 231.6C156.8 231.6 165.7 222.6 165.7 212.1C165.7 201.3 156.8 192.4 146.2 192.4C13" +
+                "5.4 192.4 126.7 201.3 126.7 212.1C126.7 222.6 135.4 231.6 146.2 231.6ZM365.6 231.6C376.2 231.6 385.1 222.6 385.1 212.1C385.1 201.3 376.2 192.4 365.6 192.4C354.8" +
+                " 192.4 345.9 201.3 345.9 212.1C345.9 222.6 354.8 231.6 365.6 231.6ZM256 384.9C275.3 384.9 289.4 370.8 289.4 351.5C289.4 348 288.3 341.6 287.3 336.6L266.6 225.1C" +
+                "265.3 218.7 261 215.4 256 215.4C251 215.4 246.7 218.7 245.4 225.1L224.7 336.6C223.9 341.6 222.6 348 222.6 351.5C222.6 370.8 236.9 384.9 256 384.9Z")
+    }
+
+    // ── Complete SF Symbols 27 Secondary & Editor Icons (vc201) ──
+    val Plus: ImageVector by lazy {
+        fontGlyph("Plus", "M70.6 284.6H227.4V441.4C227.4 457 240.4 470 256 470C271.6 470 284.6 457 284.6 441.4V284.6H441.4C457 284.6 470 271.9 470 256C470 240.4 457 227.4 441.4 227.4H284.6V70.6C284.6 55 271.6 42 256 42C240.4 42 227.4 55 227.4 70.6V227.4H70.6C55 227.4 42 240.4 42 256C42 271.9 55 284.6 70.6 284.6Z")
+    }
+
+    val CircleOutline: ImageVector by lazy {
+        fontGlyph("CircleOutline", "M256 470C374.1 470 470 374.1 470 256C470 137.9 374.1 42 256 42C137.9 42 42 137.9 42 256C42 374.1 137.9 470 256 470ZM256 427.7C160.9 427.7 84.1 351.1 84.1 256C84.1 160.9 160.9 84.1 256 84.1C351.1 84.1 427.9 160.9 427.9 256C427.9 351.1 351.1 427.7 256 427.7Z")
+    }
+
+    val Backspace: ImageVector by lazy {
+        fontGlyph("Backspace", "M405.7 439.1C448 439.1 470 418.9 470 376.9V136.6C470 94.7 448 72.9 405.7 72.9H236C209.7 72.9 190.5 79.4 172.8 98.6L61.8 216.5C47.5 232 42 243.3 42 255.7C42 268.1 47.5 279.6 61.8 294.9L173 412.2C190.7 431.5 209.9 438.9 236 438.9ZM403.3 400.7H234.4C220.7 400.7 211.9 397.1 202.3 387.1L91.8 270.6C85.9 264.5 84.2 260.2 84.2 255.7C84.2 251.2 86.1 247.1 91.8 241L202.1 123.9C211.7 113.9 220.7 111.3 234.2 111.3H403.3C421.6 111.3 431.6 120.8 431.6 139.8V372C431.6 391 421.6 400.7 403.3 400.7ZM240.5 333 292.3 281.2 344.1 333C347.4 336.3 351.7 338.3 357 338.3C366.8 338.3 374.7 330.4 374.7 320.4C374.7 315.5 372.7 311.4 369.4 308.1L317.2 256.1L369.4 204.1C372.7 200.8 374.7 196.5 374.7 191.8C374.7 182 366.8 174.3 357 174.3C351.9 174.3 347.8 175.9 344.5 179.4L292.3 231.4L240.3 179.4C236.8 175.9 232.9 174.3 227.8 174.3C217.9 174.3 210.1 182 210.1 191.8C210.1 196.5 212.1 200.8 215.4 204.1L267.4 256.1L215.4 308.1C212.1 311.4 210.1 315.5 210.1 320.4C210.1 330.4 217.9 338.3 227.8 338.3C233.1 338.3 237.2 336.3 240.5 333Z")
+    }
+
+    val TouchId: ImageVector by lazy {
+        fontGlyph("TouchId", "M56.8 206.2C63.3 208.5 70.5 205.7 73.4 198C104 113.2 177 69 253.4 69C287.3 69 313.7 75.7 336.7 88.3C344.1 92.3 351.8 92.5 355 85.4C358.1 78.5 354.9 73.8 349.1 70.1C319.6 51.9 290.1 45.4 253.4 45.4C164.4 45.4 85.9 93.1 50.6 186.5C46.8 196.5 50.6 203.9 56.8 206.2ZM459 277.5C465.9 277.5 470.7 271.9 469.9 264.6C461.7 185.8 435.6 136.5 391 96.9C385.3 91.7 377.8 92.9 374.2 97.5C370 101.9 370 108.8 375.9 114.5C414.2 150.9 441 196.3 447.3 265.2C448.1 272.1 452.5 277.5 459 277.5ZM87 378C91 383.5 98.9 384.9 104.6 379.9C118.8 368.2 125.9 348.9 125.9 328.6C125.9 301.8 114.2 288.2 114.2 255.4C114.2 180 176.8 117.4 252.4 117.4C343 117.4 401.8 191.7 402 301.8C402 345.2 394.9 375.5 387.8 392.5C385.1 399 387.6 405.9 393.1 408.6C399.1 411.5 406.9 409 409.6 402.3C417.1 382.2 425.5 348.5 425.5 301.6C425.5 177.7 357.2 93.9 252.4 93.9C164 93.9 90.8 167.2 90.8 255.4C90.8 287 102.7 308.7 103.1 328.4C103.1 341.4 98.1 353.7 89.3 361.5C84.5 365.9 83.6 373 87 378ZM175.1 307.1C170.3 294.1 162.8 278 162.8 256.4C162.8 205.7 202.6 165.8 253.4 165.8C272.7 165.8 278.8 167.9 295.3 175.8C301.8 178.7 307.8 176.9 310.1 172.2C313.3 166.2 311.6 159.1 304.5 155.1C291.7 147.5 272.7 142.1 253.4 142.1C189.8 142.1 139.1 192.8 139.1 256.4C139.1 280.1 145.6 300.2 152.1 316.1C155 323.2 161.5 326.3 168.8 323.4C175.1 320.9 177.4 314 175.1 307.1ZM326.7 202.4C344.9 229.6 353.9 266.4 353.9 311.7C353.9 360.4 340.7 406.3 319.6 432.3C315.8 437.5 315.4 444.6 320 449C325.2 453.8 333.6 453.4 337.8 447.9C361.7 415.7 377.1 364.6 377.1 311.2C377.1 251.6 364.4 217.9 347.2 190C343.2 183.3 335.7 181.2 330 184.2C323.6 187.5 322.1 195.5 326.7 202.4ZM174.5 439.6C206.3 414.2 223.9 373 223.7 327.8C223.5 293.5 211.3 272.5 211.3 254.1C211.3 230.2 228.1 214.3 253 214.3C290 214.3 303.2 256.2 304.5 309.8C306.2 369.2 285 420.5 256.1 445.6C251.1 449.8 249.9 456.5 253.4 461.6C257.4 467.4 265.4 468.3 271 463.4C301.6 435.4 326.7 374.1 326.5 308.1C326.3 240.7 306.4 190.9 253 190.9C216.2 190.9 188.3 215.4 188.3 252C188.3 274.2 199.8 301 200 327.8C200.3 365.9 186 400 160 421.2C154.2 425.8 153.4 432.5 156.9 437.9C161.3 443.8 169 444.4 174.5 439.6ZM65.6 322.3C71.5 320.3 74.6 314 73 306.9C68.1 287.4 65.2 267.7 66.1 241.1C66.3 233.8 62.1 229.2 55.8 228.6C47.9 227.9 43.2 232.9 42.6 239.7C40.9 261.8 42.8 286.8 50.2 313.6C52.4 320.7 59.1 324.4 65.6 322.3ZM272.7 348.1C277.9 321.7 276 288.6 266.4 259.5C263.9 251.8 257.8 248.5 251.3 250.7C245 252.6 241.5 258.3 243.6 265.4C252.4 293.5 254 320.5 249.6 344.9C248.4 351.2 251.1 357.3 258.4 358.4C265.1 359.6 271.4 355.6 272.7 348.1ZM133.7 414.2C148.5 406.7 167.6 381.8 173.2 362.1C174.9 356 172.2 349.1 165.7 347C159.8 344.9 153.4 348.3 151.1 355.2C146 371.5 137.2 383.7 123.2 393.3C115.9 398.3 114.8 404.6 117.1 409.8C119.6 415.3 126.4 418 133.7 414.2ZM219.9 455.3C235.2 444 253.2 419.7 261 395.4C262.8 390 261.2 382.6 254.7 380.3C247.6 377.8 241.7 381.4 239.4 387.2C230.2 411.3 218.5 426 205.5 436.4C200.3 440.6 199 447.5 202.5 452.8C205.9 458.6 214.1 459.5 219.9 455.3Z")
+    }
+
+    val KeyPad: ImageVector by lazy {
+        fontGlyph("KeyPad", "M256 173.4C290 173.4 317.3 145.9 317.3 112.1C317.3 78.3 290 50.8 256 50.8C222.2 50.8 194.9 78.3 194.9 112.1C194.9 145.9 222.2 173.4 256 173.4ZM408.7 173.4C442.7 173.4 470 145.9 470 112.1C470 78.3 442.7 50.8 408.7 50.8C374.9 50.8 347.6 78.3 347.6 112.1C347.6 145.9 374.9 173.4 408.7 173.4ZM103.3 173.4C137.3 173.4 164.6 145.9 164.6 112.1C164.6 78.3 137.3 51 103.3 51C69.5 51 42.2 78.3 42.2 112.1C42.2 145.9 69.5 173.4 103.3 173.4ZM256 317.2C289.8 317.2 317.1 289.9 317.1 255.9C317.1 222.1 289.8 194.8 256 194.8C222 194.8 194.7 222.1 194.7 255.9C194.7 289.9 222 317.2 256 317.2ZM408.7 317.2C442.5 317.2 469.8 289.9 469.8 255.9C469.8 222.1 442.5 194.8 408.7 194.8C374.7 194.8 347.4 222.1 347.4 255.9C347.4 289.9 374.7 317.2 408.7 317.2ZM103.3 317.2C137.1 317.2 164.4 289.9 164.4 256.1C164.4 222.3 137.1 194.8 103.3 194.8C69.3 194.8 42 222.3 42 256.1C42 289.9 69.3 317.2 103.3 317.2ZM256 461.2C289.8 461.2 317.1 433.7 317.1 399.9C317.1 366.1 289.8 338.6 256 338.6C222 338.6 194.7 366.1 194.7 399.9C194.7 433.7 222 461.2 256 461.2ZM408.7 461.2C442.5 461.2 469.8 433.7 469.8 399.9C469.8 366.1 442.5 338.6 408.7 338.6C374.7 338.6 347.4 366.1 347.4 399.9C347.4 433.7 374.7 461.2 408.7 461.2ZM103.3 461.2C137.1 461.2 164.4 433.7 164.4 399.9C164.4 366.1 137.1 338.8 103.3 338.8C69.3 338.8 42 366.1 42 399.9C42 433.7 69.3 461.2 103.3 461.2Z")
+    }
+
+    val MoonFill: ImageVector by lazy {
+        fontGlyph("MoonFill", "M265.1 470C356.7 470 432.3 414.9 465.8 342.3C474.5 324.2 462.3 312.8 446.2 318.7C429.5 324.8 403.4 330.1 379.9 330.1C256.5 330.1 186.2 259.6 186.2 136.1C186.2 112.7 191.7 85.7 199.7 66.2C207.1 48.1 194.6 36.7 176.7 44.5C100.3 77.8 43.3 155.7 43.3 248C43.3 370.6 142.7 470 265.1 470Z")
+    }
+
+    val ContrastCircle: ImageVector by lazy {
+        fontGlyph("ContrastCircle", "M256 470C374.1 470 470 374.1 470 256C470 137.9 374.1 42 256 42C137.9 42 42 137.9 42 256C42 374.1 137.9 470 256 470ZM256 427.7V84.1C351.1 84.1 427.9 160.9 427.9 256C427.9 351.1 351.1 427.7 256 427.7Z")
+    }
+
+    val Globe: ImageVector by lazy {
+        fontGlyph("Globe", "M256 470C374.1 470 470 374.1 470 256C470 137.9 374.1 42 256 42C137.9 42 42 137.9 42 256C42 374.1 137.9 470 256 470ZM306.8 82.4C334.9 90.7 360.4 105.6 381.1 125.5C370.8 132.7 358.1 138.7 343.4 143.3C334.1 117.8 321.5 97.1 306.8 82.4ZM131.1 125.5C151.6 105.6 177.1 90.7 205.2 82.4C190.5 97.1 177.9 117.8 168.6 143.3C154.1 138.7 141.2 132.7 131.1 125.5ZM270.5 89.4C287.7 97.7 303.4 120.1 314.6 150.6C301 153 286.2 154.5 270.5 155.1ZM197.4 150.6C208.8 120.1 224.3 97.7 241.5 89.4V155.1C225.8 154.5 211 153 197.4 150.6ZM361.7 241.5C360.6 216 357.1 192 351.7 170.4C371.2 164.2 387.8 156.1 400.2 146.8C420.5 173.5 433.5 206.1 436.2 241.5ZM75.8 241.5C78.7 206.1 91.5 173.5 111.8 146.8C124.2 156.1 140.8 164.2 160.3 170.4C154.9 192 151.4 216 150.3 241.5ZM180 241.5C181 218.9 184.1 197.4 189.1 177.9C205.5 181.2 223.1 183.3 241.5 184.1V241.5ZM270.5 241.5V184.1C288.9 183.3 306.5 181.2 323.1 177.9C327.9 197.4 331 218.9 332 241.5ZM75.8 270.5H150.3C151.4 296.4 154.9 320.6 160.5 342.4C141 348.6 124.7 356.7 112.4 365.8C91.9 339.1 78.7 306.1 75.8 270.5ZM180 270.5H241.5V328.9C223.1 329.8 205.5 331.8 189.1 335.1C184.1 315.2 180.8 293.3 180 270.5ZM270.5 328.9V270.5H332C331.2 293.3 327.9 315.2 322.9 335.1C306.5 331.8 288.9 329.8 270.5 328.9ZM351.7 342.4C357.1 320.6 360.6 296.4 361.7 270.5H436.2C433.3 306.1 420.3 339.1 399.6 365.8C387.3 356.7 371 348.6 351.7 342.4ZM270.5 357.9C286 358.5 300.7 360 314.2 362.5C303 392.3 287.5 414.5 270.5 422.6ZM197.8 362.5C211.3 360 226 358.5 241.5 357.9V422.6C224.5 414.5 209 392.3 197.8 362.5ZM343.2 369.5C357.7 374.1 370.1 380.1 380.3 387.1C360 406.6 334.9 421.3 307.2 429.4C321.7 414.9 333.9 394.6 343.2 369.5ZM131.7 387.1C141.9 380.1 154.5 374.1 168.8 369.5C178.1 394.6 190.5 414.9 204.8 429.4C177.1 421.3 152 406.6 131.7 387.1Z")
+    }
+
+    val GridSquare: ImageVector by lazy {
+        fontGlyph("GridSquare", "M91.3 238.1H188.7C221.7 238.1 238 221.8 238 187.9V92.1C238 58.2 221.7 42.1 188.7 42.1H91.3C58.3 42.1 42 58.2 42 92.1V187.9C42 221.8 58.3 238.1 91.3 238.1ZM323.3 238.1H420.7C453.7 238.1 470 221.8 470 187.9V92.1C470 58.2 453.7 42.1 420.7 42.1H323.3C290 42.1 274 58.2 274 92.1V187.9C274 221.8 290 238.1 323.3 238.1ZM91.5 200.3C83.5 200.3 79.6 196.4 79.6 187.9V91.9C79.6 83.8 83.5 79.7 91.5 79.7H188.3C196.3 79.7 200.4 83.8 200.4 91.9V187.9C200.4 196.4 196.3 200.3 188.3 200.3ZM323.5 200.3C315.5 200.3 311.6 196.4 311.6 187.9V91.9C311.6 83.8 315.5 79.7 323.5 79.7H420.5C428.5 79.7 432.2 83.8 432.2 91.9V187.9C432.2 196.4 428.5 200.3 420.5 200.3ZM91.3 469.9H188.7C221.7 469.9 238 453.8 238 419.9V324.1C238 289.9 221.7 273.9 188.7 273.9H91.3C58.3 273.9 42 289.9 42 324.1V419.9C42 453.8 58.3 469.9 91.3 469.9ZM323.3 469.9H420.7C453.7 469.9 470 453.8 470 419.9V324.1C470 289.9 453.7 273.9 420.7 273.9H323.3C290 273.9 274 289.9 274 324.1V419.9C274 453.8 290 469.9 323.3 469.9ZM91.5 432.3C83.5 432.3 79.6 428.2 79.6 420.1V324.1C79.6 315.6 83.5 311.7 91.5 311.7H188.3C196.3 311.7 200.4 315.6 200.4 324.1V420.1C200.4 428.2 196.3 432.3 188.3 432.3ZM323.5 432.3C315.5 432.3 311.6 428.2 311.6 420.1V324.1C311.6 315.6 315.5 311.7 323.5 311.7H420.5C428.5 311.7 432.2 315.6 432.2 324.1V420.1C432.2 428.2 428.5 432.3 420.5 432.3Z")
+    }
+
+    val Calendar: ImageVector by lazy {
+        fontGlyph("Calendar", "M111.1 452.6H400.9C446.4 452.6 470 429 470 384.2V127.8C470 82.8 446.4 59.4 400.9 59.4H111.1C65.6 59.4 42 82.8 42 127.8V384.2C42 429.2 65.6 452.6 111.1 452.6ZM110.5 411.3C93 411.3 83.3 402.1 83.3 383.7V189.1C83.3 170.6 93 161.5 110.5 161.5H401.1C418.8 161.5 428.7 170.6 428.7 189.1V383.7C428.7 402.1 418.8 411.3 401.1 411.3ZM215.3 234.6H227.8C235.4 234.6 237.9 232.3 237.9 224.7V212.5C237.9 204.9 235.4 202.6 227.8 202.6H215.3C208 202.6 205.4 204.9 205.4 212.5V224.7C205.4 232.3 208 234.6 215.3 234.6ZM284.4 234.6H296.7C304.2 234.6 306.8 232.3 306.8 224.7V212.5C306.8 204.9 304.2 202.6 296.7 202.6H284.4C276.9 202.6 274.3 204.9 274.3 212.5V224.7C274.3 232.3 276.9 234.6 284.4 234.6ZM353.3 234.6H365.5C373.1 234.6 375.6 232.3 375.6 224.7V212.5C375.6 204.9 373.1 202.6 365.5 202.6H353.3C345.7 202.6 343.2 204.9 343.2 212.5V224.7C343.2 232.3 345.7 234.6 353.3 234.6ZM146.5 302.4H158.9C166.5 302.4 169 300.1 169 292.5V280.3C169 272.7 166.5 270.4 158.9 270.4H146.5C139.1 270.4 136.6 272.7 136.6 280.3V292.5C136.6 300.1 139.1 302.4 146.5 302.4ZM215.3 302.4H227.8C235.4 302.4 237.9 300.1 237.9 292.5V280.3C237.9 272.7 235.4 270.4 227.8 270.4H215.3C208 270.4 205.4 272.7 205.4 280.3V292.5C205.4 300.1 208 302.4 215.3 302.4ZM284.4 302.4H296.7C304.2 302.4 306.8 300.1 306.8 292.5V280.3C306.8 272.7 304.2 270.4 296.7 270.4H284.4C276.9 270.4 274.3 272.7 274.3 280.3V292.5C274.3 300.1 276.9 302.4 284.4 302.4ZM353.3 302.4H365.5C373.1 302.4 375.6 300.1 375.6 292.5V280.3C375.6 272.7 373.1 270.4 365.5 270.4H353.3C345.7 270.4 343.2 272.7 343.2 280.3V292.5C343.2 300.1 345.7 302.4 353.3 302.4ZM146.5 370.3H158.9C166.5 370.3 169 367.9 169 360.4V348.2C169 340.6 166.5 338.3 158.9 338.3H146.5C139.1 338.3 136.6 340.6 136.6 348.2V360.4C136.6 367.9 139.1 370.3 146.5 370.3ZM215.3 370.3H227.8C235.4 370.3 237.9 367.9 237.9 360.4V348.2C237.9 340.6 235.4 338.3 227.8 338.3H215.3C208 338.3 205.4 340.6 205.4 348.2V360.4C205.4 367.9 208 370.3 215.3 370.3ZM284.4 370.3H296.7C304.2 370.3 306.8 367.9 306.8 360.4V348.2C306.8 340.6 304.2 338.3 296.7 338.3H284.4C276.9 338.3 274.3 340.6 274.3 348.2V360.4C274.3 367.9 276.9 370.3 284.4 370.3Z")
+    }
+
+    val ForwardFill: ImageVector by lazy {
+        fontGlyph("ForwardFill", "M42 352.6C42 368.6 51.6 376.2 62.6 376.2C67.5 376.2 72.7 374.8 77.5 372.1L239.2 277.9C248.3 272.6 253.6 267.9 255.6 262V352.6C255.6 368.6 265 376.2 276.3 376.2C281.1 376.2 286.1 374.8 291.1 372.1L452.7 277.9C464.7 271 470 265 470 256.1C470 247 464.7 241.2 452.7 234.2L291.1 140.1C286.1 137.2 281.1 135.8 276.3 135.8C265 135.8 255.6 143.6 255.6 159.5V250.2C253.6 244.2 248.3 239.5 239.2 234.2L77.5 140.1C72.7 137.2 67.5 135.8 62.6 135.8C51.6 135.8 42 143.6 42 159.5Z")
+    }
+
+    val BlurOff: ImageVector by lazy {
+        fontGlyph("BlurOff", "M379.3 396.6C384.2 401.4 391.9 401.7 396.9 396.6C401.9 391.3 401.8 383.8 396.9 379L133 115.4C128.2 110.5 120.2 110.4 115.2 115.4C110.6 120 110.6 128.1 115.2 132.8ZM256.1 124.2C230.4 124.2 206.2 128.8 184.3 135.9L209.3 161C224 156.8 239.7 154.2 256.1 154.2C355.5 154.2 434.8 240.8 434.8 259C434.8 270.8 411.4 300.8 374 325.7L397.1 348.6C443 317 470 276.9 470 259C470 227.1 383.7 124.2 256.1 124.2ZM256.1 393.9C283.7 393.9 309.5 389.1 332.7 381L308 356.2C291.8 361.1 274.2 364 256.1 364C156.5 364 77.4 280.8 77.4 259C77.4 248.9 102.5 216.6 142.3 190.8L119 167.4C70.8 199.6 42 240.9 42 259C42 290.9 130 393.9 256.1 393.9ZM256.1 175.2C246.4 175.2 237.1 177.1 228.7 180.3L334.8 286.4C338.3 278 340.2 268.8 340.2 259C340.2 212.1 302.8 175.2 256.1 175.2ZM256.1 343C267.5 343 278.2 340.5 287.9 336.1L178.8 227.1C174.3 236.7 171.8 247.6 171.8 259C171.8 304.7 209.2 343 256.1 343Z")
+    }
+
+    val MotionCircle: ImageVector by lazy {
+        fontGlyph("MotionCircle", "M255.9 62.4C261.6 62.4 266.2 57.8 266.2 52.1C266.2 46.6 261.6 42 255.9 42C250.4 42 245.8 46.6 245.8 52.1C245.8 57.8 250.4 62.4 255.9 62.4ZM291.3 65.4C297.1 65.4 301.6 61.1 301.6 55.3C301.6 49.6 297.1 45.2 291.3 45.2C285.8 45.2 281.2 49.6 281.2 55.3C281.2 61.1 285.8 65.4 291.3 65.4ZM220.5 65.4C226.2 65.4 230.8 61.1 230.8 55.3C230.8 49.6 226.2 45.2 220.5 45.2C214.7 45.2 210.4 49.6 210.4 55.3C210.4 61.1 214.7 65.4 220.5 65.4ZM325.7 74.6C331.4 74.6 335.9 70.2 335.9 64.5C335.9 58.8 331.4 54.2 325.7 54.2C319.9 54.2 315.6 58.8 315.6 64.5C315.6 70.2 319.9 74.6 325.7 74.6ZM186.3 74.6C192.1 74.6 196.4 70.2 196.4 64.5C196.4 58.8 192.1 54.2 186.3 54.2C180.6 54.2 176.1 58.8 176.1 64.5C176.1 70.2 180.6 74.6 186.3 74.6ZM357.9 89.8C363.6 89.8 368.1 85.4 368.1 79.7C368.1 74 363.6 69.6 357.9 69.6C352.3 69.6 347.8 74 347.8 79.7C347.8 85.4 352.3 89.8 357.9 89.8ZM154 89.8C159.7 89.8 164.2 85.4 164.2 79.7C164.2 74 159.7 69.6 154 69.6C148.2 69.6 143.9 74 143.9 79.7C143.9 85.4 148.2 89.8 154 89.8ZM387 110.2C392.7 110.2 397.3 105.6 397.3 99.9C397.3 94.2 392.7 89.8 387 89.8C381.3 89.8 376.9 94.2 376.9 99.9C376.9 105.6 381.3 110.2 387 110.2ZM125 110.2C130.7 110.2 135.1 105.6 135.1 99.9C135.1 94.2 130.7 89.8 125 89.8C119.3 89.8 114.7 94.2 114.7 99.9C114.7 105.6 119.3 110.2 125 110.2ZM255.9 412.1C342.2 412.1 412 342.5 412 256C412 170.2 341.8 100.1 255.9 100.1C169.4 100.1 100 169.7 100 256C100 342.9 169.2 412.1 255.9 412.1ZM412.2 135.4C417.9 135.4 422.5 131 422.5 125.3C422.5 119.6 417.9 115 412.2 115C406.4 115 402.1 119.6 402.1 125.3C402.1 131 406.4 135.4 412.2 135.4ZM99.8 135.4C105.4 135.4 109.9 131 109.9 125.3C109.9 119.6 105.4 115 99.8 115C94.1 115 89.5 119.6 89.5 125.3C89.5 131 94.1 135.4 99.8 135.4ZM255.9 391.3C180.6 391.3 120.8 331.5 120.8 256C120.8 181.1 181 120.9 255.9 120.9C330.6 120.9 391.2 181.5 391.2 256C391.2 330.9 331 391.3 255.9 391.3ZM432.6 164.5C438.3 164.5 442.8 160.1 442.8 154.4C442.8 148.7 438.3 144.3 432.6 144.3C426.8 144.3 422.5 148.7 422.5 154.4C422.5 160.1 426.8 164.5 432.6 164.5ZM79.4 164.5C85.2 164.5 89.5 160.1 89.5 154.4C89.5 148.7 85.2 144.3 79.4 144.3C73.7 144.3 69.2 148.7 69.2 154.4C69.2 160.1 73.7 164.5 79.4 164.5ZM447.6 196.7C453.3 196.7 457.7 192.2 457.7 186.4C457.7 180.7 453.3 176.3 447.6 176.3C441.9 176.3 437.3 180.7 437.3 186.4C437.3 192.2 441.9 196.7 447.6 196.7ZM64.4 196.7C70.1 196.7 74.5 192.2 74.5 186.4C74.5 180.7 70.1 176.3 64.4 176.3C58.7 176.3 54.3 180.7 54.3 186.4C54.3 192.2 58.7 196.7 64.4 196.7ZM210.6 307.1C210.6 317.9 218.2 321.9 228.7 315.8L315.9 266.1C325.1 260.8 325.1 251.8 315.9 246.5L228.7 196.5C218.4 190.6 210.6 194.4 210.6 205.3ZM55.2 230.8C61 230.8 65.5 226.5 65.5 220.7C65.5 215 61 210.5 55.2 210.5C49.5 210.5 45.1 215 45.1 220.7C45.1 226.5 49.5 230.8 55.2 230.8ZM456.6 230.8C462.3 230.8 466.9 226.5 466.9 220.7C466.9 215 462.3 210.5 456.6 210.5C451 210.5 446.5 215 446.5 220.7C446.5 226.5 451 230.8 456.6 230.8ZM52.2 266.1C57.9 266.1 62.5 261.7 62.5 256C62.5 250.3 57.9 245.7 52.2 245.7C46.7 245.7 42.1 250.3 42.1 256C42.1 261.7 46.7 266.1 52.2 266.1ZM459.6 266.1C465.3 266.1 469.9 261.7 469.9 256C469.9 250.3 465.3 245.7 459.6 245.7C454.1 245.7 449.5 250.3 449.5 256C449.5 261.7 454.1 266.1 459.6 266.1ZM55.2 301.4C61 301.4 65.5 297 65.5 291.3C65.5 285.5 61 281 55.2 281C49.5 281 45.1 285.5 45.1 291.3C45.1 297 49.5 301.4 55.2 301.4ZM456.6 301.4C462.3 301.4 466.9 297 466.9 291.3C466.9 285.5 462.3 281 456.6 281C451 281 446.5 285.5 446.5 291.3C446.5 297 451 301.4 456.6 301.4ZM64.4 335.7C70.1 335.7 74.5 331.1 74.5 325.4C74.5 319.6 70.1 315.3 64.4 315.3C58.7 315.3 54.3 319.6 54.3 325.4C54.3 331.1 58.7 335.7 64.4 335.7ZM447.6 335.7C453.3 335.7 457.7 331.1 457.7 325.4C457.7 319.6 453.3 315.3 447.6 315.3C441.9 315.3 437.3 319.6 437.3 325.4C437.3 331.1 441.9 335.7 447.6 335.7ZM79.4 367.7C85.2 367.7 89.5 363.3 89.5 357.6C89.5 351.9 85.2 347.3 79.4 347.3C73.7 347.3 69.2 351.9 69.2 357.6C69.2 363.3 73.7 367.7 79.4 367.7ZM432.6 367.7C438.3 367.7 442.8 363.3 442.8 357.6C442.8 351.9 438.3 347.3 432.6 347.3C426.8 347.3 422.5 351.9 422.5 357.6C422.5 363.3 426.8 367.7 432.6 367.7ZM99.8 397C105.4 397 109.9 392.4 109.9 386.7C109.9 381 105.4 376.6 99.8 376.6C94.1 376.6 89.5 381 89.5 386.7C89.5 392.4 94.1 397 99.8 397ZM412.2 397C417.9 397 422.5 392.4 422.5 386.7C422.5 381 417.9 376.6 412.2 376.6C406.4 376.6 402.1 381 402.1 386.7C402.1 392.4 406.4 397 412.2 397ZM125 422.2C130.7 422.2 135.1 417.6 135.1 411.9C135.1 406.2 130.7 401.8 125 401.8C119.3 401.8 114.7 406.2 114.7 411.9C114.7 417.6 119.3 422.2 125 422.2ZM387 422.2C392.7 422.2 397.3 417.6 397.3 411.9C397.3 406.2 392.7 401.8 387 401.8C381.3 401.8 376.9 406.2 376.9 411.9C376.9 417.6 381.3 422.2 387 422.2ZM357.9 442.4C363.6 442.4 368.1 438 368.1 432.3C368.1 426.6 363.6 422 357.9 422C352.3 422 347.8 426.6 347.8 432.3C347.8 438 352.3 442.4 357.9 442.4ZM154 442.4C159.7 442.4 164.2 438 164.2 432.3C164.2 426.6 159.7 422 154 422C148.2 422 143.9 426.6 143.9 432.3C143.9 438 148.2 442.4 154 442.4ZM325.7 457.6C331.4 457.6 335.9 453.2 335.9 447.5C335.9 441.8 331.4 437.2 325.7 437.2C319.9 437.2 315.6 441.8 315.6 447.5C315.6 453.2 319.9 457.6 325.7 457.6ZM186.3 457.6C192.1 457.6 196.4 453.2 196.4 447.5C196.4 441.8 192.1 437.2 186.3 437.2C180.6 437.2 176.1 441.8 176.1 447.5C176.1 453.2 180.6 457.6 186.3 457.6ZM220.5 466.8C226.2 466.8 230.8 462.4 230.8 456.7C230.8 450.9 226.2 446.4 220.5 446.4C214.7 446.4 210.4 450.9 210.4 456.7C210.4 462.4 214.7 466.8 220.5 466.8ZM291.3 466.8C297.1 466.8 301.6 462.4 301.6 456.7C301.6 450.9 297.1 446.4 291.3 446.4C285.8 446.4 281.2 450.9 281.2 456.7C281.2 462.4 285.8 466.8 291.3 466.8ZM255.9 470C261.6 470 266.2 465.4 266.2 459.7C266.2 454 261.6 449.6 255.9 449.6C250.4 449.6 245.8 454 245.8 459.7C245.8 465.4 250.4 470 255.9 470Z")
+    }
+
+    val PaintBrush: ImageVector by lazy {
+        fontGlyph("PaintBrush", "M50.1 410.3C87.7 458.6 164.4 470.5 211.5 433C236.2 413.5 248.2 387.8 246.1 361.7C264.2 357.7 280.5 347.5 298.5 329.7C360.5 267.7 454.6 129.9 462.3 119C488.1 83 443.8 38.9 407.7 64.5C396.9 72.1 259.5 165.3 197.5 227.9C179.3 246.1 168.7 262.8 164.9 280.9C150.4 280.9 136.2 285.8 123.3 296.1C94 319.3 103.8 350.5 88.3 362.6C74.5 373.4 59.9 366.8 49 375.7C39.9 383.6 39.1 396.5 50.1 410.3ZM420.3 98.7C426 94.4 432.2 100.6 427.9 106.7C419.2 120.9 348.6 221.3 293 283.4C284.3 261.6 265.2 242.3 243.6 233.6C306.1 178.4 405.9 108.9 420.3 98.7ZM226.6 315C218.5 304.6 209.2 296.6 199.5 290.9C201.1 279.8 207.3 268.8 219.6 256.3C241.7 259.9 266.5 284.5 270.5 307C257.2 319.7 246.7 325.6 235.1 327.3C232.7 323.1 229.8 318.9 226.6 315ZM93.6 403.9C91.3 401.4 91.3 399 93 397.3C95.9 394.8 105.1 393.7 112.7 386.3C131.4 367.6 124.2 342 145.2 324.8C161.9 311.2 185.5 315.7 201.6 335.8C220.2 358.5 214.5 387.1 190.1 406.5C162.3 429.2 119.3 429.6 93.6 403.9Z")
+    }
+
+    val ResetArrow: ImageVector by lazy {
+        fontGlyph("ResetArrow", "M256 470C353.1 470 432 391.2 432 294C432 196.7 353.1 118.1 256 118.1C246.7 118.1 237.7 118.9 228.8 120.2L275.3 74.7C278.9 71.2 280.6 66.6 280.6 61.5C280.6 50.7 272.4 42 261.9 42C256.2 42 251.9 44.2 248.3 47.7L167.3 129.9C163.6 133.8 161.4 139 161.4 144.1C161.4 149.6 163.2 154.1 167.3 158.5L248.3 239.8C251.9 243.2 256.2 245.4 261.7 245.4C272.4 245.4 280.6 236.9 280.6 226.2C280.6 221.1 278.9 216.6 275.1 213.2L222.1 160.6C232.9 157.9 244.4 156.5 256 156.5C331.9 156.5 393.3 218 393.3 293.8C393.3 369.7 331.9 431.2 256 431.2C180.1 431.2 118.7 369.7 118.7 293.8C118.7 283.2 109.8 274.5 99.3 274.5C88.7 274.5 80 283.2 80 293.8C80 391.2 158.7 470 256 470Z")
+    }
+
+    val UndoArrow: ImageVector by lazy {
+        fontGlyph("UndoArrow", "M42 195.4C42 202.1 44.7 208.6 49.8 213.5L178.1 340C183 344.7 189.7 347.6 195.8 347.6C210.3 347.6 219.9 337.6 219.9 323.7C219.9 316.6 217 311.2 212.8 306.7L155.1 250.9L115.5 217.6L167.6 219.8H310C381.9 219.8 421.5 260.7 421.5 319C421.5 377.1 381.9 419.8 310 419.8H257.9C243.1 419.8 233.1 430.8 233.1 444.4C233.1 457.8 243.4 468.8 257.9 468.8H311.5C411.4 468.8 470 410 470 320.8C470 232.1 410.1 171.1 308.4 171.1H167.6L115.5 173.3L155.1 140L212.8 83.9C217 79.7 219.9 74.3 219.9 66.9C219.9 53.3 210.3 43.2 195.8 43.2C189.7 43.2 183 46.1 178.1 50.8L49.8 177.3C44.7 182.2 42 188.7 42 195.4Z")
+    }
+
+    val RedoArrow: ImageVector by lazy {
+        fontGlyph("RedoArrow", "M278.9 444.4C278.9 430.8 268.6 419.8 254.1 419.8H202C130.1 419.8 90.3 377.1 90.3 319C90.3 260.7 130.1 219.8 202 219.8H344.4L396.2 217.6L356.7 250.9L299.2 306.7C294.8 311.2 292.1 316.6 292.1 323.7C292.1 337.6 301.7 347.6 316 347.6C322.3 347.6 329 344.7 333.7 340L462.2 213.5C467.3 208.6 470 202.1 470 195.4C470 188.7 467.3 182.2 462.2 177.3L333.7 50.8C329 46.1 322.3 43.2 316 43.2C301.7 43.2 292.1 53.3 292.1 66.9C292.1 74.3 294.8 79.7 299.2 83.9L356.7 140L396.5 173.3L344.4 171.1H203.4C101.9 171.1 42 232.1 42 320.8C42 410 100.6 468.8 200.5 468.8H254.1C268.6 468.8 278.9 457.8 278.9 444.4Z")
+    }
+
+    val WandStars: ImageVector by lazy {
+        fontGlyph("WandStars", "M352.3 206.7C355.7 206.7 358.5 204.3 359.3 200.7C368.7 149.4 375.5 138.8 428.1 131.3C432.1 130.9 434.5 127.9 434.5 124.3C434.5 120.7 432.1 118 428.1 117.3C375.9 109.9 367.2 98.9 359.3 48.4C358.5 44.3 355.7 42 352.3 42C348.5 42 345.8 44.3 345.1 48.4C335.8 99.3 328.8 109.9 276.1 117.3C272.1 118 269.8 120.7 269.8 124.3C269.8 127.9 272.1 130.7 276.1 131.3C328.4 139.2 336.8 149.2 345.1 200.5C345.8 204.3 348.3 206.7 352.3 206.7ZM420.9 462C431.5 472.8 449.3 472.6 459.5 462C469.9 450.9 470.1 434.4 459.5 423.3L181.9 145.3C171.3 134.5 153.5 134.5 143.3 145.3C132.9 156.2 132.9 172.9 143.5 183.8ZM236.5 250.8 159.2 173.4C156 170 155.8 164.9 159.2 161.5C162.6 158.1 167.9 158.1 171.5 161.5L248.6 238.7ZM105.5 381.1C109.1 381.1 111.3 378.8 111.7 375.6C117.8 335.3 118.1 332.7 161.1 326.4C164.3 325.7 166.6 323.4 166.6 320.2C166.6 316.8 164.5 314.5 161.1 314.1C117.8 307 117.8 304.5 111.7 264.6C111.3 261.4 108.9 259.1 105.5 259.1C102.1 259.1 100 261.4 99.4 264.6C93.4 304.7 93.2 307.3 50.1 314.1C46.7 314.5 44.6 316.6 44.6 320.2C44.6 323.4 46.7 325.7 50.1 326.4C93.2 333.2 93.4 335.5 99.4 375.6C100 378.8 102.1 381.1 105.5 381.1ZM177.3 442.2C179.8 442.2 181.7 440.3 182.3 437.8C186.4 414.2 185.3 413.4 212.1 408.3C214.6 407.6 216.3 405.7 216.3 403.2C216.3 400.8 214.6 398.7 212.1 398.3C185.5 393.2 186.6 392.8 182.3 368.6C181.7 366 179.8 364.1 177.3 364.1C174.7 364.1 173 366 172.2 369C167.3 392.8 169 393.8 142.9 398.3C139.9 398.7 138.2 400.6 138.2 403.2C138.2 405.7 139.9 407.6 142.5 408.3C169 413.4 167.3 414.2 172.2 437.6C173 440.3 174.7 442.2 177.3 442.2Z")
+    }
+
+    val Crop: ImageVector by lazy {
+        fontGlyph("Crop", "M42 151.5C42 162.3 49.5 169.6 61.1 169.6H132.4V362.1C132.4 371.9 139 378.5 148.9 378.5H341.3V450.4C341.3 462 349.4 469.9 360.4 469.9C371.5 469.9 379.6 462 379.6 450.4V378.5H450.7C462.3 378.5 470 371.2 470 360.5C470 349.7 462.3 342.4 450.7 342.4H379.6V149.9C379.6 140.1 373 133.5 363.1 133.5H170.7V61.6C170.7 50 162.4 42.1 151.6 42.1C140.5 42.1 132.4 50 132.4 61.6V133.5H61.1C49.5 133.5 42 140.8 42 151.5ZM176.1 342.4C172.2 342.4 170.7 340.8 170.7 336.8V169.6H335.9C339.8 169.6 341.3 171.2 341.3 175.2V342.4Z")
+    }
+
+    val Scribble: ImageVector by lazy {
+        fontGlyph("Scribble", "M47.5 317.7C55 325.3 66.4 325.1 74.1 317.7L110.6 281C242.1 149.5 309.1 82.9 331.3 105.1C347.4 121.1 306.6 167.5 251.4 232.6C195.2 299 131.1 370.1 175.3 414.5C214.1 453.5 276.1 403.5 330.6 350.9C374.6 308.3 402.6 281.8 410.9 290.1C418.4 297.3 405.7 313.1 390.2 340.5C370.2 374.9 344.3 414.5 370.2 440.5C389.9 460.4 422.9 449.4 463 408.7C471.9 399.6 472.3 388.2 464.4 380.5C456.9 373 445.7 373.3 437.9 380.5C411.5 405.2 398 414.7 394.3 411.2C390.4 407.3 399.9 392.8 419.6 360.2C448.9 312.3 458.2 284.1 438.3 264.2C411.7 237.6 371.5 259.4 303.7 323.7C243.1 381.1 213.9 399.4 201.8 387.8C187.7 373.9 210.1 337 279.6 256.9C363.2 160.5 392.6 113 357.8 78.3C314.5 35.4 267.8 70.7 84 254.4L47.5 290.9C40.1 298.6 40.3 310 47.5 317.7Z")
+    }
+
+    val SlidersHorizontal: ImageVector by lazy {
+        fontGlyph("SlidersHorizontal", "M61.5 146.5H261.8C269.1 166 287.1 178.7 310.2 178.7H350.9C374.1 178.7 392.2 166 399.2 146.5H451.1C461.3 146.5 470 137.6 470 126.8C470 116 461.5 107.1 451.1 107.1H399.2C392.2 87.6 374.1 74.9 350.9 74.9H310.2C287.1 74.9 268.9 87.6 261.8 107.1H61.5C50.5 107.1 42 116 42 126.8C42 137.6 50.7 146.5 61.5 146.5ZM310.2 150.9C296.1 150.9 286.3 141.1 286.3 126.8C286.3 112.7 296.1 102.7 310.2 102.7H350.9C365 102.7 374.9 112.7 374.9 126.8C374.9 141.1 365 150.9 350.9 150.9ZM60.7 275.6H112.6C119.8 295.3 137.9 307.8 161.1 307.8H201.6C224.9 307.8 242.9 295.3 250.2 275.6H450.5C461.3 275.6 470 266.7 470 256.1C470 245.1 461.3 236.4 450.5 236.4H250.2C242.9 216.9 224.9 204.2 201.6 204.2H161.1C137.9 204.2 119.8 216.9 112.6 236.4H60.7C50.5 236.4 42 245.1 42 256.1C42 266.9 50.5 275.6 60.7 275.6ZM161.1 280C147 280 137.1 270.2 137.1 256.1C137.1 241.8 147 232 161.1 232H201.6C215.9 232 225.7 241.8 225.7 256.1C225.7 270.2 215.9 280 201.6 280ZM61.5 404.9H261.8C269.1 424.4 287.1 437.1 310.2 437.1H350.9C374.1 437.1 392.2 424.4 399.2 404.9H451.1C461.3 404.9 470 396 470 385.2C470 374.2 461.5 365.5 451.1 365.5H399.2C392.2 346 374.1 333.3 350.9 333.3H310.2C287.1 333.3 268.9 346 261.8 365.5H61.5C50.5 365.5 42 374.4 42 385.2C42 396 50.7 404.9 61.5 404.9ZM310.2 409.3C296.1 409.3 286.3 399.3 286.3 385.2C286.3 371.1 296.1 361.1 310.2 361.1H350.9C365 361.1 374.9 371.1 374.9 385.2C374.9 399.3 365 409.3 350.9 409.3Z")
+    }
+
+    val FlipHorizontal: ImageVector by lazy {
+        fontGlyph("FlipHorizontal", "M256 415.5C263.1 415.5 269.1 410.2 269.1 403.2V108.8C269.1 101.8 263.1 96.5 256 96.5C249.2 96.5 243 101.8 243 108.8V403.2C243 410.2 249.1 415.5 256 415.5ZM68.5 345.3 195.3 271.3C206.4 264.7 206.3 247.9 195.3 241.5L68.5 166.9C56.6 159.8 42 167 42 180.6V332C42 345.4 56.6 352.2 68.5 345.3ZM443.6 345.3C455.5 352.2 470 345.4 470 332V180.6C470 167 455.5 159.8 443.6 166.9L316.9 241.5C305.9 247.9 305.7 264.7 316.9 271.3Z")
+    }
+
+    val GridLines: ImageVector by lazy {
+        fontGlyph("GridLines", "M101.3 424.6H410.7C449.8 424.6 470 404.5 470 366V146C470 107.5 449.8 87.4 410.7 87.4H101.3C62.2 87.4 42 107.3 42 146V366C42 404.5 62.2 424.6 101.3 424.6ZM77.4 149C77.4 131.5 86.6 122.7 103.4 122.7H173.3V188.4H77.4ZM208 188.4V122.7H304V188.4ZM408.6 122.7C425.2 122.7 434.6 131.5 434.6 149V188.4H338.7V122.7ZM77.4 288.9V223.1H173.3V288.9ZM208 288.9V223.1H304V288.9ZM338.7 288.9V223.1H434.6V288.9ZM103.4 389.2C86.6 389.2 77.4 380.5 77.4 363V323.6H173.3V389.2ZM208 389.2V323.6H304V389.2ZM434.6 363C434.6 380.5 425.2 389.2 408.6 389.2H338.7V323.6H434.6Z")
+    }
+
+    val ArrowUpRight: ImageVector by lazy {
+        fontGlyph("ArrowUpRight", "M51.9 460.3C64.4 472.6 82 473.4 95.9 459.8L371.8 183.9L413.2 139L408.4 255.1V361.3C408.4 378.3 422 392.8 439.1 392.8C455.8 392.8 470 378.9 470 360.4V75.5C470 55.9 456.9 42.3 436.8 42.3H151.8C132.8 42.3 119.5 56.7 119.5 73.2C119.5 89.9 133.9 103.6 151 103.6H252L371.8 99.3L327.8 139.9L51.9 416.1C38 430.3 39.4 448.1 51.9 460.3Z")
+    }
+
+    val TextFormat: ImageVector by lazy {
+        fontGlyph("TextFormat", "M61.6 388.3C73.4 388.3 79.4 383.4 83.3 371L102.4 315.9H204.6L223.5 371C227.4 383.4 233.6 388.3 245.2 388.3C257.6 388.3 265.5 380.9 265.5 369.3C265.5 365 264.8 361.5 263.2 356.7L185 145.6C179.5 130.7 169.7 123.5 153.6 123.5C138.2 123.5 128.2 130.7 123 145.4L44.3 357.6C42.7 362.2 42 365.9 42 369.6C42 381.3 49.4 388.3 61.6 388.3ZM153.1 168.5H154.1L193.5 283.5H113.5ZM369.2 388.3C399.4 388.3 422.5 374.2 433.3 349H434.7V370.5C434.7 382 442.1 388.5 452.2 388.5C462.8 388.5 470 381.6 470 370V204.7C470 193.1 462.8 186 452.2 186C441.9 186 434.7 193.1 434.7 204.7V226.1H433.3C422.5 201.4 398.5 186.5 369.2 186.5C320.3 186.5 288.1 226.6 288.1 287.3C288.1 348.4 320.3 388.3 369.2 388.3ZM379.4 357.6C346.4 357.6 325.7 330.6 325.7 287.3C325.7 244.3 346.6 217.2 379.4 217.2C412.3 217.2 433.8 245.1 433.8 287.7C433.8 330.4 412.4 357.6 379.4 357.6Z")
+    }
+
+    val CameraFill: ImageVector by lazy {
+        fontGlyph("CameraFill", "M98.8 423.2H413.2C450.6 423.2 470 403.8 470 366.9V185.2C470 148.4 450.6 129 413.2 129H366.8C353.3 129 348.9 126.7 340.6 117.9L326.9 103C317.9 93.6 308.7 88.8 291.1 88.8H220.1C202.4 88.8 193.2 93.6 184.2 103L170.5 117.9C162.2 126.5 157.7 129 144.4 129H98.8C61.4 129 42 148.4 42 185.2V366.9C42 403.8 61.4 423.2 98.8 423.2ZM401.6 224.7C389.3 224.7 379.2 214.7 379.2 202.4C379.2 190.1 389.3 180 401.6 180C413.7 180 423.9 190.1 423.9 202.4C423.9 214.7 413.9 224.7 401.6 224.7ZM256.1 369.2C204.1 369.2 162.6 327.4 162.6 275.3C162.6 223.4 204.1 181.6 256.1 181.6C308 181.6 349.6 223.4 349.6 275.3C349.6 327.4 307.9 369.2 256.1 369.2ZM256.1 338.2C290.7 338.2 318.8 310.3 318.8 275.3C318.8 240.5 290.7 212.6 256.1 212.6C221.4 212.6 193.4 240.5 193.4 275.3C193.4 310.3 221.4 338.2 256.1 338.2Z")
+    }
+
+    val FlashlightOn: ImageVector by lazy {
+        fontGlyph("FlashlightOn", "M166.5 84.4H345.5V78.9C345.5 54.2 333.3 42 309.6 42H202.4C178.7 42 166.5 54.2 166.5 78.9ZM239.1 470H272.9C296.3 470 308.8 457.6 308.8 433.3V224.3C308.8 204.5 313.2 191.2 320.4 180.4L330.6 164.2C339.4 150.4 345.5 138.3 345.5 122V106.9H166.5V122C166.5 138.3 172.6 150.4 181.4 164.2L191.6 180.4C198.7 191.2 203.2 204.5 203.2 224.3V433.3C203.2 457.6 215.6 470 239.1 470ZM223.6 241C223.6 222.8 237.8 208.6 256.2 208.6C274.2 208.6 288.4 222.8 288.4 241V296.9C288.4 314.9 274.2 329.3 256.2 329.3C237.8 329.3 223.6 314.9 223.6 296.9ZM256.2 317.7C268 317.7 277 308.8 277 296.9C277 285.4 267.7 276 256.2 276C244.3 276 235 285.4 235 296.9C235 308.8 244.1 317.7 256.2 317.7Z")
+    }
+
+    val CloudDownload: ImageVector by lazy {
+        fontGlyph("CloudDownload", "M303 312.6V345.5H385.5C438 345.5 470 314.3 470 272C470 236.5 449.7 208 416.5 194.7C416.7 118.9 362.2 64.2 291.9 64.2C247.1 64.2 213.9 87.4 192.8 117.7C153 107.8 105.6 138 104.1 185.3C65.6 191.9 42 223.7 42 264.1C42 309.1 76.2 345.5 131.9 345.5H208.7V312.6H131.9C95.2 312.6 75.2 290.6 75.2 263.5C75.2 231.9 95.8 210 130.2 210C132.6 210 133.7 208.6 133.6 206.3C132.6 156.1 168.5 140.2 204.3 150.8C206.5 151.3 207.9 150.9 208.9 148.9C225 119.7 250 97.1 291.7 97.1C344.7 97.1 382.3 139 384.8 188C385.3 196.9 384.8 206.6 384 214.7C383.8 217 384.6 218.2 386.8 218.7C417.5 224.6 436.8 242.5 436.8 270.5C436.8 295.2 419.5 312.6 384.8 312.6ZM198.3 366.1C190.6 366.1 184.6 371.6 184.6 379.5C184.6 383.5 186.1 386.6 188.9 389.4L244.1 442.6C248.1 446.4 251.8 447.8 255.8 447.8C259.9 447.8 263.5 446.4 267.6 442.6L322.7 389.4C325.6 386.6 327.1 383.5 327.1 379.5C327.1 371.6 320.9 366.1 313.2 366.1C309.5 366.1 305.6 367.8 303 370.8L279 396.3L269.9 407.2L271.4 382V238.3C271.4 230.1 264.4 223 255.8 223C247.3 223 240.4 230.1 240.4 238.3V382L241.7 407.2L232.7 396.3L208.7 370.8C206 367.8 202.2 366.1 198.3 366.1Z")
+    }
+
+    val CompareArrows: ImageVector by lazy {
+        fontGlyph("CompareArrows", "M207 230.1 166.2 191 140.3 168.6 179.1 170.8H411.7C422.4 170.8 430.4 162.8 430.4 151.9C430.4 141 422.4 133.1 411.7 133.1H179.1L140.5 135.1L166.1 113.1L207 73.8C210.5 70.2 212.3 65.9 212.3 60.6C212.3 49.7 204.6 42 193.6 42C188.9 42 183.6 44.3 179.8 47.9L87.8 137.9C79.4 145.8 79.6 158.1 87.8 166L179.8 256C183.6 259.6 188.9 261.7 193.6 261.7C204.6 261.7 212.3 254 212.3 243.1C212.3 238 210.5 233.7 207 230.1ZM305 438.2C301.5 441.8 299.7 446.1 299.7 451.2C299.7 462.1 307.4 470 318.4 470C323.1 470 328.6 467.7 332.2 464.1L424.2 374.1C432.4 366.2 432.6 354.1 424.2 346L332.2 256C328.6 252.4 323.1 250.1 318.4 250.1C307.4 250.1 299.7 258 299.7 268.9C299.7 274 301.5 278.3 305 281.9L345.9 321.2L371.5 343.2L332.9 341.2H100.3C89.6 341.2 81.6 349.1 81.6 360.1C81.6 371 89.6 378.9 100.3 378.9H332.9L371.7 376.8L345.8 399.1Z")
+    }
+
+    val ZoomIn: ImageVector by lazy {
+        fontGlyph("ZoomIn", "M43.9 216.9C43.9 313.4 122.4 391.8 218.8 391.8C254.7 391.8 287.6 380.8 315.1 362.1L413.9 461C419.9 467.2 428.3 470 436.7 470C455 470 468.1 456.2 468.1 438.4C468.1 429.8 465.1 421.9 459.3 415.9L361.1 317.4C381.5 289.3 393.7 254.5 393.7 216.9C393.7 120.4 315.3 42 218.8 42C122.4 42 43.9 120.4 43.9 216.9ZM88.6 216.9C88.6 144.9 146.9 86.7 218.8 86.7C290.8 86.7 349 144.9 349 216.9C349 288.9 290.8 347.1 218.8 347.1C146.9 347.1 88.6 288.9 88.6 216.9ZM163.4 233.7H201.9V272.3C201.9 281.8 209.4 289.1 218.8 289.1C228.3 289.1 235.6 281.6 235.6 272.3V233.7H274.3C283.5 233.7 291 226.3 291 216.9C291 207.4 283.5 200.1 274.3 200.1H235.6V161.5C235.6 152.2 228.1 144.7 218.8 144.7C209.4 144.7 201.9 152.2 201.9 161.5V200.1H163.4C153.9 200.1 146.6 207.4 146.6 216.9C146.6 226.3 153.9 233.7 163.4 233.7Z")
+    }
+
+    val CodeChevrons: ImageVector by lazy {
+        fontGlyph("CodeChevrons", "M214.8 397.8C224.7 400.5 233.7 395.1 236.7 385.2L309.5 135.5C312.3 126.1 307.7 117 297.8 114.3C288.1 111.6 279.5 115.9 276.2 126.9L203.7 375.6C200.7 385.7 204.6 395 214.8 397.8ZM42 255.8C42 260.9 44.2 266 48.5 269.7L144.3 356.2C152.1 363.3 162.7 363.2 169.2 355.8C175.8 348.3 174.9 337.7 167.4 330.9L84.5 255.8L167.4 180.6C174.9 173.8 175.8 163.3 169.2 155.9C162.7 148.5 152.1 148.3 144.3 155.4L48.5 241.8C44.2 245.6 42 250.8 42 255.8ZM470 255.8C470 250.8 467.8 245.6 463.5 241.8L367.7 155.4C359.9 148.3 349.3 148.5 342.8 155.9C336.2 163.3 337.1 173.8 344.6 180.6L427.5 255.8L344.6 330.9C337.1 337.7 336.2 348.3 342.8 355.8C349.3 363.2 359.9 363.3 367.7 356.2L463.5 269.7C467.8 266 470 260.9 470 255.8Z")
+    }
+
+    val SafariGlobe: ImageVector by lazy {
+        fontGlyph("SafariGlobe", "M256 470C374.1 470 470 374.1 470 256C470 137.9 374.1 42 256 42C137.9 42 42 137.9 42 256C42 374.1 137.9 470 256 470ZM256 427.7C160.9 427.7 84.1 351.1 84.1 256C84.1 160.9 160.9 84.1 256 84.1C351.1 84.1 427.9 160.9 427.9 256C427.9 351.1 351.1 427.7 256 427.7ZM172.1 359 288.5 303.6C295.6 300.3 300.3 295.4 303.6 288.5L358.8 172.3C365.8 157.2 354.8 146 339.5 153L223.3 208.1C216.4 211.3 211.9 215.8 208.4 223.3L153 339.7C146.2 354.4 157.6 365.6 172.1 359ZM256 282.5C241.5 282.5 229.7 270.7 229.7 256.2C229.7 241.7 241.5 229.9 256 229.9C270.5 229.9 282.3 241.7 282.3 256.2C282.3 270.7 270.5 282.5 256 282.5Z")
+    }
+
+    val PhoneFill: ImageVector by lazy {
+        fontGlyph("PhoneFill", "M159.3 350.9C226.9 418.6 307.4 470 372.4 470C403 470 429.6 457.8 447 438.2C463.7 419.5 470 405.3 470 392.9C470 383.2 463.9 374.4 448.8 363.8L392.9 323.7C378.9 313.7 372.6 311.9 364.5 311.9C357.2 311.9 351.4 313.3 339.4 319.8L302.9 339.9C298.6 342.1 296.6 342.8 293.4 342.8C289.1 342.8 286.2 341.7 281.9 339.9C264.3 331.8 239.8 312.6 218.1 290.7C196.5 269.1 179.6 247 170.8 229.4C169.6 227.1 168.3 223.8 168.3 219.9C168.3 217 169.9 214.3 171.7 211.1L193.1 174.4C198.7 164.2 200.5 158.8 200.5 150.9C200.5 141.9 197.6 132.4 188.8 120.2L150.5 66.6C139.6 51.2 130.6 42 118.2 42C102.9 42 84.4 54 71.1 66.6C52.1 85.1 42 110.8 42 139.6C42 204.8 92.3 284 159.3 350.9Z")
+    }
+
 }
-
-

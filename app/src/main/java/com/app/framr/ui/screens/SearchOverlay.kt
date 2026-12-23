@@ -6,6 +6,7 @@ import androidx.compose.animation.core.spring
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import com.app.framr.ui.components.LocalLiquidBackdrop
+import com.app.framr.ui.components.IosIcons
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.lazy.itemsIndexed as lazyRowItemsIndexed
@@ -43,10 +44,6 @@ import androidx.compose.foundation.lazy.items as lazyRowItems
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -210,7 +207,7 @@ fun SearchOverlay(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Search,
+                        imageVector = IosIcons.Search,
                         contentDescription = "Cari",
                         tint = muted,
                         modifier = Modifier.size(20.dp)
@@ -251,7 +248,7 @@ fun SearchOverlay(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Close,
+                                imageVector = IosIcons.Close,
                                 contentDescription = "Hapus",
                                 tint = onBg,
                                 modifier = Modifier.size(14.dp)
@@ -356,7 +353,7 @@ fun SearchOverlay(
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(
-                            imageVector = Icons.Rounded.Search,
+                            imageVector = IosIcons.Search,
                             contentDescription = null,
                             tint = muted.copy(alpha = 0.5f),
                             modifier = Modifier.size(44.dp)

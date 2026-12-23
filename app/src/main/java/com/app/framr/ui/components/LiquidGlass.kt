@@ -49,9 +49,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,11 +59,6 @@ import coil.size.Precision
 import com.app.framr.data.AlbumFolder
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.WifiTethering
-import androidx.compose.material.icons.rounded.CreateNewFolder
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -1017,7 +1009,7 @@ fun LiquidGlassMoveFolderOverlay(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.SwapVert,
+                        imageVector = IosIcons.ChevronUpDown,
                         contentDescription = null,
                         tint = fg,
                         modifier = Modifier.size(15.dp)
@@ -1120,7 +1112,7 @@ fun LiquidGlassMoveFolderOverlay(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Add,
+                                imageVector = IosIcons.Plus,
                                 contentDescription = "Folder Baru",
                                 tint = fg,
                                 modifier = Modifier.size(34.dp)
@@ -1193,7 +1185,7 @@ fun LiquidGlassMoveFolderOverlay(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.Check,
+                                        imageVector = IosIcons.Check,
                                         contentDescription = null,
                                         tint = Color.White,
                                         modifier = Modifier.size(12.dp)

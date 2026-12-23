@@ -1,4 +1,5 @@
 package com.app.framr.ui.screens
+import com.app.framr.ui.components.IosIcons
 
 import android.content.ContentValues
 import android.content.Context
@@ -62,21 +63,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoFixHigh
-import androidx.compose.material.icons.rounded.Brush
-import androidx.compose.material.icons.rounded.Crop
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Draw
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Flip
-import androidx.compose.material.icons.rounded.GridOn
-import androidx.compose.material.icons.rounded.NorthEast
-import androidx.compose.material.icons.rounded.Redo
-import androidx.compose.material.icons.rounded.Rotate90DegreesCw
-import androidx.compose.material.icons.rounded.Title
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.Undo
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -1206,7 +1192,7 @@ fun PhotoEditorScreen(
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 Icon(
-                                                    Icons.Rounded.Undo,
+                                                    IosIcons.UndoArrow,
                                                     contentDescription = "Urungkan",
                                                     tint = Color.White.copy(alpha = if (canUndo) 1f else 0.30f),
                                                     modifier = Modifier.size(18.dp)
@@ -1227,7 +1213,7 @@ fun PhotoEditorScreen(
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 Icon(
-                                                    Icons.Rounded.Redo,
+                                                    IosIcons.RedoArrow,
                                                     contentDescription = "Ulangi",
                                                     tint = Color.White.copy(alpha = if (canRedo) 1f else 0.30f),
                                                     modifier = Modifier.size(18.dp)
@@ -1251,7 +1237,7 @@ fun PhotoEditorScreen(
                                                     contentAlignment = Alignment.Center
                                                 ) {
                                                     Icon(
-                                                        Icons.Rounded.DeleteOutline,
+                                                        IosIcons.Trash,
                                                         contentDescription = "Hapus semua coretan",
                                                         tint = Color(0xFFFF6961),
                                                         modifier = Modifier.size(18.dp)
@@ -1360,11 +1346,11 @@ fun PhotoEditorScreen(
                                         MarkupTool.entries.forEach { tool ->
                                             val selected = activeMarkupTool == tool
                                             val toolIcon = when (tool) {
-                                                MarkupTool.PEN -> Icons.Rounded.Edit
-                                                MarkupTool.HIGHLIGHTER -> Icons.Rounded.Brush
-                                                MarkupTool.MOSAIC -> Icons.Rounded.GridOn
-                                                MarkupTool.ARROW -> Icons.Rounded.NorthEast
-                                                MarkupTool.TEXT -> Icons.Rounded.Title
+                                                MarkupTool.PEN -> IosIcons.EditPencil
+                                                MarkupTool.HIGHLIGHTER -> IosIcons.PaintBrush
+                                                MarkupTool.MOSAIC -> IosIcons.GridLines
+                                                MarkupTool.ARROW -> IosIcons.ArrowUpRight
+                                                MarkupTool.TEXT -> IosIcons.TextFormat
                                             }
                                             val toolBg by animateColorAsState(
                                                 targetValue = if (selected) Color(0xFFFFD60A) else Color.White.copy(alpha = 0.09f),
@@ -1432,7 +1418,7 @@ fun PhotoEditorScreen(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                                             ) {
-                                                Icon(Icons.Rounded.Rotate90DegreesCw, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                                Icon(IosIcons.RotateRight, null, tint = Color.White, modifier = Modifier.size(18.dp))
                                                 Text("Putar 90°", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                                             }
                                         }
@@ -1458,7 +1444,7 @@ fun PhotoEditorScreen(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                                             ) {
-                                                Icon(Icons.Rounded.Flip, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                                Icon(IosIcons.FlipHorizontal, null, tint = Color.White, modifier = Modifier.size(18.dp))
                                                 Text("Balik", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                                             }
                                         }
@@ -1532,10 +1518,10 @@ fun PhotoEditorScreen(
                     PhotoEditorTab.entries.forEach { tab ->
                         val selected = activeTab == tab
                         val tabIcon = when (tab) {
-                            PhotoEditorTab.ADJUST -> Icons.Rounded.Tune
-                            PhotoEditorTab.FILTERS -> Icons.Rounded.AutoFixHigh
-                            PhotoEditorTab.MARKUP -> Icons.Rounded.Draw
-                            PhotoEditorTab.CROP -> Icons.Rounded.Crop
+                            PhotoEditorTab.ADJUST -> IosIcons.SlidersHorizontal
+                            PhotoEditorTab.FILTERS -> IosIcons.WandStars
+                            PhotoEditorTab.MARKUP -> IosIcons.Scribble
+                            PhotoEditorTab.CROP -> IosIcons.Crop
                         }
                         val tabBg by animateColorAsState(
                             targetValue = if (selected) Color.White.copy(alpha = 0.22f) else Color.Transparent,

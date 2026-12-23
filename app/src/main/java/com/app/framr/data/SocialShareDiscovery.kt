@@ -132,12 +132,70 @@ data class DiscoveredShareTarget(
  */
 object SocialShareDiscovery {
 
+    private const val PREFS_NAME = "framr_share_usage_v1"
+    private const val CACHE_TTL_MS = 90_000L
+
+    private data class CacheEntry(
+        val targets: List<DiscoveredShareTarget>,
+        val savedAtMs: Long
+    )
+
+    private val memoryCache = java.util.concurrent.ConcurrentHashMap<String, CacheEntry>()
+
+    private fun cacheKey(isMultiple: Boolean, hasVideo: Boolean, hasImage: Boolean): String =
+        "${if (isMultiple) 'M' else 'S'}_${if (hasVideo) 'V' else '-'}_${if (hasImage) 'I' else '-'}"
+
+    fun recordUsage(context: Context, app: CuratedSocialApp) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val countKey = "cnt_${app.name}"
+        val timeKey = "ts_${app.name}"
+        val nextCount = prefs.getInt(countKey, 0) + 1
+        prefs.edit()
+            .putInt(countKey, nextCount)
+            .putLong(timeKey, System.currentTimeMillis())
+            .apply()
+    }
+
+    fun sortTargetsByUsage(
+        context: Context,
+        targets: List<DiscoveredShareTarget>
+    ): List<DiscoveredShareTarget> {
+        if (targets.size <= 1) return targets
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return targets.sortedWith(
+            compareByDescending<DiscoveredShareTarget> { prefs.getInt("cnt_${it.app.name}", 0) }
+                .thenByDescending { prefs.getLong("ts_${it.app.name}", 0L) }
+                .thenBy { it.app.priority }
+        )
+    }
+
+    fun getCachedTargets(
+        context: Context,
+        isMultiple: Boolean,
+        hasVideo: Boolean,
+        hasImage: Boolean
+    ): List<DiscoveredShareTarget> {
+        val entry = memoryCache[cacheKey(isMultiple, hasVideo, hasImage)]
+            ?: memoryCache[cacheKey(false, false, true)]
+            ?: return emptyList()
+        return sortTargetsByUsage(context, entry.targets)
+    }
+
+    suspend fun prewarm(context: Context) {
+        discoverInstalledTargets(context, isMultiple = false, hasVideo = false, hasImage = true)
+    }
+
     suspend fun discoverInstalledTargets(
         context: Context,
         isMultiple: Boolean,
         hasVideo: Boolean,
         hasImage: Boolean
     ): List<DiscoveredShareTarget> = withContext(Dispatchers.IO) {
+        val key = cacheKey(isMultiple, hasVideo, hasImage)
+        val cached = memoryCache[key]
+        if (cached != null && (System.currentTimeMillis() - cached.savedAtMs) < CACHE_TTL_MS) {
+            return@withContext sortTargetsByUsage(context, cached.targets)
+        }
         val pm = context.packageManager
         val action = if (isMultiple) Intent.ACTION_SEND_MULTIPLE else Intent.ACTION_SEND
         val mimeCandidates = buildList {
@@ -217,7 +275,9 @@ object SocialShareDiscovery {
             }
         }
 
-        matchedByApp.values.sortedBy { it.app.priority }
+        val raw = matchedByApp.values.sortedBy { it.app.priority }
+        memoryCache[key] = CacheEntry(raw, System.currentTimeMillis())
+        sortTargetsByUsage(context, raw)
     }
 
     /**

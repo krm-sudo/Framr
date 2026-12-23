@@ -1,6 +1,16 @@
 package com.app.framr.ui.screens
+import com.app.framr.ui.components.IosIcons
 
 import android.app.WallpaperManager
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.core.graphics.drawable.toBitmap
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -35,10 +45,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CameraAlt
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -133,6 +139,17 @@ fun IosWallpaperPreviewOverlay(
         animationSpec = tween(220),
         label = "wallpaperHintAlpha"
     )
+    val homePreviewProgress by animateFloatAsState(
+        targetValue = if (selectedTarget == 2) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.84f, stiffness = 280f),
+        label = "homeScreenPreviewMorph"
+    )
+    var homeApps by remember { mutableStateOf(HomePreviewAppCache.cachedApps) }
+    LaunchedEffect(visible) {
+        if (visible && homeApps.isEmpty()) {
+            homeApps = HomePreviewAppCache.loadInstalledLauncherApps(context)
+        }
+    }
 
     val nowDate = remember(visible, isId) {
         val locale = if (isId) Locale("id", "ID") else Locale.US
@@ -237,12 +254,18 @@ fun IosWallpaperPreviewOverlay(
                     )
             )
 
-            // 2. Authentic iOS 26/27 Lock Screen Date & Large Clock Preview
+            // 2A. Authentic iOS 26/27 Lock Screen Date & Large Clock Preview (fades out cleanly on Home Screen mode)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(top = 68.dp),
+                    .padding(top = 68.dp)
+                    .graphicsLayer {
+                        val lockAlpha = (1f - homePreviewProgress * 1.4f).coerceIn(0f, 1f)
+                        alpha = lockAlpha
+                        scaleX = 1f - homePreviewProgress * 0.06f
+                        scaleY = 1f - homePreviewProgress * 0.06f
+                    },
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
@@ -273,6 +296,132 @@ fun IosWallpaperPreviewOverlay(
                         )
                     )
                 )
+            }
+
+            // 2B. Live Home Screen Preview (user's real installed apps + frosted date widget + dock when "Utama" is active)
+            if (homePreviewProgress > 0.01f) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .padding(top = 74.dp, start = 22.dp, end = 22.dp, bottom = 148.dp)
+                        .graphicsLayer {
+                            alpha = homePreviewProgress
+                            scaleX = 0.94f + 0.06f * homePreviewProgress
+                            scaleY = 0.94f + 0.06f * homePreviewProgress
+                        },
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    // Compact frosted Home Screen Date & Clock widget
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(Color.Black.copy(alpha = 0.26f))
+                            .padding(horizontal = 18.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column {
+                            Text(
+                                text = nowDate,
+                                color = Color.White.copy(alpha = 0.92f),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = if (isId) "Layar Utama" else "Home Screen",
+                                color = Color.White.copy(alpha = 0.68f),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                        Text(
+                            text = nowTime,
+                            color = Color.White,
+                            fontSize = 32.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-1.0).sp
+                        )
+                    }
+
+                    Spacer(Modifier.height(22.dp))
+
+                    // 2 rows x 4 columns of the user's real installed phone app icons
+                    val gridApps = homeApps.take(8)
+                    val dockApps = if (homeApps.size >= 12) homeApps.subList(8, 12) else homeApps.take(4)
+
+                    gridApps.chunked(4).forEach { rowApps ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 16.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            rowApps.forEach { appItem ->
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier.width(68.dp)
+                                ) {
+                                    Image(
+                                        bitmap = appItem.icon,
+                                        contentDescription = appItem.label,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(54.dp)
+                                            .clip(RoundedCornerShape(14.dp))
+                                    )
+                                    Spacer(Modifier.height(5.dp))
+                                    Text(
+                                        text = appItem.label,
+                                        color = Color.White,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.Center,
+                                        style = TextStyle(
+                                            shadow = Shadow(
+                                                color = Color.Black.copy(alpha = 0.55f),
+                                                offset = Offset(0f, 1f),
+                                                blurRadius = 4f
+                                            )
+                                        )
+                                    )
+                                }
+                            }
+                            repeat(4 - rowApps.size) {
+                                Spacer(Modifier.width(68.dp))
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.weight(1f))
+
+                    // Frosted floating Home Screen 4-icon dock
+                    if (dockApps.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(28.dp))
+                                .background(Color.White.copy(alpha = 0.18f))
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            dockApps.forEach { appItem ->
+                                Image(
+                                    bitmap = appItem.icon,
+                                    contentDescription = appItem.label,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(52.dp)
+                                        .clip(RoundedCornerShape(13.dp))
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             // 3. Top iOS 26/27 Action Bar: Cancel (Liquid Glass) + Add/Apply (iOS Blue)
@@ -449,11 +598,14 @@ fun IosWallpaperPreviewOverlay(
 
                 Spacer(Modifier.height(18.dp))
 
-                // Subtle iOS Lock Screen bottom orbs (framing reference only)
+                // Subtle iOS Lock Screen bottom orbs (hidden smoothly in Home Screen preview)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 36.dp),
+                        .padding(horizontal = 36.dp)
+                        .graphicsLayer {
+                            alpha = (1f - homePreviewProgress * 1.4f).coerceIn(0f, 1f)
+                        },
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -465,7 +617,7 @@ fun IosWallpaperPreviewOverlay(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.FlashlightOn,
+                            imageVector = IosIcons.FlashlightOn,
                             contentDescription = null,
                             tint = Color.White.copy(alpha = 0.72f),
                             modifier = Modifier.size(20.dp)
@@ -479,7 +631,7 @@ fun IosWallpaperPreviewOverlay(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.CameraAlt,
+                            imageVector = IosIcons.CameraFill,
                             contentDescription = null,
                             tint = Color.White.copy(alpha = 0.72f),
                             modifier = Modifier.size(20.dp)
@@ -548,7 +700,7 @@ fun IosLiquidHudToast(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Check,
+                    imageVector = IosIcons.Check,
                     contentDescription = null,
                     tint = Color.White,
                     modifier = Modifier.size(13.dp)
@@ -653,4 +805,55 @@ private suspend fun applyCroppedWallpaper(
             cropped.recycle()
         }
     }.getOrDefault(false)
+}
+
+
+private data class HomePreviewApp(
+    val label: String,
+    val icon: ImageBitmap
+)
+
+private object HomePreviewAppCache {
+    @Volatile
+    var cachedApps: List<HomePreviewApp> = emptyList()
+        private set
+
+    suspend fun loadInstalledLauncherApps(context: Context): List<HomePreviewApp> = withContext(Dispatchers.IO) {
+        if (cachedApps.isNotEmpty()) return@withContext cachedApps
+        val pm = context.packageManager
+        val mainIntent = Intent(Intent.ACTION_MAIN, null).apply {
+            addCategory(Intent.CATEGORY_LAUNCHER)
+        }
+        val resolved = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.queryIntentActivities(mainIntent, PackageManager.ResolveInfoFlags.of(0L))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.queryIntentActivities(mainIntent, 0)
+            }
+        }.getOrDefault(emptyList())
+
+        val preferredOrder = listOf(
+            "com.whatsapp", "com.instagram.android", "com.google.android.youtube", "org.telegram.messenger",
+            "com.android.chrome", "com.zhiliaoapp.musically", "com.spotify.music", "com.app.framr",
+            "com.google.android.gm", "com.google.android.apps.maps", "com.android.camera", "com.android.settings"
+        )
+        val sorted = resolved
+            .distinctBy { it.activityInfo?.packageName }
+            .sortedBy { ri ->
+                val idx = preferredOrder.indexOf(ri.activityInfo?.packageName)
+                if (idx >= 0) idx else 100
+            }
+            .take(12)
+
+        val loaded = sorted.mapNotNull { ri ->
+            runCatching {
+                val label = ri.loadLabel(pm).toString().ifBlank { "App" }
+                val bmp = ri.loadIcon(pm).toBitmap(width = 120, height = 120, config = Bitmap.Config.ARGB_8888)
+                HomePreviewApp(label = label, icon = bmp.asImageBitmap())
+            }.getOrNull()
+        }
+        cachedApps = loaded
+        loaded
+    }
 }

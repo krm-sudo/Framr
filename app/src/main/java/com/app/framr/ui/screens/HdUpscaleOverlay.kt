@@ -1,4 +1,5 @@
 package com.app.framr.ui.screens
+import com.app.framr.ui.components.IosIcons
 
 import android.Manifest
 import android.graphics.Bitmap
@@ -43,12 +44,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.CloudDownload
-import androidx.compose.material.icons.rounded.CompareArrows
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -580,7 +575,7 @@ fun HdUpscaleOverlay(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.CompareArrows,
+                            imageVector = IosIcons.CompareArrows,
                             contentDescription = "Compare",
                             tint = Color.White,
                             modifier = Modifier.size(20.dp)
@@ -640,7 +635,7 @@ fun HdUpscaleOverlay(
             ) {
                 Box(modifier = Modifier.alpha(if (isDownloadingModel || isSaving) 0.45f else 1f)) {
                     GlassCircleButton(
-                        icon = Icons.Rounded.Close,
+                        icon = IosIcons.Close,
                         contentDescription = if (isEnglish) "Close" else "Tutup",
                         hazeState = hdHazeState,
                         liquidGlassEnabled = liquidGlassEnabled,
@@ -678,7 +673,7 @@ fun HdUpscaleOverlay(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.AutoAwesome,
+                        imageVector = IosIcons.Sparkles,
                         contentDescription = null,
                         tint = Color(0xFF64D2FF),
                         modifier = Modifier.size(16.dp)
@@ -894,7 +889,7 @@ fun HdUpscaleOverlay(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.CloudDownload,
+                                imageVector = IosIcons.CloudDownload,
                                 contentDescription = null,
                                 tint = Color.White,
                                 modifier = Modifier.size(19.dp)
@@ -1031,7 +1026,7 @@ fun HdUpscaleOverlay(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.AutoAwesome,
+                                imageVector = IosIcons.Sparkles,
                                 contentDescription = null,
                                 tint = Color.White,
                                 modifier = Modifier.size(19.dp)
@@ -1097,7 +1092,7 @@ fun HdUpscaleOverlay(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Check,
+                                    imageVector = IosIcons.Check,
                                     contentDescription = null,
                                     tint = if (canSave) Color.Black else Color.Black.copy(alpha = 0.45f),
                                     modifier = Modifier.size(19.dp)

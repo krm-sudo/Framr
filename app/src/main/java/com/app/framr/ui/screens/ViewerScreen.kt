@@ -93,33 +93,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CloseFullscreen
-import androidx.compose.material.icons.rounded.OpenInFull
-import androidx.compose.material.icons.rounded.VerifiedUser
-import androidx.compose.material.icons.rounded.ArrowBackIosNew
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.DriveFileMove
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.Forward10
-import androidx.compose.material.icons.rounded.Replay10
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.IosShare
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material.icons.rounded.Email
-import androidx.compose.material.icons.rounded.Phone
-import androidx.compose.material.icons.rounded.OpenInBrowser
-import androidx.compose.material.icons.rounded.Translate
-import androidx.compose.material.icons.rounded.TextFields
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -490,7 +463,13 @@ fun ViewerScreen(
                 .fillMaxSize()
                 .background(viewerBgColor)
                 .layerBackdrop(viewerBackdrop)
-                .hazeSource(hazeState)
+                .then(
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                        Modifier.hazeSource(hazeState)
+                    } else {
+                        Modifier
+                    }
+                )
         ) {
         // HorizontalPager for seamless swipe left/right between photos & videos!
         HorizontalPager(
@@ -1122,7 +1101,7 @@ fun ViewerScreen(
                     val iosBlue = if (isDarkTheme) Color(0xFF0A84FF) else Color(0xFF007AFF)
                     if (currentItem.isVideo) {
                         GlassMenuRow(
-                            icon = Icons.Rounded.Speed,
+                            icon = IosIcons.SpeedGauge,
                             label = strings.speed,
                             trailingText = if (playbackSpeed == 1f) strings.normal else "${playbackSpeed}×",
                             tint = chromeFg,
@@ -1165,7 +1144,7 @@ fun ViewerScreen(
                         }
                     } else {
                         GlassMenuRow(
-                            icon = Icons.Rounded.AutoAwesome,
+                            icon = IosIcons.Sparkles,
                             label = strings.enhanceHd,
                             tint = chromeFg,
                             onClick = {
@@ -1176,7 +1155,7 @@ fun ViewerScreen(
                         if (!isVaultMode) {
                             GlassMenuDivider(isDarkTheme)
                             GlassMenuRow(
-                                icon = Icons.Rounded.Wallpaper,
+                                icon = IosIcons.PhotoWallpaper,
                                 label = strings.setAsWallpaper,
                                 tint = chromeFg,
                                 onClick = {
@@ -1221,31 +1200,6 @@ fun ViewerScreen(
                             }
                         )
                     }
-                    GlassMenuDivider(isDarkTheme)
-                    GlassMenuRow(
-                        icon = IosIcons.Share,
-                        label = strings.share,
-                        tint = chromeFg,
-                        onClick = {
-                            showMoreMenu = false
-                            shareItem(currentItem)
-                        }
-                    )
-                    GlassMenuDivider(isDarkTheme)
-                    GlassMenuRow(
-                        icon = Icons.Rounded.VerifiedUser,
-                        label = strings.shareClean,
-                        tint = chromeFg,
-                        onClick = {
-                            showMoreMenu = false
-                            scope.launch {
-                                val ok = PrivacyShareHelper.shareWithoutMetadata(context, currentItem)
-                                if (!ok) {
-                                    Toast.makeText(context, "Gagal memproses foto bersih", Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                        }
-                    )
                     GlassMenuDivider(isDarkTheme)
                     GlassMenuRow(
                         icon = IosIcons.Trash,
@@ -1602,7 +1556,7 @@ fun ViewerScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.ContentCopy,
+                        imageVector = IosIcons.Copy,
                         contentDescription = null,
                         tint = Color(0xFF64D2FF),
                         modifier = Modifier.size(16.dp)
@@ -1635,7 +1589,7 @@ fun ViewerScreen(
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.OpenInBrowser,
+                            imageVector = IosIcons.SafariGlobe,
                             contentDescription = null,
                             tint = Color.White,
                             modifier = Modifier.size(16.dp)
@@ -1673,7 +1627,7 @@ fun ViewerScreen(
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Phone,
+                            imageVector = IosIcons.PhoneFill,
                             contentDescription = null,
                             tint = Color.White,
                             modifier = Modifier.size(16.dp)
@@ -2574,7 +2528,13 @@ private fun CustomGlassVideoPlayer(
             modifier = Modifier
                 .fillMaxSize()
                 .layerBackdrop(videoBackdrop)
-                .hazeSource(videoHazeState)
+                .then(
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                        Modifier.hazeSource(videoHazeState)
+                    } else {
+                        Modifier
+                    }
+                )
         ) {
             // Instant thumbnail while swiping / before first frame renders (zero black flash)
             if (player == null || !firstFrameRendered) {
@@ -3018,7 +2978,7 @@ private fun CustomGlassVideoPlayer(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
-                                        imageVector = if (isLandNow) Icons.Rounded.CloseFullscreen else Icons.Rounded.OpenInFull,
+                                        imageVector = if (isLandNow) IosIcons.CollapseFull else IosIcons.ExpandFull,
                                         contentDescription = if (isLandNow) "Portrait" else "Fullscreen",
                                         tint = barFg,
                                         modifier = Modifier.size(20.dp)

@@ -41,24 +41,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.RestartAlt
-import androidx.compose.material.icons.rounded.ArrowBackIosNew
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.Animation
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.WifiTethering
-import androidx.compose.material.icons.outlined.BlurOff
-import androidx.compose.material.icons.outlined.Brush
-import androidx.compose.material.icons.outlined.Contrast
-import androidx.compose.material.icons.outlined.DarkMode
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.GridView
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.FastForward
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -70,8 +52,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.material.icons.rounded.UnfoldMore
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -97,8 +77,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.window.Popup
 import com.app.framr.R
-import androidx.compose.material.icons.outlined.Language
-import androidx.compose.material.icons.outlined.Speed
 import com.app.framr.data.AppIconVariant
 import com.app.framr.data.AppLanguage
 import com.app.framr.data.AppLockType
@@ -243,7 +221,7 @@ fun SettingsScreen(
             SettingsSection(title = if (isId) "MANAJEMEN PROSES HD" else "HD PROCESS MANAGER") {
                 SettingsCard {
                     SettingsNavRow(
-                        icon = Icons.Outlined.AutoAwesome,
+                        icon = IosIcons.Sparkles,
                         title = if (isId) "Manajemen Proses HD" else "HD Process Manager",
                         subtitle = hdSub,
                         onClick = onOpenHdManager
@@ -262,7 +240,7 @@ fun SettingsScreen(
                         AppIconVariant.STONE -> if (isId) "Batu" else "Stone"
                     }
                     SettingsNavRow(
-                        icon = Icons.Outlined.Brush,
+                        icon = IosIcons.PaintBrush,
                         title = strings.sectionAppearance,
                         subtitle = "${strings.themeLabel(settings.themeMode)} · ${if (settings.liquidGlassEnabled) strings.liquidGlassTitle else if (isId) "Padat" else "Solid"} · ${if (isId) "Ikon" else "Icon"} $iconLabel",
                         onClick = onOpenAppearance
@@ -288,7 +266,7 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.GridView,
+                                imageVector = IosIcons.GridSquare,
                                 contentDescription = null,
                                 tint = onBg,
                                 modifier = Modifier.size(22.dp)
@@ -359,7 +337,7 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.CalendarMonth,
+                            imageVector = IosIcons.Calendar,
                             contentDescription = null,
                             tint = onBg,
                             modifier = Modifier.size(22.dp)
@@ -422,7 +400,7 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.FastForward,
+                                imageVector = IosIcons.ForwardFill,
                                 contentDescription = null,
                                 tint = onBg,
                                 modifier = Modifier.size(22.dp)
@@ -494,14 +472,14 @@ fun SettingsScreen(
                     }
                     SettingsHairline()
                     SettingsNavRow(
-                        icon = Icons.Outlined.Language,
+                        icon = IosIcons.Globe,
                         title = strings.languageLabel,
                         subtitle = if (settings.language == AppLanguage.INDONESIAN) "Indonesia" else "English",
                         onClick = onOpenLanguage
                     )
                     SettingsHairline()
                     SettingsSwitchRow(
-                        icon = Icons.Outlined.Speed,
+                        icon = IosIcons.SpeedGauge,
                         title = if (isId) "Refresh Rate Tinggi" else "High Refresh Rate",
                         subtitle = if (isId) "Aktifkan 90/120Hz (bawaan 60Hz hemat daya)" else "Enable 90/120Hz mode (default 60Hz)",
                         checked = settings.highRefreshRate,
@@ -585,7 +563,7 @@ fun SettingsScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.RestartAlt,
+                                imageVector = IosIcons.ResetArrow,
                                 contentDescription = null,
                                 tint = Color(0xFFFF453A),
                                 modifier = Modifier.size(20.dp)
@@ -597,7 +575,7 @@ fun SettingsScreen(
                             )
                         }
                         Icon(
-                            imageVector = Icons.Rounded.ChevronRight,
+                            imageVector = IosIcons.ChevronRight,
                             contentDescription = null,
                             tint = muted.copy(alpha = 0.6f),
                             modifier = Modifier.size(16.dp)
@@ -673,7 +651,7 @@ fun AppearanceScreen(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
-                                imageVector = Icons.Outlined.Contrast,
+                                imageVector = IosIcons.ContrastCircle,
                                 contentDescription = null,
                                 tint = onBg,
                                 modifier = Modifier.size(20.dp)
@@ -721,7 +699,7 @@ fun AppearanceScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Outlined.DarkMode,
+                                        imageVector = IosIcons.MoonFill,
                                         contentDescription = null,
                                         tint = onBg,
                                         modifier = Modifier.size(20.dp)
@@ -806,7 +784,7 @@ fun AppearanceScreen(
                 SettingsSection(title = if (isId) "EFEK & ANIMASI" else "EFFECTS & MOTION") {
                     SettingsCard {
                         SettingsSwitchRow(
-                            icon = Icons.Outlined.AutoAwesome,
+                            icon = IosIcons.Sparkles,
                             title = strings.liquidGlassTitle,
                             subtitle = if (isId) "Efek kaca cair & bias lensa pada tombol serta bilah mengambang" else "Refractive glass lensing on floating controls and navigation bar",
                             checked = settings.liquidGlassEnabled,
@@ -814,7 +792,7 @@ fun AppearanceScreen(
                         )
                         SettingsHairline()
                         SettingsSwitchRow(
-                            icon = Icons.Outlined.BlurOff,
+                            icon = IosIcons.BlurOff,
                             title = strings.reduceBlurTitle,
                             subtitle = if (isId) "Gunakan latar kaca padat untuk performa ekstra ringan" else "Use solid frosted surfaces for lighter GPU performance",
                             checked = settings.reduceDynamicBlur,
@@ -822,7 +800,7 @@ fun AppearanceScreen(
                         )
                         SettingsHairline()
                         SettingsSwitchRow(
-                            icon = Icons.Outlined.Animation,
+                            icon = IosIcons.MotionCircle,
                             title = strings.reduceAnimTitle,
                             subtitle = if (isId) "Mengurangi efek pegas dan transisi gerak" else "Reduce spring physics and motion transitions",
                             checked = settings.reduceAnimation,
@@ -1014,7 +992,7 @@ fun LanguageScreen(
                             }
                             if (selected) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Check,
+                                    imageVector = IosIcons.Check,
                                     contentDescription = null,
                                     tint = Color(0xFF0A84FF),
                                     modifier = Modifier.size(20.dp)
@@ -1128,7 +1106,7 @@ private fun SettingsNavRow(
             )
         }
         Icon(
-            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            imageVector = IosIcons.ChevronRight,
             contentDescription = null,
             tint = muted.copy(alpha = 0.7f),
             modifier = Modifier.size(20.dp)

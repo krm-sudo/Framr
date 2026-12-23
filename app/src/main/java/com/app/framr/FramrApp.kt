@@ -14,6 +14,7 @@ import com.app.framr.data.TrashCleanupWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
 
@@ -24,6 +25,8 @@ class FramrApp : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         appInitScope.launch {
+            // Defer non-critical background init so first-frame gallery render stays lock-free
+            delay(1800L)
             HdTaskManager.initOnAppStart(this@FramrApp)
             scheduleTrashCleanup()
         }

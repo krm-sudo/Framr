@@ -32,12 +32,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBackIosNew
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DeleteForever
-import androidx.compose.material.icons.rounded.RestoreFromTrash
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -247,7 +241,7 @@ fun TrashScreen(
                             ) {
                                 if (isSelected) {
                                     Icon(
-                                        Icons.Rounded.CheckCircle,
+                                        IosIcons.CheckCircleFill,
                                         null,
                                         tint = Color(0xFF0A84FF),
                                         modifier = Modifier
@@ -302,7 +296,7 @@ fun TrashScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     GlassCircleButton(
-                        icon = Icons.Rounded.Close,
+                        icon = IosIcons.Close,
                         contentDescription = strings.cancel,
                         hazeState = hazeState,
                         liquidGlassEnabled = liquidGlassEnabled,
@@ -450,7 +444,7 @@ fun TrashScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Icon(Icons.Rounded.CheckCircle, null, tint = menuFg, modifier = Modifier.size(20.dp))
+                        Icon(IosIcons.CheckCircleFill, null, tint = menuFg, modifier = Modifier.size(20.dp))
                         Text(strings.select, color = menuFg, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
                     }
                     HorizontalDivider(thickness = 0.6.dp, color = dividerColor, modifier = Modifier.padding(horizontal = 14.dp))
@@ -466,7 +460,7 @@ fun TrashScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Icon(Icons.Rounded.CheckCircle, null, tint = menuFg, modifier = Modifier.size(20.dp))
+                        Icon(IosIcons.CheckCircleFill, null, tint = menuFg, modifier = Modifier.size(20.dp))
                         Text(if (allSelected) strings.deselectAll else strings.selectAll, color = menuFg, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     HorizontalDivider(thickness = 0.6.dp, color = dividerColor, modifier = Modifier.padding(horizontal = 14.dp))

@@ -1,4 +1,5 @@
 package com.app.framr.ui.screens
+import com.app.framr.ui.components.IosIcons
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -25,10 +26,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Backspace
-import androidx.compose.material.icons.rounded.Fingerprint
-import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -188,7 +185,7 @@ fun AppLockOverlay(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Lock,
+                    imageVector = IosIcons.Lock,
                     contentDescription = null,
                     tint = LockAccentBlue,
                     modifier = Modifier.size(28.dp)
@@ -238,7 +235,7 @@ fun AppLockOverlay(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Fingerprint,
+                            imageVector = IosIcons.TouchId,
                             contentDescription = null,
                             tint = Color.White,
                             modifier = Modifier.size(20.dp)
@@ -563,7 +560,7 @@ private fun PinKeypad(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Fingerprint,
+                        imageVector = IosIcons.TouchId,
                         contentDescription = "Biometric",
                         tint = LockAccentBlue,
                         modifier = Modifier.size(26.dp)
@@ -598,7 +595,7 @@ private fun PinKeypad(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Backspace,
+                    imageVector = IosIcons.Backspace,
                     contentDescription = "Backspace",
                     tint = onBg.copy(alpha = 0.8f),
                     modifier = Modifier.size(23.dp)

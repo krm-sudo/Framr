@@ -45,6 +45,7 @@ fun Ios27SocialAppIcon(
 ) {
     @DrawableRes val resId: Int? = when (app) {
         CuratedSocialApp.WHATSAPP -> R.drawable.ic_ios26_whatsapp
+        CuratedSocialApp.WHATSAPP_BUSINESS -> R.drawable.ic_ios26_whatsapp_business
         CuratedSocialApp.TELEGRAM -> R.drawable.ic_ios26_telegram
         CuratedSocialApp.INSTAGRAM -> R.drawable.ic_ios26_instagram
         CuratedSocialApp.TIKTOK -> R.drawable.ic_ios26_tiktok
@@ -59,6 +60,7 @@ fun Ios27SocialAppIcon(
         CuratedSocialApp.MESSAGES -> R.drawable.ic_ios26_messages
         CuratedSocialApp.GOOGLE_DRIVE -> R.drawable.ic_ios26_drive
         CuratedSocialApp.REDDIT -> R.drawable.ic_ios26_reddit
+        CuratedSocialApp.PINTEREST -> R.drawable.ic_ios26_pinterest
         else -> null
     }
 
@@ -74,15 +76,6 @@ fun Ios27SocialAppIcon(
 
     when (app) {
         CuratedSocialApp.QUICK_SHARE -> Ios26QuickShareAirDropIcon(size = size, modifier = modifier)
-        CuratedSocialApp.WHATSAPP_BUSINESS -> Ios26WhatsAppBusinessIcon(size = size, modifier = modifier)
-        CuratedSocialApp.PINTEREST -> Ios26CleanBadgeIcon(
-            size = size,
-            topColor = Color(0xFFF02849),
-            bottomColor = Color(0xFFB80022),
-            glyph = "P",
-            glyphColor = Color.White,
-            modifier = modifier
-        )
         CuratedSocialApp.SNAPCHAT -> Ios26CleanBadgeIcon(
             size = size,
             topColor = Color(0xFFFFFC00),
@@ -169,37 +162,6 @@ private fun Ios26QuickShareAirDropIcon(
 /**
  * Uses the real iOS 26 WhatsApp squircle with a clean corner 'B' business pill.
  */
-@Composable
-private fun Ios26WhatsAppBusinessIcon(
-    size: Dp,
-    modifier: Modifier = Modifier
-) {
-    Box(modifier = modifier.size(size)) {
-        Image(
-            painter = painterResource(id = R.drawable.ic_ios26_whatsapp),
-            contentDescription = "WA Business",
-            contentScale = ContentScale.Fit,
-            modifier = Modifier.fillMaxSize()
-        )
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(3.dp)
-                .size(size * 0.34f)
-                .clip(CircleShape)
-                .background(Color(0xFF0A8A3C))
-                .border(1.4.dp, Color.White, CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = "B",
-                color = Color.White,
-                fontSize = (size.value * 0.17f).sp,
-                fontWeight = FontWeight.ExtraBold
-            )
-        }
-    }
-}
 
 @Composable
 private fun Ios26CleanBadgeIcon(

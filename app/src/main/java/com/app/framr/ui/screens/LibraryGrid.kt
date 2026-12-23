@@ -52,13 +52,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBackIosNew
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.LockOpen
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -106,9 +99,6 @@ import coil.size.Precision
 import com.app.framr.R
 import com.app.framr.data.MediaItem
 import com.app.framr.data.AlbumFolder
-import androidx.compose.material.icons.rounded.PushPin
-import androidx.compose.material.icons.rounded.CleaningServices
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.scrollBy
 import com.app.framr.data.SmartCategory
@@ -134,7 +124,6 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
@@ -779,7 +768,7 @@ fun LibraryGrid(
                                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Rounded.PushPin,
+                                            imageVector = IosIcons.PinFill,
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.onBackground,
                                             modifier = Modifier.size(13.dp)
@@ -977,7 +966,7 @@ fun LibraryGrid(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.UnfoldMore,
+                                imageVector = IosIcons.ChevronUpDown,
                                 contentDescription = "Scroll cepat",
                                 tint = if (isDark) Color.White.copy(alpha = 0.88f) else Color(0xFF2C2C2E),
                                 modifier = Modifier.size(20.dp)
@@ -1145,7 +1134,7 @@ fun LibraryGrid(
                 if (onStartSelectMode != null) {
                     IosMenuRow(
                         label = strings.selectItems,
-                        icon = Icons.Rounded.CheckCircle,
+                        icon = IosIcons.CheckCircleFill,
                         tint = menuFg,
                         onClick = {
                             showMainMenu = false
@@ -1157,7 +1146,7 @@ fun LibraryGrid(
                 if (onOpenSwipeCleaner != null) {
                     IosMenuRow(
                         label = strings.swipeSort,
-                        icon = Icons.Rounded.AutoAwesome,
+                        icon = IosIcons.Sparkles,
                         tint = Color(0xFF0A84FF),
                         labelColor = menuFg,
                         onClick = {
@@ -1238,7 +1227,7 @@ fun LibraryGrid(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     GlassCircleButton(
-                        icon = Icons.Rounded.Close,
+                        icon = IosIcons.Close,
                         contentDescription = strings.cancel,
                         hazeState = gridHazeState,
                         liquidGlassEnabled = liquidGlassEnabled,
@@ -1332,7 +1321,7 @@ fun LibraryGrid(
             run {
                 IosMenuRow(
                     label = if (allSelected) strings.deselectAll else strings.selectAll,
-                    icon = Icons.Rounded.CheckCircle,
+                    icon = IosIcons.CheckCircleFill,
                     tint = menuFg,
                     onClick = {
                         showSelectionMenu = false
@@ -1518,7 +1507,7 @@ fun MediaThumbTile(
             ) {
                 if (isSelected) {
                     Icon(
-                        imageVector = Icons.Rounded.CheckCircle,
+                        imageVector = IosIcons.CheckCircleFill,
                         contentDescription = "Dipilih",
                         tint = Color(0xFF0A84FF),
                         modifier = Modifier

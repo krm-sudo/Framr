@@ -5,7 +5,6 @@ import android.content.Intent
 import android.app.Activity
 import android.content.ClipData
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material.icons.rounded.Close
 import com.app.framr.ui.components.liquidGlass
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -121,12 +120,6 @@ import com.app.framr.ui.screens.AlbumsScreen
 import com.app.framr.ui.screens.AppearanceScreen
 import com.app.framr.ui.screens.HdManagerScreen
 import android.os.SystemClock
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Fingerprint
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.LockOpen
-import androidx.compose.material.icons.rounded.Pin
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import com.app.framr.data.AppLockManager
@@ -151,6 +144,7 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
+import com.app.framr.data.SocialShareDiscovery
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -285,6 +279,7 @@ class MainActivity : FragmentActivity() {
         applyRefreshRate(false)
         prefs = AppPreferences(applicationContext)
         lifecycleScope.launch(Dispatchers.IO) {
+            delay(2500L)
             TrashManager.cleanupExpired(applicationContext)
         }
         handleIncomingIntent(intent)
@@ -472,34 +467,46 @@ private fun FramrRoot(
         // Stage 1 (Instant ~50-150ms): MediaStore SQLite only — dismisses skeleton immediately!
         val fastItems = MediaRepository.loadMediaStoreFast(activity)
         if (gen == reloadGeneration) {
-            mediaItems = fastItems
+            if (mediaItems != fastItems) {
+                mediaItems = fastItems
+            }
             isLoading = false
         }
-        // Stage 2 (Non-blocking background): Trash/Vault + Hot Folders (<40ms) + Throttled Deep Scan
+        // Stage 2 (Staggered non-blocking background): keeps first frames 120fps silky smooth
         bgScanJob?.cancel()
         bgScanJob = scope.launch {
             launch {
+                delay(700L)
                 val hotMerged = MediaRepository.scanHotFoldersForUnindexed(activity, fastItems)
                 val currentBase = if (hotMerged != null && gen == reloadGeneration) {
-                    mediaItems = hotMerged
+                    if (mediaItems != hotMerged) {
+                        mediaItems = hotMerged
+                    }
                     hotMerged
                 } else {
                     fastItems
                 }
                 if (includeDeepScan) {
+                    delay(2100L)
                     val deepMerged = MediaRepository.scanAllUnindexedBackground(activity, currentBase)
-                    if (deepMerged != null && gen == reloadGeneration) {
+                    if (deepMerged != null && gen == reloadGeneration && mediaItems != deepMerged) {
                         mediaItems = deepMerged
                     }
                 }
             }
             launch {
+                delay(450L)
                 val loadedTrash = withContext(Dispatchers.IO) { TrashManager.loadTrashedItems(activity) }
                 if (gen == reloadGeneration) trashItems = loadedTrash
             }
             launch {
+                delay(450L)
                 val loadedVault = withContext(Dispatchers.IO) { VaultManager.loadVaultItems(activity) }
                 if (gen == reloadGeneration) vaultItems = loadedVault
+            }
+            launch {
+                delay(1200L)
+                SocialShareDiscovery.prewarm(activity)
             }
         }
     }
@@ -1808,7 +1815,7 @@ private fun FramrRoot(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Close,
+                        imageVector = IosIcons.Close,
                         contentDescription = if (isId) "Batal" else "Cancel",
                         tint = if (isDarkPicker) Color.White else Color(0xFF111113),
                         modifier = Modifier.size(15.dp)
@@ -1947,7 +1954,7 @@ private fun FramrRoot(
                 onBgModal = onBgModal,
                 mutedModal = mutedModal,
                 accent = accent,
-                icon = Icons.Rounded.LockOpen,
+                icon = IosIcons.LockOpen,
                 title = if (isId) "Nonaktif" else "Off",
                 subtitle = if (isId) "Buka Framr langsung tanpa kunci" else "Open Framr without lock",
                 selected = settings.appLockType == AppLockType.NONE,
@@ -1962,7 +1969,7 @@ private fun FramrRoot(
                 onBgModal = onBgModal,
                 mutedModal = mutedModal,
                 accent = accent,
-                icon = Icons.Rounded.Fingerprint,
+                icon = IosIcons.TouchId,
                 title = if (isId) "Kunci Layar HP" else "Device Screen Lock",
                 subtitle = if (isId) "Face ID / sidik jari + cadangan PIN/pola HP" else "Face ID / fingerprint + device PIN/pattern fallback",
                 selected = settings.appLockType == AppLockType.DEVICE_CREDENTIAL,
@@ -1993,7 +2000,7 @@ private fun FramrRoot(
                 onBgModal = onBgModal,
                 mutedModal = mutedModal,
                 accent = accent,
-                icon = Icons.Rounded.Pin,
+                icon = IosIcons.KeyPad,
                 title = if (isId) "PIN 4 Digit Framr" else "Framr 4-Digit PIN",
                 subtitle = if (isId) "Buat PIN 4 angka khusus untuk Framr & Brankas" else "Set a custom 4-digit PIN for Framr & Vault",
                 selected = settings.appLockType == AppLockType.CUSTOM_PIN,
@@ -2207,7 +2214,7 @@ private fun AppLockOptionRow(
             Text(subtitle, color = mutedModal, fontSize = 12.sp)
         }
         if (selected) {
-            Icon(Icons.Rounded.Check, contentDescription = null, tint = accent, modifier = Modifier.size(19.dp))
+            Icon(IosIcons.Check, contentDescription = null, tint = accent, modifier = Modifier.size(19.dp))
         }
     }
 }

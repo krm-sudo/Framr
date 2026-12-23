@@ -72,14 +72,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.Rotate90DegreesCw
-import androidx.compose.material.icons.rounded.WifiTethering
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -492,17 +484,15 @@ fun IosProfileSheetOverlay(
     }
 
     CompositionLocalProvider(LocalLiquidBackdrop provides null) {
-    Box(
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(220)),
+        exit = fadeOut(tween(180)),
         modifier = Modifier
             .fillMaxSize()
             .zIndex(92f)
     ) {
-        AnimatedVisibility(
-            visible = visible,
-            enter = fadeIn(tween(240)),
-            exit = fadeOut(tween(190)),
-            modifier = Modifier.fillMaxSize()
-        ) {
+        Box(modifier = Modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -512,26 +502,26 @@ fun IosProfileSheetOverlay(
                         indication = null
                     ) { onDismiss() }
             )
-        }
 
-        // Silky, weighted iOS 26 liquid sheet presentation (imePadding OUTSIDE sheetBg -> zero hollow gap above keyboard!)
-        AnimatedVisibility(
-            visible = visible,
-            enter = slideInVertically(
-                initialOffsetY = { it },
-                animationSpec = spring(dampingRatio = 0.76f, stiffness = 220f)
-            ) + fadeIn(tween(220)),
-            exit = slideOutVertically(
-                targetOffsetY = { it },
-                animationSpec = tween(240, easing = FastOutSlowInEasing)
-            ) + fadeOut(tween(180)),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .imePadding()
-                .wrapContentHeight()
-        ) {
+            // Unified single-transition iOS 26 liquid sheet presentation (eliminates frame-1 stutter)
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .imePadding()
+                    .wrapContentHeight()
+                    .animateEnterExit(
+                        enter = slideInVertically(
+                            initialOffsetY = { it },
+                            animationSpec = spring(dampingRatio = 0.78f, stiffness = 240f)
+                        ) + fadeIn(tween(200)),
+                        exit = slideOutVertically(
+                            targetOffsetY = { it },
+                            animationSpec = tween(230, easing = FastOutSlowInEasing)
+                        ) + fadeOut(tween(170))
+                    )
+            ) {
             val isExpandedStep = step == ProfileSheetStep.PICKER || step == ProfileSheetStep.ADJUST
             val mainHeightFraction by animateFloatAsState(
                 targetValue = if (isMainExpanded) 0.96f else 0.76f,
@@ -655,8 +645,8 @@ fun IosProfileSheetOverlay(
                     GlassCircleButton(
                         icon = when {
                             isSubStep -> IosIcons.ChevronLeft
-                            showCollapseArrow -> Icons.Rounded.KeyboardArrowDown
-                            else -> Icons.Rounded.Close
+                            showCollapseArrow -> IosIcons.ChevronDown
+                            else -> IosIcons.Close
                         },
                         contentDescription = when {
                             isSubStep -> if (isId) "Kembali" else "Back"
@@ -865,7 +855,7 @@ fun IosProfileSheetOverlay(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Rounded.Edit,
+                                            imageVector = IosIcons.EditPencil,
                                             contentDescription = if (isId) "Ubah Foto" else "Change Photo",
                                             tint = onBg,
                                             modifier = Modifier.size(14.dp)
@@ -1097,7 +1087,7 @@ fun IosProfileSheetOverlay(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Rounded.Edit,
+                                            imageVector = IosIcons.EditPencil,
                                             contentDescription = if (isId) "Edit Profil" else "Edit Profile",
                                             tint = onBg,
                                             modifier = Modifier.size(14.dp)
@@ -1308,6 +1298,7 @@ fun IosProfileSheetOverlay(
         }
     }
     }
+    }
 }
 
 @Composable
@@ -1499,7 +1490,7 @@ private fun ProfilePhotoCropStep(
             }
 
             GlassCircleButton(
-                icon = Icons.Rounded.Rotate90DegreesCw,
+                icon = IosIcons.RotateRight,
                 contentDescription = if (isId) "Putar" else "Rotate",
                 hazeState = null,
                 liquidGlassEnabled = liquidGlassEnabled,
@@ -1625,7 +1616,7 @@ private fun ProfileActionRow(
             Spacer(Modifier.width(4.dp))
         }
         Icon(
-            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            imageVector = IosIcons.ChevronRight,
             contentDescription = null,
             tint = muted.copy(alpha = 0.7f),
             modifier = Modifier.size(20.dp)

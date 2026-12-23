@@ -23,9 +23,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Undo
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -213,7 +210,7 @@ fun SwipeCleanerScreen(
                     )
                 }
                 GlassCircleButton(
-                    icon = Icons.Rounded.Undo,
+                    icon = IosIcons.UndoArrow,
                     contentDescription = "Batal",
                     hazeState = hazeState,
                     liquidGlassEnabled = liquidGlassEnabled,
@@ -285,7 +282,7 @@ fun SwipeCleanerScreen(
                             .padding(28.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Check,
+                            imageVector = IosIcons.Check,
                             contentDescription = null,
                             tint = Color(0xFF34C759),
                             modifier = Modifier.size(44.dp)
@@ -471,7 +468,7 @@ fun SwipeCleanerScreen(
                     onClick = { if (currentItem != null) commitAction(currentItem, SwipeAction.FAVORITE) }
                 )
                 GlassCircleButton(
-                    icon = Icons.Rounded.Check,
+                    icon = IosIcons.Check,
                     contentDescription = "Simpan",
                     hazeState = hazeState,
                     liquidGlassEnabled = liquidGlassEnabled,
